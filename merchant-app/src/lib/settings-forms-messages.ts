@@ -2,6 +2,9 @@
 export const SETTINGS_FORMS_I18N = {
   fr: {
     'settings.account.emailVerified': 'Vérifiée',
+    'settings.account.loginTitle': 'Connexion',
+    'settings.account.loginDesc': 'E-mail et mot de passe.',
+    'settings.account.changePasswordShort': 'Changer',
     'settings.common.unsavedBar': 'Modifications non enregistrées',
     'settings.common.add': 'Ajouter',
     'settings.common.addDate': 'Ajouter une date',
@@ -14,6 +17,9 @@ export const SETTINGS_FORMS_I18N = {
   },
   en: {
     'settings.account.emailVerified': 'Verified',
+    'settings.account.loginTitle': 'Sign-in',
+    'settings.account.loginDesc': 'Email and password.',
+    'settings.account.changePasswordShort': 'Change',
     'settings.common.unsavedBar': 'Unsaved changes',
     'settings.common.add': 'Add',
     'settings.common.addDate': 'Add a date',
@@ -26,6 +32,9 @@ export const SETTINGS_FORMS_I18N = {
   },
   ar: {
     'settings.account.emailVerified': 'موثّق',
+    'settings.account.loginTitle': 'تسجيل الدخول',
+    'settings.account.loginDesc': 'البريد الإلكتروني وكلمة المرور.',
+    'settings.account.changePasswordShort': 'تغيير',
     'settings.common.unsavedBar': 'تغييرات غير محفوظة',
     'settings.common.add': 'إضافة',
     'settings.common.addDate': 'إضافة تاريخ',

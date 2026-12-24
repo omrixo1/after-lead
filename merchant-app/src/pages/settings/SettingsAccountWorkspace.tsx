@@ -12,8 +12,11 @@ export function SettingsAccountWorkspace() {
   const tabs = SETTINGS_ACCOUNT_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.nav.accountHub')} subtitle={t('settings.accountHub.desc')} />
-      <UrlTabs tabs={tabs} variant="track">
+      <UrlTabs
+        tabs={tabs}
+        variant="track"
+        header={<SettingsPageHeader title={t('settings.nav.accountHub')} subtitle={t('settings.accountHub.desc')} />}
+      >
         {(tab) => {
           if (tab === 'apparence') return <SettingsAppearancePage />
           if (tab === 'notifications') return <SettingsNotificationsPage />

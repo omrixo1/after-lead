@@ -13,6 +13,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsSegmented,
   SettingsToast,
   SettingsToggleRow,
@@ -50,8 +51,8 @@ export function SettingsConfirmationPriorisationPage() {
 
   return (
     <>
-      <div className="flex flex-col">
-        <SettingsSection
+      <SettingsSections>
+        <SettingsSection span="2"
           title={t('settings.confirmation.priority.queueTitle')}
           tip={t('settings.confirmation.priority.queueDesc')}
         >
@@ -131,7 +132,7 @@ export function SettingsConfirmationPriorisationPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('settings.confirmation.priority.inactiveTitle')}
           tip={t('settings.confirmation.priority.inactiveDesc')}
         >
@@ -181,7 +182,7 @@ export function SettingsConfirmationPriorisationPage() {
         </SettingsSection>
 
         {canManage ? (
-          <SettingsSection
+          <SettingsSection span="2"
             title={t('settings.agentPriority.title')}
             tip={t('settings.agentPriority.description')}
           >
@@ -198,7 +199,7 @@ export function SettingsConfirmationPriorisationPage() {
             />
           </SettingsSection>
         ) : null}
-      </div>
+      </SettingsSections>
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}

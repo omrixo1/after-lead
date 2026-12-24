@@ -10,8 +10,11 @@ export function SettingsCompanyWorkspace() {
   const tabs = SETTINGS_COMPANY_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.nav.company')} subtitle={t('settings.companyHub.desc')} />
-      <UrlTabs tabs={tabs} variant="track">
+      <UrlTabs
+        tabs={tabs}
+        variant="track"
+        header={<SettingsPageHeader title={t('settings.nav.company')} subtitle={t('settings.companyHub.desc')} />}
+      >
         {(tab) => (tab === 'modules' ? <SettingsModulesPage /> : <SettingsCompanyPage />)}
       </UrlTabs>
     </div>

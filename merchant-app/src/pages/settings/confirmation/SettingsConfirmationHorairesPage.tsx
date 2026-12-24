@@ -25,6 +25,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsSegmented,
   SettingsToast,
   SettingsToggleChip,
@@ -59,7 +60,7 @@ export function SettingsConfirmationHorairesPage() {
     return <SettingsReadonlyBanner />
   }
   if (loading || !settings) {
-    return <SettingsPageSkeleton variant="form" withHeader={false} sections={4} />
+    return <SettingsPageSkeleton variant="form" withHeader={false} sections={5} />
   }
 
   const workDays = settings.workDays?.length ? settings.workDays : WEEKDAYS
@@ -125,8 +126,8 @@ export function SettingsConfirmationHorairesPage() {
 
   return (
     <>
-      <div className="flex flex-col">
-        <SettingsSection
+      <SettingsSections>
+        <SettingsSection span="2"
           title={t('settings.confirmationGroup.tab.horaires')}
           tip={t('settings.confirmation.horaires.desc')}
         >
@@ -157,26 +158,6 @@ export function SettingsConfirmationHorairesPage() {
                   { id: 'range', label: t('settings.confirmation.horaires.modeRange') },
                 ]}
               />
-            </SettingsField>
-            <SettingsField label={t('settings.confirmation.horaires.timezone')} kind="select">
-              <select
-                value={settings.timezone}
-                disabled={!canManage}
-                onChange={(e) =>
-                  setSettings((s) => (s ? { ...s, timezone: e.target.value } : s))
-                }
-                className={sx.control}
-              >
-                {CONFIRMATION_TIMEZONES.map((tz) => (
-                  <option key={tz.value} value={tz.value}>
-                    {t(tz.labelKey)}
-                  </option>
-                ))}
-                {!CONFIRMATION_TIMEZONES.some((tz) => tz.value === settings.timezone) &&
-                settings.timezone ? (
-                  <option value={settings.timezone}>{settings.timezone}</option>
-                ) : null}
-              </select>
             </SettingsField>
             {!allDay ? (
               <>
@@ -221,7 +202,32 @@ export function SettingsConfirmationHorairesPage() {
           </SettingsHelper>
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="1"
+          title={t('settings.confirmation.horaires.timezone')}
+        >
+          <SettingsField label={t('settings.confirmation.horaires.timezone')} kind="select">
+            <select
+              value={settings.timezone}
+              disabled={!canManage}
+              onChange={(e) =>
+                setSettings((s) => (s ? { ...s, timezone: e.target.value } : s))
+              }
+              className={sx.control}
+            >
+              {CONFIRMATION_TIMEZONES.map((tz) => (
+                <option key={tz.value} value={tz.value}>
+                  {t(tz.labelKey)}
+                </option>
+              ))}
+              {!CONFIRMATION_TIMEZONES.some((tz) => tz.value === settings.timezone) &&
+              settings.timezone ? (
+                <option value={settings.timezone}>{settings.timezone}</option>
+              ) : null}
+            </select>
+          </SettingsField>
+        </SettingsSection>
+
+        <SettingsSection span="1"
           title={t('settings.confirmation.horaires.daysTitle')}
           tip={t('settings.confirmation.horaires.daysDesc')}
         >
@@ -242,7 +248,7 @@ export function SettingsConfirmationHorairesPage() {
           </SettingsHelper>
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('settings.confirmation.horaires.closedTitle')}
           tip={t('settings.confirmation.horaires.closedDesc')}
         >
@@ -296,7 +302,7 @@ export function SettingsConfirmationHorairesPage() {
           ) : null}
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('settings.confirmation.horaires.exceptionTitle')}
           tip={t('settings.confirmation.horaires.exceptionDesc')}
         >
@@ -368,7 +374,7 @@ export function SettingsConfirmationHorairesPage() {
             </div>
           ) : null}
         </SettingsSection>
-      </div>
+      </SettingsSections>
       <SettingsDirtyBar
         dirty={dirty}
         saving={saving}

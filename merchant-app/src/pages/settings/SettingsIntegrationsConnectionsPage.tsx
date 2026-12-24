@@ -327,7 +327,7 @@ export function SettingsIntegrationsConnectionsPage() {
     >
       {!manage ? <SettingsReadonlyBanner /> : null}
 
-      <SettingsSection
+      <SettingsSection span="2"
         title={t('settings.integrations.connectionsTitle')}
         tip={t('settings.integrations.connectionsSubtitle')}
       >

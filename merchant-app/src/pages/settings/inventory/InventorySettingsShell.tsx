@@ -6,6 +6,7 @@ import {
   SettingsDirtyBar,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
+  SettingsSections,
 } from '@/pages/settings/settings-ui'
 import type {
   InventoryDraft,
@@ -35,7 +36,7 @@ export function InventorySettingsShell({
   return (
     <>
       {!canManage ? <SettingsReadonlyBanner /> : null}
-      <div className="flex flex-col">{children({ settings, draft, baseline })}</div>
+      <SettingsSections>{children({ settings, draft, baseline })}</SettingsSections>
       {canManage ? (
         <SettingsDirtyBar
           dirty={form.dirty}

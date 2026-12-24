@@ -131,7 +131,7 @@ export function SettingsModulesPage() {
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
-      <SettingsSection
+      <SettingsSection span="2"
         title={t('settings.modules.sectionTitle')}
         tip={t('settings.modules.sectionDesc')}
       >

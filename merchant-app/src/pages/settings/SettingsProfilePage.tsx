@@ -20,15 +20,20 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { fetchSettingsUsers, type SettingsUserRow } from '@/lib/team-api'
 import { cn } from '@/lib/utils'
 import {
+  SettingsActionRow,
+  SettingsDangerCard,
   SettingsDirtyBar,
   SettingsField,
   SettingsFieldGrid,
+  SettingsKv,
+  SettingsKvGrid,
   SettingsModalBody,
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
   SettingsPageSkeleton,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -327,197 +332,153 @@ export function SettingsProfilePage() {
     <div className={sx.page}>
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
-      <div className="flex flex-col">
-        <SettingsSection title={t('settings.account.profileTitle')} tip={t('settings.account.profileDesc')}>
-          <div className="flex flex-wrap items-center gap-3">
-            {account.avatarDataUrl ? (
-              <img
-                src={account.avatarDataUrl}
-                alt=""
-                className="size-10 shrink-0 rounded-full object-cover"
-              />
-            ) : (
-              <div
-                aria-hidden
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-label text-primary-foreground"
-              >
-                {initialsOf(account.fullName || account.email)}
-              </div>
-            )}
-            <Button
-              variant="secondary"
-              type="button"
-              size="sm"
-              loading={avatarBusy}
-              onClick={() => fileRef.current?.click()}
-            >
-              {t('settings.account.avatarChange')}
-            </Button>
-            {account.avatarDataUrl ? (
+      <SettingsSections>
+        <SettingsSection span="2" title={t('settings.account.profileTitle')} tip={t('settings.account.profileDesc')}>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="flex shrink-0 flex-col items-center gap-1.5">
+              {account.avatarDataUrl ? (
+                <img
+                  src={account.avatarDataUrl}
+                  alt=""
+                  className="size-14 shrink-0 rounded-[14px] object-cover"
+                />
+              ) : (
+                <div
+                  aria-hidden
+                  className="flex size-14 shrink-0 items-center justify-center rounded-[14px] bg-neutral-900 text-heading-sm font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900"
+                >
+                  {initialsOf(account.fullName || account.email)}
+                </div>
+              )}
               <button
                 type="button"
-                className={sx.btnSecondary}
+                className="text-settings-help text-[#777] hover:text-neutral-900 dark:hover:text-neutral-100"
                 disabled={avatarBusy}
-                onClick={() => void removeAvatar()}
+                onClick={() => fileRef.current?.click()}
               >
-                <Trash2 className="size-4" />
-                {t('settings.account.avatarRemove')}
+                {t('settings.account.avatarChange')}
               </button>
-            ) : null}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="hidden"
-              onChange={(e) => void onAvatarFile(e.target.files?.[0] ?? null)}
-            />
-          </div>
-
-          <SettingsFieldGrid>
-            <SettingsField label={t('settings.account.fullName')}>
-              <input
-                className={sx.control}
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                autoComplete="name"
-              />
-            </SettingsField>
-            <SettingsField label={t('settings.account.phone')} tip={t('settings.account.phoneHelp')}>
-              <input
-                className={cn(sx.control, sx.fieldPhone, phoneError && 'border-red-400')}
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value)
-                  setPhoneError(false)
-                }}
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="+216 98 123 456"
-              />
-              {phoneError ? (
-                <p className="mt-1 text-label-sm text-red-600 dark:text-red-400">{t('settings.account.phoneHelp')}</p>
+              {account.avatarDataUrl ? (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-settings-help text-[#777] hover:text-neutral-900 dark:hover:text-neutral-100"
+                  disabled={avatarBusy}
+                  onClick={() => void removeAvatar()}
+                >
+                  <Trash2 className="size-3" />
+                  {t('settings.account.avatarRemove')}
+                </button>
               ) : null}
-            </SettingsField>
-            <SettingsField label={t('settings.account.jobTitle')}>
               <input
-                className={sx.control}
-                value={jobTitle}
-                onChange={(e) => setJobTitle(e.target.value)}
-                autoComplete="organization-title"
+                ref={fileRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={(e) => void onAvatarFile(e.target.files?.[0] ?? null)}
               />
-            </SettingsField>
-            <SettingsField label={t('settings.account.language')}>
-              <select
-                className={cn(sx.control, sx.fieldSelect)}
-                value={locale}
-                onChange={(e) => setLocale(e.target.value as AppLocale)}
-              >
-                {APP_LOCALE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </SettingsField>
-          </SettingsFieldGrid>
+            </div>
+            <div className="min-w-0 flex-1">
+              <SettingsFieldGrid>
+                <SettingsField label={t('settings.account.fullName')}>
+                  <input
+                    className={sx.control}
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    autoComplete="name"
+                  />
+                </SettingsField>
+                <SettingsField label={t('settings.account.phone')} tip={t('settings.account.phoneHelp')}>
+                  <input
+                    className={cn(sx.control, sx.fieldPhone, phoneError && 'border-red-400')}
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value)
+                      setPhoneError(false)
+                    }}
+                    inputMode="tel"
+                    autoComplete="tel"
+                    placeholder="+216 98 123 456"
+                  />
+                  {phoneError ? (
+                    <p className="mt-1 text-label-sm text-red-600 dark:text-red-400">{t('settings.account.phoneHelp')}</p>
+                  ) : null}
+                </SettingsField>
+                <SettingsField label={t('settings.account.jobTitle')}>
+                  <input
+                    className={sx.control}
+                    value={jobTitle}
+                    onChange={(e) => setJobTitle(e.target.value)}
+                    autoComplete="organization-title"
+                  />
+                </SettingsField>
+                <SettingsField label={t('settings.account.language')}>
+                  <select
+                    className={cn(sx.control, sx.fieldSelect)}
+                    value={locale}
+                    onChange={(e) => setLocale(e.target.value as AppLocale)}
+                  >
+                    {APP_LOCALE_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </SettingsField>
+              </SettingsFieldGrid>
+            </div>
+          </div>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.emailTitle')} tip={t('settings.account.emailDesc')}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="min-w-0 text-body-md text-neutral-900 dark:text-neutral-50">
+        <SettingsSection span="1" title={t('settings.account.loginTitle')} tip={t('settings.account.loginDesc')}>
+          <SettingsActionRow
+            label={t('settings.account.emailTitle')}
+            action={
+              <Button
+                variant="secondary"
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setEmailModalOpen(true)
+                  setEmailError(null)
+                }}
+              >
+                {t('settings.account.changeEmail')}
+              </Button>
+            }
+          >
+            <span className="inline-flex flex-wrap items-center gap-2">
               {account.email}
-              <span className="text-neutral-400"> · </span>
               {account.pendingEmail ? (
-                <span className="text-amber-800 dark:text-amber-200">{t('settings.account.emailPendingBadge')}</span>
+                <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-settings-label text-amber-900 dark:bg-amber-500/20 dark:text-amber-100">
+                  {t('settings.account.emailPendingBadge')}
+                </span>
               ) : (
-                <span className="text-emerald-700 dark:text-emerald-300">{t('settings.account.emailVerified')}</span>
+                <span className="inline-flex rounded-full bg-[#DCFCE7] px-2 py-0.5 text-settings-label text-[#166534] dark:bg-emerald-500/20 dark:text-emerald-100">
+                  {t('settings.account.emailVerified')}
+                </span>
               )}
-            </p>
-            <Button
-              variant="secondary"
-              type="button"
-              size="sm"
-              onClick={() => {
-                setEmailModalOpen(true)
-                setEmailError(null)
-              }}
-            >
-              {t('settings.account.changeEmail')}
-            </Button>
-          </div>
+            </span>
+          </SettingsActionRow>
           {emailSentTo ? (
             <p className="text-body-md text-emerald-700 dark:text-emerald-300">
               {t('settings.account.emailPending', { email: emailSentTo })}
             </p>
           ) : null}
-        </SettingsSection>
-
-        <Dialog
-          open={emailModalOpen}
-          onOpenChange={(open) => {
-            setEmailModalOpen(open)
-            if (!open) {
-              setEmailError(null)
-              setEmailPassword('')
-              setNewEmail('')
-            }
-          }}
-        >
-          <SettingsModalContent size="sm">
-            <SettingsModalHeader title={t('settings.account.emailTitle')} description={t('settings.account.emailDesc')} />
-            <SettingsModalBody>
-              <div className="flex flex-col gap-4">
-                <SettingsField label={t('settings.account.newEmail')}>
-                  <input
-                    className={sx.control}
-                    type="email"
-                    value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
-                    autoComplete="email"
-                  />
-                </SettingsField>
-                <SettingsField label={t('settings.account.currentPassword')}>
-                  <input
-                    className={sx.control}
-                    type="password"
-                    value={emailPassword}
-                    onChange={(e) => setEmailPassword(e.target.value)}
-                    autoComplete="current-password"
-                  />
-                </SettingsField>
-                {emailError ? (
-                  <p className="text-label-sm text-red-600 dark:text-red-400">{emailError}</p>
-                ) : null}
-              </div>
-            </SettingsModalBody>
-            <SettingsModalFooter>
-              <Button
-                variant="secondary"
-                type="button"
-                onClick={() => {
-                  setEmailModalOpen(false)
-                  setEmailError(null)
-                }}
-              >
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={emailBusy || !newEmail.trim() || !emailPassword}
-                onClick={() => void submitEmailChange()}
-                loading={emailBusy}
-              >
-                {t('settings.account.sendVerification')}
-              </Button>
-            </SettingsModalFooter>
-          </SettingsModalContent>
-        </Dialog>
-
-        <SettingsSection title={t('settings.account.passwordTitle')} tip={t('settings.account.passwordDesc')}>
+          <div className="h-px bg-[#f0f0f2] dark:bg-neutral-800" />
           {!pwOpen ? (
-            <Button variant="secondary" type="button" onClick={() => setPwOpen(true)}>
-              {t('settings.account.changePassword')}
-            </Button>
+            <>
+              <SettingsActionRow
+                label={t('settings.account.passwordTitle')}
+                action={
+                  <Button variant="secondary" type="button" size="sm" onClick={() => setPwOpen(true)}>
+                    {t('settings.account.changePasswordShort')}
+                  </Button>
+                }
+              >
+                ••••••••
+              </SettingsActionRow>
+              <p className="text-settings-help text-[#777] dark:text-neutral-400">{t('settings.account.passwordDesc')}</p>
+            </>
           ) : (
             <div className={cn('flex flex-col gap-4', sx.fieldPassword)}>
               <SettingsField label={t('settings.account.currentPassword')}>
@@ -639,19 +600,19 @@ export function SettingsProfilePage() {
           )}
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.roleTitle')} tip={t('settings.account.roleDesc')}>
-          <SettingsFieldGrid>
-            <SettingsField label={t('settings.account.roleLabel')}>
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-body-sm text-primary">
+        <SettingsSection span="1" title={t('settings.account.roleTitle')} tip={t('settings.account.roleDesc')}>
+          <SettingsKvGrid>
+            <SettingsKv label={t('settings.account.roleLabel')}>
+              <span className="inline-flex items-center rounded-full bg-[#f1f1f3] px-2.5 py-1 text-settings-label text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100">
                 {t(roleKey)}
               </span>
-            </SettingsField>
-            <SettingsField label={t('settings.account.status')}>
+            </SettingsKv>
+            <SettingsKv label={t('settings.account.status')}>
               <span
                 className={cn(
-                  'inline-flex items-center rounded-full px-2.5 py-1 text-body-sm',
+                  'inline-flex items-center rounded-full px-2.5 py-1 text-settings-label',
                   account.status === 'ACTIVE'
-                    ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100'
+                    ? 'bg-[#DCFCE7] text-[#166534] dark:bg-emerald-500/20 dark:text-emerald-100'
                     : 'bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
                 )}
               >
@@ -659,44 +620,68 @@ export function SettingsProfilePage() {
                   ? t('settings.account.statusActive')
                   : t('settings.account.statusDisabled')}
               </span>
-            </SettingsField>
-            <SettingsField label={t('settings.account.teams')}>
+            </SettingsKv>
+            <SettingsKv label={t('settings.account.teams')} muted={account.teams.length === 0}>
               {account.teams.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
                   {account.teams.map((team) => (
                     <span
                       key={team.id}
-                      className="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-1 text-body-sm text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100"
+                      className="inline-flex items-center rounded-full bg-[#f1f1f3] px-2.5 py-1 text-settings-label text-neutral-800 dark:bg-neutral-800 dark:text-neutral-100"
                     >
                       {team.name}
                     </span>
                   ))}
                 </div>
               ) : (
-                <span className="text-body-md text-neutral-500 dark:text-neutral-400">{t('settings.account.noTeam')}</span>
+                t('settings.account.noTeam')
               )}
-            </SettingsField>
-            <SettingsField label={t('settings.account.memberSince')}>
-              <span className="text-body-md text-neutral-900 dark:text-neutral-50">
-                {formatDate(account.memberSince ?? account.accountCreatedAt)}
-              </span>
-            </SettingsField>
+            </SettingsKv>
+            <SettingsKv label={t('settings.account.memberSince')}>
+              {formatDate(account.memberSince ?? account.accountCreatedAt)}
+            </SettingsKv>
             {account.tenantName ? (
-              <SettingsField label={t('settings.account.workspace')}>
-                <span className="text-body-md text-neutral-900 dark:text-neutral-50">{account.tenantName}</span>
-              </SettingsField>
+              <SettingsKv label={t('settings.account.workspace')}>{account.tenantName}</SettingsKv>
             ) : null}
-          </SettingsFieldGrid>
+          </SettingsKvGrid>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.dangerTitle')} tip={t('settings.account.leaveHelp')}>
+        <SettingsDangerCard
+          title={t('settings.account.leave')}
+          description={t('settings.account.leaveHelp')}
+          action={
+            !leaveConfirming ? (
+              <button
+                type="button"
+                className="inline-flex h-8 items-center justify-center rounded-[8px] border border-[#F5C2C2] px-3 text-button font-semibold text-[#B91C1C] hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-950/40"
+                onClick={() => setLeaveConfirming(true)}
+              >
+                {t('settings.account.leave')}
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="destructive" type="button" loading={leaveBusy} onClick={() => void doLeave()}>
+                  {t('settings.account.leave')}
+                </Button>
+                <button type="button" className={sx.btnSecondary} onClick={() => setLeaveConfirming(false)}>
+                  {t('common.cancel')}
+                </button>
+              </div>
+            )
+          }
+        >
+          {leaveConfirming || leaveError || (account.membershipRole === 'OWNER' && members.length > 0) ? (
+            <>
+          {leaveConfirming ? (
+            <p className="text-body-md text-red-700 dark:text-red-300">{t('settings.account.leaveConfirm')}</p>
+          ) : null}
           {leaveError ? (
-            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
               {leaveError}
             </div>
           ) : null}
           {account.membershipRole === 'OWNER' && members.length > 0 ? (
-            <div className="mb-3 space-y-2">
+            <div className="space-y-2">
               <p className={sx.help}>{t('settings.account.transferHelp')}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -712,7 +697,8 @@ export function SettingsProfilePage() {
                     </option>
                   ))}
                 </select>
-                <Button variant="secondary"
+                <Button
+                  variant="secondary"
                   type="button"
                   disabled={transferBusy || !transferTarget}
                   onClick={() => void doTransfer()}
@@ -723,33 +709,71 @@ export function SettingsProfilePage() {
               </div>
             </div>
           ) : null}
-          {!leaveConfirming ? (
-            <button
-              type="button"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-red-300 px-3.5 text-body-md text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:text-red-300 dark:hover:bg-red-950/40"
-              onClick={() => setLeaveConfirming(true)}
-            >
-              {t('settings.account.leave')}
-            </button>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body-md text-red-700 dark:text-red-300">
-                {t('settings.account.leaveConfirm')}
-              </span>
-              <Button variant="destructive"
-                type="button"
-                loading={leaveBusy}
-                onClick={() => void doLeave()}
-              >
-                {t('settings.account.leave')}
-              </Button>
-              <button type="button" className={sx.btnSecondary} onClick={() => setLeaveConfirming(false)}>
-                {t('common.cancel')}
-              </button>
+            </>
+          ) : null}
+        </SettingsDangerCard>
+      </SettingsSections>
+
+      <Dialog
+        open={emailModalOpen}
+        onOpenChange={(open) => {
+          setEmailModalOpen(open)
+          if (!open) {
+            setEmailError(null)
+            setEmailPassword('')
+            setNewEmail('')
+          }
+        }}
+      >
+        <SettingsModalContent size="sm">
+          <SettingsModalHeader title={t('settings.account.emailTitle')} description={t('settings.account.emailDesc')} />
+          <SettingsModalBody>
+            <div className="flex flex-col gap-4">
+              <SettingsField label={t('settings.account.newEmail')}>
+                <input
+                  className={sx.control}
+                  type="email"
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  autoComplete="email"
+                />
+              </SettingsField>
+              <SettingsField label={t('settings.account.currentPassword')}>
+                <input
+                  className={sx.control}
+                  type="password"
+                  value={emailPassword}
+                  onChange={(e) => setEmailPassword(e.target.value)}
+                  autoComplete="current-password"
+                />
+              </SettingsField>
+              {emailError ? (
+                <p className="text-label-sm text-red-600 dark:text-red-400">{emailError}</p>
+              ) : null}
             </div>
-          )}
-        </SettingsSection>
-      </div>
+          </SettingsModalBody>
+          <SettingsModalFooter>
+            <Button
+              variant="secondary"
+              type="button"
+              onClick={() => {
+                setEmailModalOpen(false)
+                setEmailError(null)
+              }}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={emailBusy || !newEmail.trim() || !emailPassword}
+              onClick={() => void submitEmailChange()}
+              loading={emailBusy}
+            >
+              {t('settings.account.sendVerification')}
+            </Button>
+          </SettingsModalFooter>
+        </SettingsModalContent>
+      </Dialog>
 
       <SettingsDirtyBar
         dirty={dirty}

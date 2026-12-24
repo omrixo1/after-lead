@@ -17,6 +17,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsSegmented,
   SettingsToast,
   SettingsToggleRow,
@@ -61,8 +62,8 @@ export function SettingsConfirmationFilePage() {
 
   return (
     <>
-      <div className="flex flex-col">
-        <SettingsSection
+      <SettingsSections>
+        <SettingsSection span="2"
           title={t('settings.confirmationGroup.tab.file')}
           tip={t('settings.confirmation.file.desc')}
         >
@@ -283,7 +284,7 @@ export function SettingsConfirmationFilePage() {
           ) : null}
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('settings.confirmation.file.routingTitle')}
           tip={t('settings.confirmation.file.routingDesc')}
         >
@@ -440,7 +441,7 @@ export function SettingsConfirmationFilePage() {
             <SettingsHelper>{t('settings.confirmation.file.routingNeedPush')}</SettingsHelper>
           ) : null}
         </SettingsSection>
-      </div>
+      </SettingsSections>
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}

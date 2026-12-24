@@ -33,6 +33,7 @@ import {
   SettingsHubPage,
   SettingsPageSkeleton,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -423,7 +424,8 @@ export function SettingsActivityPage() {
     >
 
       {isOwner && retention != null ? (
-        <SettingsSection title={t('activity.retention')} tip={t('activity.retentionHelp')}>
+        <SettingsSections className="mb-4">
+        <SettingsSection span="2" title={t('activity.retention')} tip={t('activity.retentionHelp')}>
           <SettingsField label={t('activity.retentionMonths')} kind="select">
             <select
               className={sx.control}
@@ -438,6 +440,7 @@ export function SettingsActivityPage() {
             </select>
           </SettingsField>
         </SettingsSection>
+        </SettingsSections>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
@@ -605,7 +608,8 @@ export function SettingsActivityPage() {
         onRetry={() => void load()}
         skeleton={<SettingsPageSkeleton withHeader={false} />}
       >
-        <SettingsSection title={t('settings.nav.activity')} tip={t('activity.pageDesc')}>
+        <SettingsSections>
+        <SettingsSection span="2" title={t('settings.nav.activity')} tip={t('activity.pageDesc')}>
           <DataTable
             rows={items}
             columns={activityColumns}
@@ -664,6 +668,7 @@ export function SettingsActivityPage() {
             </div>
           ) : null}
         </SettingsSection>
+        </SettingsSections>
       </AsyncBoundary>
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>

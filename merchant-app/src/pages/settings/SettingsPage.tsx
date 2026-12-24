@@ -48,7 +48,7 @@ export function SettingsLayout() {
         data-page-scroll=""
         className={cn('h-full min-h-0 overflow-y-auto overflow-x-hidden', SETTINGS_SCROLL_PAD)}
       >
-        <div className={cn('mx-auto flex min-h-full w-full flex-col', SETTINGS_CONTENT_MAX_W)}>
+        <div className={cn('flex min-h-full w-full flex-col', SETTINGS_CONTENT_MAX_W)}>
           <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="form" withTabs />} />
         </div>
       </div>

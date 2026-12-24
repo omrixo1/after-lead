@@ -93,7 +93,7 @@ export function SettingsSellWithoutStockSection({
 }) {
   const { t, canManage, mode, setMode, loading } = form
   return (
-    <SettingsSection
+    <SettingsSection span="2"
       id="sell-without-stock"
       title={t('settings.inv.sellWithoutStock.title')}
       tip={t('settings.inv.sellWithoutStock.tip')}

@@ -296,7 +296,7 @@ export function SettingsBoutiquesPage() {
   return (
     <div className="flex flex-col">
       {!canManage ? <SettingsReadonlyBanner /> : null}
-      <SettingsSection title={t('channelsUi.tab.shops')} tip={t('channelsUi.shops.intro')}>
+      <SettingsSection span="2" title={t('channelsUi.tab.shops')} tip={t('channelsUi.shops.intro')}>
         {items.length === 0 ? (
           <SettingsEmptyList
             action={<SettingsAddButton onClick={() => setDraft(EMPTY)}>{t('channelsUi.shops.new')}</SettingsAddButton>}

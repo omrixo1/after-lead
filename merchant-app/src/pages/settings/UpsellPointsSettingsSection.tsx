@@ -32,6 +32,7 @@ import {
   SettingsField,
   SettingsFieldGrid,
   SettingsSection,
+  SettingsSections,
   SettingsSegmented,
   SettingsToggleChip,
   SettingsToggleChipGroup,
@@ -884,12 +885,14 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="flex flex-col">
+      <SettingsSections>
         {!rules ? (
-          <SkeletonForm fields={4} />
+          <div className="min-[1200px]:col-span-2">
+            <SkeletonForm fields={4} />
+          </div>
         ) : (
           <>
-            <SettingsSection
+            <SettingsSection span="2"
               title={t('settings.upsell.enableTitle')}
               tip={t('settings.upsell.enableDesc')}
             >
@@ -901,7 +904,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               />
             </SettingsSection>
 
-            <SettingsSection
+            <SettingsSection span="2"
               title={t('settings.upsell.baseTitle')}
               description={t('settings.upsell.baseDesc')}
             >
@@ -1157,7 +1160,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               </div>
             </SettingsSection>
 
-            <SettingsSection
+            <SettingsSection span="2"
               title={t('settings.upsell.fixedBonusTitle')}
               tip={t('settings.upsell.fixedBonusDesc')}
             >
@@ -1240,7 +1243,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                   </div>
             </SettingsSection>
 
-            <SettingsSection
+            <SettingsSection span="2"
               title={t('settings.upsell.advancedTitle')}
               tip={t('settings.upsell.advancedDesc')}
             >
@@ -1317,6 +1320,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
             </SettingsSection>
           </>
         )}
+      </SettingsSections>
         <SettingsDirtyBar
           dirty={dirty}
           saving={busy}
@@ -1325,7 +1329,6 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
           error={err}
           summary={changeSummary}
         />
-      </div>
     </TooltipProvider>
   )
 }

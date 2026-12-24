@@ -199,7 +199,7 @@ export function SettingsWmsPage() {
             : null)
         return (
           <>
-            <SettingsSection
+            <SettingsSection span="1"
               title={t('settings.inv.wms.reservationMode')}
               tip={t('settings.inv.wms.reservationModeTip')}
             >
@@ -346,7 +346,7 @@ export function SettingsWmsPage() {
               </Link>
             </SettingsSection>
 
-            <SettingsSection title={t('settings.inv.wms.title')}>
+            <SettingsSection span="1" title={t('settings.inv.wms.title')}>
               <SettingsToggleRow
                 label={t('settings.inv.wms.toggle')}
                 tip={channelMode ? t('settings.inv.wms.switchSourceFirst') : t('settings.inv.wms.toggleHelp')}

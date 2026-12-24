@@ -17,6 +17,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   SettingsToggleRow,
   sx,
@@ -175,8 +176,8 @@ export function SettingsOrderCreationPage() {
         </p>
       ) : null}
 
-      <div className="flex flex-col">
-      <SettingsSection title={t('settings.orderCreation.title')} tip={t('settings.orderCreation.help')}>
+      <SettingsSections>
+      <SettingsSection span="1" title={t('settings.orderCreation.title')} tip={t('settings.orderCreation.help')}>
         <SettingsFieldGrid>
           <SettingsField label={t('settings.orderCreation.startStage')} tip={t('settings.orderCreation.startStageHelp')}>
             <select
@@ -221,7 +222,7 @@ export function SettingsOrderCreationPage() {
           />
       </SettingsSection>
 
-      <SettingsSection title={t('offers.settings.title')} tip={t('offers.settings.help')}>
+      <SettingsSection span="1" title={t('offers.settings.title')} tip={t('offers.settings.help')}>
         <SettingsFieldGrid>
           {OFFER_DEFAULT_SIZES.map((n) => (
             <SettingsField key={n} label={t('offers.settings.row', { units: n })} kind="number">
@@ -244,7 +245,7 @@ export function SettingsOrderCreationPage() {
           ))}
         </SettingsFieldGrid>
       </SettingsSection>
-      </div>
+      </SettingsSections>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
       {canManage ? (

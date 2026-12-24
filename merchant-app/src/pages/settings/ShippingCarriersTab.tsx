@@ -704,7 +704,7 @@ export function ShippingCarriersTab() {
         </div>
       ) : null}
 
-      <SettingsSection title={t('livreur.settings.title')} tip={t('livreur.settings.hint')}>
+      <SettingsSection span="2" title={t('livreur.settings.title')} tip={t('livreur.settings.hint')}>
         {loading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label={t('common.loading')}>
             {Array.from({ length: 3 }, (_, i) => (

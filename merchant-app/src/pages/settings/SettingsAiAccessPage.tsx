@@ -30,6 +30,7 @@ import {
   SettingsField,
   SettingsHubPage,
   SettingsSection,
+  SettingsSections,
   SettingsSegmented,
   sx,
   useUnsavedGuard,
@@ -383,8 +384,8 @@ export function SettingsAiAccessPage() {
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
 
-      <div className="flex flex-col">
-      <SettingsSection title={t('assistant.access.rolesTitle')} tip={t('assistant.access.rolesDesc')}>
+      <SettingsSections>
+      <SettingsSection span="2" title={t('assistant.access.rolesTitle')} tip={t('assistant.access.rolesDesc')}>
         <div className="mb-4">
           <SettingsSegmented
             ariaLabel={t('assistant.access.rolesTitle')}
@@ -422,7 +423,7 @@ export function SettingsAiAccessPage() {
         ) : null}
       </SettingsSection>
 
-      <SettingsSection title={t('assistant.access.peopleTitle')} tip={t('assistant.access.overridesDesc')}>
+      <SettingsSection span="2" title={t('assistant.access.peopleTitle')} tip={t('assistant.access.overridesDesc')}>
         <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
           <div className="relative min-w-0 flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
@@ -485,7 +486,7 @@ export function SettingsAiAccessPage() {
           aria-label={t('assistant.access.peopleTitle')}
         />
       </SettingsSection>
-      </div>
+      </SettingsSections>
       <SettingsDirtyBar
         dirty={dirty}
         saving={busy}

@@ -137,7 +137,7 @@ export function SettingsStockSourcePage() {
       <InventorySettingsShell form={form} skeleton="form" sections={3}>
         {({ settings: s, draft }) => (
           <>
-            <SettingsSection title={t('settings.inv.source.title')} tip={t('settings.inv.source.desc')}>
+            <SettingsSection span="2" title={t('settings.inv.source.title')} tip={t('settings.inv.source.desc')}>
               <SettingsSegmented
                 ariaLabel={t('settings.inv.source.title')}
                 disabled={!canManage || saving}
@@ -210,7 +210,7 @@ export function SettingsStockSourcePage() {
               </Link>
             </SettingsSection>
 
-            <SettingsSection
+            <SettingsSection span="1"
               title={t('settings.inv.warehouse.title')}
               tip={t('settings.inv.warehouse.desc')}
             >
@@ -237,7 +237,7 @@ export function SettingsStockSourcePage() {
               </div>
             </SettingsSection>
 
-            <SettingsSection
+            <SettingsSection span="1"
               title={t('settings.inv.unmapped.title')}
               tip={t('settings.inv.unmapped.desc')}
             >

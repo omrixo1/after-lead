@@ -248,7 +248,7 @@ export function SettingsTeamsPage() {
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
       ) : null}
 
-      <SettingsSection title={t('settings.teams.title')} tip={t('settings.teams.desc')}>
+      <SettingsSection span="2" title={t('settings.teams.title')} tip={t('settings.teams.desc')}>
       <div>
         <SettingsAddButton onClick={() => setDraft(emptyDraft())}>{t('settings.teams.create')}</SettingsAddButton>
       </div>

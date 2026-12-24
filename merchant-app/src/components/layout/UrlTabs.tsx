@@ -45,6 +45,7 @@ export function UrlTabs({
   /** Always-visible actions at the end of the tab bar row (every tab). */
   actions,
   variant = 'underline',
+  header,
   children,
 }: {
   tabs: readonly UrlTabDef[]
@@ -57,6 +58,8 @@ export function UrlTabs({
   actions?: ReactNode
   /** Settings v2 uses the grey-track segmented control. */
   variant?: 'underline' | 'track'
+  /** Title block rendered on the left of the tab row (settings v3). */
+  header?: ReactNode
   children: (tab: string) => ReactNode
 }) {
   const [params, setParams] = useSearchParams()
@@ -81,13 +84,12 @@ export function UrlTabs({
     )
   }
 
-  return (
-    <div className={cn('flex min-h-0 flex-1 flex-col', variant === 'track' ? 'gap-0' : 'gap-4', className)}>
+  const tabBar = (
       <div
         data-skeleton-block="tabs"
         className={cn(
           'flex shrink-0 items-stretch',
-          variant === 'track' ? 'mt-[18px] mb-[22px] items-center' : null,
+          variant === 'track' ? (header ? 'items-center' : 'mt-[18px] mb-[22px] items-center') : null,
           barClassName,
         )}
       >
@@ -106,12 +108,26 @@ export function UrlTabs({
             'flex shrink-0 items-center gap-1.5 ps-2 empty:hidden',
             variant === 'underline'
               ? 'border-b border-neutral-200/90 dark:border-white/[0.08]'
-              : 'ms-auto',
+              : header
+                ? null
+                : 'ms-auto',
           )}
         >
           {actions}
         </div>
       </div>
+  )
+
+  return (
+    <div className={cn('flex min-h-0 flex-1 flex-col', variant === 'track' ? 'gap-0' : 'gap-4', className)}>
+      {header ? (
+        <div className="mb-[18px] flex flex-wrap items-end justify-between gap-3">
+          {header}
+          {tabBar}
+        </div>
+      ) : (
+        tabBar
+      )}
       <TabBarActionsSlot.Provider value={slot}>
         {/* Remount immediately on tab change — never linger on the old panel (old → skeleton → new). */}
         <div key={active} role="tabpanel" className="flex min-h-0 flex-1 flex-col outline-none">

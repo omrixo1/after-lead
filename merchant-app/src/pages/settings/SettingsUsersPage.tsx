@@ -57,6 +57,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   sx,
 } from '@/pages/settings/settings-ui'
 import { canManageTeam } from '@/auth/access'
@@ -317,7 +318,8 @@ export function SettingsUsersPage() {
       </div>
 
       {isOwner && teamAiUsage ? (
-        <SettingsSection title={t('assistant.teamUsage')} tip={t('assistant.teamUsageHint')}>
+        <SettingsSections className="mb-4">
+        <SettingsSection span="2" title={t('assistant.teamUsage')} tip={t('assistant.teamUsageHint')}>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {teamAiUsage.users.map((u) => (
               <li
@@ -344,6 +346,7 @@ export function SettingsUsersPage() {
             ))}
           </ul>
         </SettingsSection>
+        </SettingsSections>
       ) : null}
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
@@ -391,7 +394,8 @@ export function SettingsUsersPage() {
           })}
         </p>
       ) : null}
-      <SettingsSection title={t('settings.users.title')} tip={t('settings.users.desc')}>
+      <SettingsSections>
+      <SettingsSection span="2" title={t('settings.users.title')} tip={t('settings.users.desc')}>
         {manage ? (
           <div>
             <SettingsAddButton onClick={() => setDrawer({ mode: 'add' })}>
@@ -421,6 +425,7 @@ export function SettingsUsersPage() {
           RowMenu={RowMenu}
         />
       </SettingsSection>
+      </SettingsSections>
       <Dialog open={Boolean(backupsFor)} onOpenChange={(open) => !open && setBackupsFor(null)}>
         <ModalContent size="sm">
           {(() => {

@@ -347,7 +347,7 @@ export function ShippingTariffPanel({
   if (bare) return <div className="px-1 py-1">{body}</div>
 
   return (
-    <SettingsSection title={title ?? t('settings.shipping.tariff.title')} tip={t('settings.shipping.tariff.lead')}>
+    <SettingsSection span="2" title={title ?? t('settings.shipping.tariff.title')} tip={t('settings.shipping.tariff.lead')}>
       {body}
     </SettingsSection>
   )

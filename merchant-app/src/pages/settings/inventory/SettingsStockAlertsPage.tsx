@@ -22,7 +22,7 @@ export function SettingsStockAlertsPage() {
     <InventorySettingsShell form={form} sections={2}>
       {({ draft }) => (
         <>
-          <SettingsSection title={t('settings.inv.alerts.lowTitle')} tip={t('settings.inv.alerts.lowDesc')}>
+          <SettingsSection span="1" title={t('settings.inv.alerts.lowTitle')} tip={t('settings.inv.alerts.lowDesc')}>
             <SettingsToggleRow
               label={t('settings.inv.alerts.notify')}
               tip={t('settings.inv.alerts.notifyHelp')}
@@ -47,7 +47,7 @@ export function SettingsStockAlertsPage() {
             </div>
           </SettingsSection>
 
-          <SettingsSection title={t('settings.inv.alerts.qcTitle')} tip={t('settings.inv.alerts.qcDesc')}>
+          <SettingsSection span="1" title={t('settings.inv.alerts.qcTitle')} tip={t('settings.inv.alerts.qcDesc')}>
             <NumberRow
               label={t('settings.inventory.qcAlertHours')}
               help={t('settings.inventory.qcAlertHoursHelp')}

@@ -49,6 +49,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -344,16 +345,17 @@ export function SettingsStockRulesPage() {
   if (loading) return <SettingsPageSkeleton variant="form" withHeader={false} />
 
   return (
-    <div className="flex flex-col">
+    <div className="flex flex-col gap-4">
       {!canManage ? <SettingsReadonlyBanner /> : null}
-      <SettingsSellWithoutStockSection form={sellForm} />
       {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+        <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
 
-      <SettingsSection title={t('settings.stockRules.rulesTitle')} tip={t('settings.stockRules.rulesHelp')}>
+      <SettingsSections>
+      <SettingsSellWithoutStockSection form={sellForm} />
+      <SettingsSection span="2" title={t('settings.stockRules.rulesTitle')} tip={t('settings.stockRules.rulesHelp')}>
         <p className={sx.help}>
           {t('settings.stockRules.lowStock')}{' '}
           <Link
@@ -391,6 +393,7 @@ export function SettingsStockRulesPage() {
           </>
         )}
       </SettingsSection>
+      </SettingsSections>
 
       {/* Tiroir nouvelle règle / modification */}
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>

@@ -53,8 +53,8 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path === '/app/hr' || path.startsWith('/app/hr/')) return <HrRouteSkeleton />
   if (path.startsWith('/app/settings')) {
     return (
-      <div className="px-10 py-7">
-        <div className="mx-auto w-full max-w-[1040px]">
+      <div className="px-7 py-6">
+        <div className="w-full max-w-[1360px]">
           <SettingsPageSkeleton variant="form" withTabs />
         </div>
       </div>

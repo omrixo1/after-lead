@@ -26,6 +26,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   sx,
   useSettingsDirty,
@@ -219,8 +220,8 @@ export function SettingsCompanyPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-col">
-        <SettingsSection title={t('settings.companyPage.identity')} tip={t('settings.companyPage.identityDesc')}>
+      <SettingsSections>
+        <SettingsSection span="2" title={t('settings.companyPage.identity')} tip={t('settings.companyPage.identityDesc')}>
           <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.legalName')}>
               <Input
@@ -307,7 +308,7 @@ export function SettingsCompanyPage() {
           </SettingsField>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.company.section.contact')} tip={t('settings.companyPage.contactDesc')}>
+        <SettingsSection span="2" title={t('settings.company.section.contact')} tip={t('settings.companyPage.contactDesc')}>
           <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.phoneRequired')}>
               <Input
@@ -345,7 +346,7 @@ export function SettingsCompanyPage() {
           </SettingsFieldGrid>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.company.address')} tip={t('settings.companyPage.addressDesc')}>
+        <SettingsSection span="2" title={t('settings.company.address')} tip={t('settings.companyPage.addressDesc')}>
           <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.addressRequired')} span={2}>
               <Input
@@ -401,7 +402,7 @@ export function SettingsCompanyPage() {
           </SettingsFieldGrid>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.company.section.tax')} tip={t('settings.companyPage.taxDesc')}>
+        <SettingsSection span="1" title={t('settings.company.section.tax')} tip={t('settings.companyPage.taxDesc')}>
           <SettingsFieldGrid>
           <SettingsField label={t('settings.companyPage.defaultVat')} kind="number">
             <Input
@@ -423,7 +424,7 @@ export function SettingsCompanyPage() {
           </p>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.companyPage.documents')} tip={t('settings.companyPage.documentsDesc')}>
+        <SettingsSection span="1" title={t('settings.companyPage.documents')} tip={t('settings.companyPage.documentsDesc')}>
           <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.documentLocale')}>
               <select
@@ -444,7 +445,7 @@ export function SettingsCompanyPage() {
           </SettingsFieldGrid>
           <p className={sx.help}>{t('settings.companyPage.documentLocaleHelp')}</p>
         </SettingsSection>
-      </div>
+      </SettingsSections>
 
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />

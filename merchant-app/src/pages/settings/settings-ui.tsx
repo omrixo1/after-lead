@@ -34,7 +34,7 @@ export { SettingsPageSkeleton } from './settings-page-skeleton'
 export { settingsNavSx } from './settings-nav-sx'
 
 /**
- * Shared settings visual system (docs/design/settings-v2.html).
+ * Shared settings visual system (docs/design/settings-v3.html).
  * Spacing tokens: 4 / 8 / 12 / 16 / 22 / 32.
  */
 export const sx = {
@@ -42,14 +42,14 @@ export const sx = {
   title: 'text-settings-title text-neutral-900 dark:text-neutral-50',
   pageDesc: 'mt-1 truncate text-settings-desc text-[#6b6b6b] dark:text-neutral-300',
   sectionTitle: 'text-settings-section text-neutral-900 dark:text-neutral-50',
-  sectionDesc: 'mt-1 text-settings-desc text-[#6b6b6b] dark:text-neutral-300',
+  sectionDesc: 'mt-0.5 text-settings-help text-[#6b6b6b] dark:text-neutral-300',
   label: 'text-settings-label text-[#444] dark:text-neutral-100',
   help: 'text-settings-help text-[#777] dark:text-neutral-300',
   helpLink:
     'font-semibold text-neutral-900 underline underline-offset-2 dark:text-neutral-50',
   card: 'rounded-[12px] border border-[#e6e6e8] bg-white p-[18px] dark:border-neutral-700 dark:bg-neutral-950',
   helperLine: 'mt-2.5 text-settings-help text-[#777] dark:text-neutral-400',
-  fieldGrid: 'grid grid-cols-1 gap-4 min-[1024px]:grid-cols-2',
+  fieldGrid: 'grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4',
   fieldPhone: 'w-full',
   fieldPostal: 'w-[120px] max-w-full',
   fieldSelect: 'w-full',
@@ -57,9 +57,14 @@ export const sx = {
   fieldNumber: 'w-[120px] max-w-full',
   fieldTime: 'w-[120px] max-w-full',
   fieldDate: 'w-[160px] max-w-full',
-  sections: 'flex flex-col',
+  sections: 'grid grid-cols-1 items-start gap-4 min-[1200px]:grid-cols-2',
   section:
-    'grid grid-cols-1 gap-4 border-t border-[#e7e7e9] py-[22px] first:border-t-0 first:pt-1 min-[1024px]:grid-cols-[300px_minmax(0,1fr)] min-[1024px]:gap-8 dark:border-neutral-800',
+    'min-w-0 overflow-hidden rounded-[12px] border border-[#e6e6e8] bg-white dark:border-neutral-700 dark:bg-neutral-950',
+  sectionHead:
+    'border-b border-[#f0f0f2] px-[18px] py-[14px] dark:border-neutral-800',
+  sectionBody: 'flex min-w-0 flex-col gap-4 px-[18px] py-4',
+  kvLabel: 'text-settings-help text-[#777] dark:text-neutral-400',
+  kvValue: 'mt-[3px] text-settings-desc font-medium text-neutral-900 dark:text-neutral-50',
   control: cn(
     'h-9 w-full rounded-[9px] border border-[#dcdcde] bg-white px-3 text-body-md text-neutral-900 outline-none',
     'placeholder:text-neutral-400',
@@ -115,12 +120,37 @@ export function SettingsPageHeader({
 }) {
   const line = subtitle ?? description ?? tip
   return (
-    <div className="mb-0 flex flex-wrap items-start justify-between gap-3">
+    <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h1 className={sx.title}>{title}</h1>
         {line ? <p className={sx.pageDesc}>{line}</p> : null}
       </div>
       {action}
+    </div>
+  )
+}
+
+/** Title + subtitle on the left, sub-tabs / actions on the right. */
+export function SettingsPageHead({
+  title,
+  subtitle,
+  tabs,
+  action,
+}: {
+  title: string
+  subtitle?: string
+  tabs?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="mb-[18px] flex flex-wrap items-end justify-between gap-3">
+      <SettingsPageHeader title={title} subtitle={subtitle} />
+      {tabs || action ? (
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {action}
+          {tabs}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -131,14 +161,17 @@ export function SettingsPageTabs({
   value,
   onChange,
   ariaLabel,
+  flush,
 }: {
   items: { id: string; label: string; count?: number }[]
   value: string
   onChange: (id: string) => void
   ariaLabel?: string
+  /** Sit in the header row (no extra vertical margin). */
+  flush?: boolean
 }) {
   return (
-    <div className="mt-[18px] mb-[22px]" data-skeleton-block="tabs">
+    <div className={flush ? undefined : 'mt-[18px] mb-[22px]'} data-skeleton-block="tabs">
       <AnimatedTabs
         variant="track"
         ariaLabel={ariaLabel}
@@ -150,7 +183,7 @@ export function SettingsPageTabs({
   )
 }
 
-/** Hub chrome: title + one-line subtitle, then optional segmented tabs. */
+/** Hub chrome: title + one-line subtitle on the left, segmented tabs on the right. */
 export function SettingsHubPage({
   title,
   subtitle,
@@ -170,14 +203,25 @@ export function SettingsHubPage({
   action?: ReactNode
   children: ReactNode
 }) {
+  const hasTabs = Boolean(tabs && tabValue && onTabChange)
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={title} subtitle={subtitle} action={action} />
-      {tabs && tabValue && onTabChange ? (
-        <SettingsPageTabs items={tabs} value={tabValue} onChange={onTabChange} ariaLabel={tabAria ?? title} />
-      ) : (
-        <div className="mb-[22px]" />
-      )}
+      <SettingsPageHead
+        title={title}
+        subtitle={subtitle}
+        action={action}
+        tabs={
+          hasTabs ? (
+            <SettingsPageTabs
+              items={tabs!}
+              value={tabValue!}
+              onChange={onTabChange!}
+              ariaLabel={tabAria ?? title}
+              flush
+            />
+          ) : undefined
+        }
+      />
       {children}
     </div>
   )
@@ -186,14 +230,20 @@ export function SettingsHubPage({
 export function SettingsSections({
   children,
   className,
+  id,
 }: {
   children: ReactNode
   className?: string
+  id?: string
 }) {
-  return <div className={cn(sx.sections, className)}>{children}</div>
+  return (
+    <div id={id} className={cn(sx.sections, className)}>
+      {children}
+    </div>
+  )
 }
 
-/** Settings section: title + description on the left, field card on the right. */
+/** Settings section card. `span="1"` is a half-width card at ≥1200px; `"2"` is full width. */
 export function SettingsSection({
   title,
   tip,
@@ -202,6 +252,8 @@ export function SettingsSection({
   children,
   className,
   id,
+  span = '2',
+  tone = 'default',
 }: {
   title: string
   tip?: string
@@ -210,22 +262,30 @@ export function SettingsSection({
   children: ReactNode
   className?: string
   id?: string
+  span?: '1' | '2'
+  tone?: 'default' | 'danger'
 }) {
   const help = helper ?? description ?? tip
   return (
-    <section id={id} className={cn(sx.section, className)}>
-      <div className="min-w-0">
-        <h2 className={sx.sectionTitle}>{title}</h2>
+    <section
+      id={id}
+      className={cn(
+        sx.section,
+        span === '2' && 'min-[1200px]:col-span-2',
+        tone === 'danger' && 'border-[#F5C2C2] dark:border-red-500/40',
+        className,
+      )}
+    >
+      <div className={sx.sectionHead}>
+        <h2 className={cn(sx.sectionTitle, tone === 'danger' && 'text-[#B91C1C] dark:text-red-300')}>{title}</h2>
         {help ? <p className={sx.sectionDesc}>{help}</p> : null}
       </div>
-      <div className={cn(sx.card, 'min-w-0')}>
-        <div className="flex min-w-0 flex-col gap-4">{children}</div>
-      </div>
+      <div className={sx.sectionBody}>{children}</div>
     </section>
   )
 }
 
-/** Two-column field grid inside a settings card (gap 16). */
+/** Auto-fit field grid inside a settings card (≈4 fields when the card is wide). */
 export function SettingsFieldGrid({
   children,
   className,
@@ -234,6 +294,89 @@ export function SettingsFieldGrid({
   className?: string
 }) {
   return <div className={cn(sx.fieldGrid, className)}>{children}</div>
+}
+
+/** Read-only key/value grid (2 columns). */
+export function SettingsKvGrid({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return <div className={cn('grid grid-cols-2 gap-x-5 gap-y-[14px]', className)}>{children}</div>
+}
+
+export function SettingsKv({
+  label,
+  children,
+  muted,
+}: {
+  label: string
+  children: ReactNode
+  muted?: boolean
+}) {
+  return (
+    <div className="min-w-0">
+      <div className={sx.kvLabel}>{label}</div>
+      <div className={cn(sx.kvValue, muted && 'font-normal text-[#777] dark:text-neutral-400')}>{children}</div>
+    </div>
+  )
+}
+
+/** Account action row: label/value on the left, button on the right. */
+export function SettingsActionRow({
+  label,
+  children,
+  action,
+}: {
+  label: string
+  children: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <div className={sx.kvLabel}>{label}</div>
+        <div className={sx.kvValue}>{children}</div>
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+  )
+}
+
+/** Full-width danger card: title + description on the left, action on the right. */
+export function SettingsDangerCard({
+  title,
+  description,
+  action,
+  children,
+  className,
+}: {
+  title: string
+  description?: string
+  action?: ReactNode
+  children?: ReactNode
+  className?: string
+}) {
+  return (
+    <section
+      className={cn(
+        sx.section,
+        'min-[1200px]:col-span-2 border-[#F5C2C2] dark:border-red-500/40',
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-4 px-[18px] py-4">
+        <div className="min-w-0">
+          <h2 className="text-settings-section text-[#B91C1C] dark:text-red-300">{title}</h2>
+          {description ? <p className={sx.sectionDesc}>{description}</p> : null}
+        </div>
+        {action ? <div className="shrink-0">{action}</div> : null}
+      </div>
+      {children ? <div className="border-t border-[#f0f0f2] px-[18px] py-4 dark:border-neutral-800">{children}</div> : null}
+    </section>
+  )
 }
 
 /** Alias used by the simplification pass. */
@@ -278,7 +421,7 @@ export function SettingsField({
   kind?: SettingsFieldKind
 }) {
   return (
-    <div className={cn(span === 2 && 'min-[1024px]:col-span-2', className)}>
+    <div className={cn(span === 2 && 'col-span-full', className)}>
       <label className="block">
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <span className={sx.label}>{label}</span>

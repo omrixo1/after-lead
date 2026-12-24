@@ -367,7 +367,7 @@ export function WorkflowPage() {
 
   return (
     <div className="flex flex-col">
-      <SettingsSection title={t('settings.workflowGroup.tab.stages')} tip={t('settings.workflowGroup.desc')}>
+      <SettingsSection span="2" title={t('settings.workflowGroup.tab.stages')} tip={t('settings.workflowGroup.desc')}>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />

@@ -26,6 +26,7 @@ import {
   SettingsField,
   SettingsPageSkeleton,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   SettingsToggleRow,
   sx,
@@ -227,8 +228,8 @@ export function SettingsSecurityPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-col">
-        <SettingsSection title={t('settings.security.totpTitle')} tip={t('settings.security.totpDesc')}>
+      <SettingsSections>
+        <SettingsSection span={isOwner && workspace ? '1' : '2'} title={t('settings.security.totpTitle')} tip={t('settings.security.totpDesc')}>
           <div className="flex items-center gap-3 py-3">
             {status.enabled ? (
               <ShieldCheck className="size-5 text-emerald-600 dark:text-emerald-400" />
@@ -385,7 +386,7 @@ export function SettingsSecurityPage() {
         </SettingsSection>
 
         {isOwner && workspace ? (
-          <SettingsSection title={t('settings.security.workspaceTitle')}>
+          <SettingsSection span="1" title={t('settings.security.workspaceTitle')}>
             <SettingsToggleRow
               label={t('settings.security.requireTotp')}
               tip={t('settings.security.requireTotpHelp')}
@@ -401,7 +402,7 @@ export function SettingsSecurityPage() {
           </SettingsSection>
         ) : null}
 
-        <SettingsSection title={t('settings.security.sessionsTitle')} tip={t('settings.security.sessionsDesc')}>
+        <SettingsSection span="2" title={t('settings.security.sessionsTitle')} tip={t('settings.security.sessionsDesc')}>
           {sessions && sessions.length > 0 ? (
             <>
               <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">
@@ -456,7 +457,7 @@ export function SettingsSecurityPage() {
           )}
         </SettingsSection>
 
-        <SettingsSection title={t('settings.security.historyTitle')} tip={t('settings.security.historyDesc')}>
+        <SettingsSection span="2" title={t('settings.security.historyTitle')} tip={t('settings.security.historyDesc')}>
           {history && history.length > 0 ? (
             <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">
               {history.map((h) => (
@@ -490,7 +491,7 @@ export function SettingsSecurityPage() {
             <p className="py-3 text-body-md text-neutral-500 dark:text-neutral-400">{t('settings.security.empty')}</p>
           )}
         </SettingsSection>
-      </div>
+      </SettingsSections>
     </div>
   )
 }

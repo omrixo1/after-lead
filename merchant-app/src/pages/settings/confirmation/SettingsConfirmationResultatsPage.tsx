@@ -17,6 +17,7 @@ import {
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   sx,
 } from '@/pages/settings/settings-ui'
@@ -60,8 +61,8 @@ export function SettingsConfirmationResultatsPage() {
 
   return (
     <>
-      <div id="resultats-appel" className="flex flex-col">
-        <SettingsSection title={t('settings.relance.title')} tip={t('settings.relance.desc')}>
+      <SettingsSections id="resultats-appel">
+        <SettingsSection span="2" title={t('settings.relance.title')} tip={t('settings.relance.desc')}>
           <RelancePlanCard
             plan={normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())}
             callHours={{
@@ -79,7 +80,7 @@ export function SettingsConfirmationResultatsPage() {
           />
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('settings.outcomes.title')}
           tip={t('settings.outcomes.description')}
         >
@@ -127,7 +128,7 @@ export function SettingsConfirmationResultatsPage() {
           />
         ) : null}
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('settings.confirmation.unreachable.title')}
           tip={t('settings.confirmation.unreachable.desc')}
         >
@@ -161,7 +162,7 @@ export function SettingsConfirmationResultatsPage() {
             </ul>
           )}
         </SettingsSection>
-      </div>
+      </SettingsSections>
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}

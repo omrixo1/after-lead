@@ -32,9 +32,9 @@ export const REPORT_PAGE_MAX_W = ''
 /** Readable measure for text-only / settings form blocks. */
 export const FORM_CONTENT_MAX_W = 'max-w-[720px]'
 
-/** Settings v2 content column: 28×40 padding, 1040 px measure. */
-export const SETTINGS_SCROLL_PAD = 'px-10 py-7'
-export const SETTINGS_CONTENT_MAX_W = 'max-w-[1040px]'
+/** Settings v3: 24×28 padding, 1360 px measure, left-aligned. */
+export const SETTINGS_SCROLL_PAD = 'px-7 py-6'
+export const SETTINGS_CONTENT_MAX_W = 'max-w-[1360px]'
 
 /** Minimum bleed for drawers, side panels, nested card strips (8 px). */
 export const SCROLL_SAFE_PAD = 'p-2'

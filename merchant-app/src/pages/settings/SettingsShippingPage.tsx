@@ -29,9 +29,10 @@ import {
   SettingsDirtyBar,
   SettingsField,
   SettingsFieldGrid,
-  SettingsPageHeader,
+  SettingsPageHead,
   SettingsPageSkeleton,
   SettingsPageTabs,
+  SettingsSections,
   SettingsReadonlyBanner,
   SettingsSection,
   SettingsSegmented,
@@ -186,24 +187,26 @@ export function SettingsShippingPage() {
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader
+      <SettingsPageHead
         title={t('settings.nav.shipping')}
         subtitle={t('shippingUi.settings.description')}
+        tabs={
+          <SettingsPageTabs
+            flush
+            ariaLabel={t('settings.nav.shipping')}
+            items={SETTINGS_SHIPPING_TABS.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
+            value={tab}
+            onChange={(id) => setSearchParams(id === 'transporteurs' ? { tab: 'transporteurs' } : {}, { replace: true })}
+          />
+        }
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
-
-      <SettingsPageTabs
-        ariaLabel={t('settings.nav.shipping')}
-        items={SETTINGS_SHIPPING_TABS.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
-        value={tab}
-        onChange={(id) => setSearchParams(id === 'transporteurs' ? { tab: 'transporteurs' } : {}, { replace: true })}
-      />
 
       {tab === 'transporteurs' ? (
         <ShippingCarriersTab />
       ) : (
-      <div className="flex flex-col">
-        <SettingsSection
+      <SettingsSections>
+        <SettingsSection span="2"
           title={t('shippingUi.settings.cutoffSection')}
           tip={t('shippingUi.settings.cutoffSectionHelp')}
         >
@@ -278,14 +281,14 @@ export function SettingsShippingPage() {
           ) : null}
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="1"
           title={t('shippingUi.settings.scanTest.title')}
           tip={t('shippingUi.settings.scanTest.help')}
         >
           <ScannerTestBox />
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="1"
           title={t('shippingUi.settings.sender')}
           tip={t('shippingUi.settings.senderHelp')}
         >
@@ -320,7 +323,7 @@ export function SettingsShippingPage() {
           ) : null}
         </SettingsSection>
 
-        <SettingsSection
+        <SettingsSection span="2"
           title={t('shippingUi.settings.labelOptions')}
           tip={t('shippingUi.settings.labelOptionsHelp')}
         >
@@ -404,7 +407,7 @@ export function SettingsShippingPage() {
           title={t('settings.shipping.tariff.internalTitle')}
           canManage={canManage}
         />
-      </div>
+      </SettingsSections>
       )}
 
       {toast ? (

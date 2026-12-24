@@ -25,7 +25,7 @@ export function SettingsLocationCodesPage() {
   return (
     <>
       {!canManage ? <SettingsReadonlyBanner /> : null}
-      <SettingsSection title={t('wms.structure.rule.title')} description={t('wms.structure.settings.ruleDescription')}>
+      <SettingsSection span="2" title={t('wms.structure.rule.title')} description={t('wms.structure.settings.ruleDescription')}>
         {settings.data?.wmsEnabled ? (
           <NamingRuleInline canEdit={canManage} />
         ) : (

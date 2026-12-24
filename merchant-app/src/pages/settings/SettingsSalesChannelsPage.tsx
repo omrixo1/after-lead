@@ -601,7 +601,7 @@ export function SettingsSalesChannelsPage() {
 
   return (
     <SettingsSections>
-      <SettingsSection title={t('channelsUi.sales.defaultTitle')} tip={t('channelsUi.sales.defaultDesc')}>
+      <SettingsSection span="2" title={t('channelsUi.sales.defaultTitle')} tip={t('channelsUi.sales.defaultDesc')}>
         <div className="flex flex-wrap items-center gap-3">
           <select
             aria-label={t('channelsUi.sales.defaultTitle')}
@@ -629,7 +629,7 @@ export function SettingsSalesChannelsPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title={t('channelsUi.sales.tabChannels')} tip={t('channelsUi.sales.oneChannel')}>
+      <SettingsSection span="2" title={t('channelsUi.sales.tabChannels')} tip={t('channelsUi.sales.oneChannel')}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <SettingsSegmented
             ariaLabel={t('channelsUi.sales.filterAria')}

@@ -98,7 +98,7 @@ export function SettingsNotificationsPage() {
     <div className={sx.page}>
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
-      <SettingsSection title={t('settings.notifications.title')}>
+      <SettingsSection span="2" title={t('settings.notifications.title')}>
         <div className="flex items-center gap-4 border-b border-neutral-200 pb-2 dark:border-neutral-700">
           <span className="min-w-0 flex-1" />
           <span className="w-24 text-center text-body-sm text-neutral-500 dark:text-neutral-400">

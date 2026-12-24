@@ -115,7 +115,7 @@ export function HrSettingsCard({
   className?: string
 }) {
   return (
-    <SettingsSection title={title} className={className}>
+    <SettingsSection span="2" title={title} className={className}>
       {children}
     </SettingsSection>
   )

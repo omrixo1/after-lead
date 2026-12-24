@@ -5,10 +5,10 @@ import { expectedSettingsNavRows, readSettingsNavShape } from '@/pages/settings/
 import { SettingsNavHeader, SettingsNavListSkeleton } from '@/pages/settings/settings-nav-shell'
 import { settingsNavSx } from '@/pages/settings/settings-nav-sx'
 
-const sectionClass =
-  'grid grid-cols-1 gap-4 border-t border-[#e7e7e9] py-[22px] first:border-t-0 first:pt-1 min-[1024px]:grid-cols-[300px_minmax(0,1fr)] min-[1024px]:gap-8 dark:border-neutral-800'
 const cardClass =
-  'rounded-[12px] border border-[#e6e6e8] bg-white p-[18px] dark:border-neutral-700 dark:bg-neutral-950'
+  'min-w-0 overflow-hidden rounded-[12px] border border-[#e6e6e8] bg-white dark:border-neutral-700 dark:bg-neutral-950'
+const cardHead = 'border-b border-[#f0f0f2] px-[18px] py-[14px] dark:border-neutral-800'
+const cardBody = 'px-[18px] py-4'
 
 /**
  * Boot-time settings nav (before the app renders): the real header, filled with what this device
@@ -35,39 +35,38 @@ export function SettingsNavSkeleton({ companyName, logo }: { companyName?: strin
 
 function SettingsSectionSkeleton({
   variant,
+  span = '2',
 }: {
   variant: 'inventory' | 'form' | 'team' | 'stages'
+  span?: '1' | '2'
 }) {
   return (
-    <section className={sectionClass}>
-      <div className="space-y-2">
+    <section className={`${cardClass}${span === '2' ? ' min-[1200px]:col-span-2' : ''}`}>
+      <div className={cardHead}>
         <Skeleton className="h-4 w-36" />
-        <Skeleton variant="line" className="w-full max-w-[240px]" />
-        <Skeleton variant="line" className="w-5/6 max-w-[200px]" />
+        <Skeleton variant="line" className="mt-1.5 w-56 max-w-full" />
       </div>
-      <div className={cardClass}>
-        <div className="space-y-4">
-          {variant === 'inventory' ? (
-            <>
-              <div className="inline-flex h-9 items-center gap-1 rounded-[10px] bg-[#ececee] p-[3px] dark:bg-white/10">
-                <Skeleton className="h-7 w-24 rounded-[8px] bg-white dark:bg-neutral-800" />
-                <Skeleton className="h-7 w-20 rounded-[8px]" />
-              </div>
-              <Skeleton variant="line" className="w-64 max-w-full" />
-            </>
-          ) : variant === 'team' ? (
-            <SkeletonTable rows={5} columns={2} columnWidths={['1fr', '120px']} />
-          ) : (
-            <SkeletonForm fields={4} />
-          )}
-        </div>
+      <div className={cardBody}>
+        {variant === 'inventory' ? (
+          <div className="space-y-4">
+            <div className="inline-flex h-9 items-center gap-1 rounded-[10px] bg-[#ececee] p-[3px] dark:bg-white/10">
+              <Skeleton className="h-7 w-24 rounded-[8px] bg-white dark:bg-neutral-800" />
+              <Skeleton className="h-7 w-20 rounded-[8px]" />
+            </div>
+            <Skeleton variant="line" className="w-64 max-w-full" />
+          </div>
+        ) : variant === 'team' ? (
+          <SkeletonTable rows={5} columns={2} columnWidths={['1fr', '120px']} />
+        ) : (
+          <SkeletonForm fields={4} />
+        )}
       </div>
     </section>
   )
 }
 
 /**
- * Skeleton des pages Réglages : même grille que SettingsSection (300 px + carte).
+ * Skeleton des pages Réglages : même grille cartes v3 (2 colonnes ≥1200 px).
  */
 export function SettingsPageSkeleton({
   variant = 'inventory',
@@ -88,19 +87,19 @@ export function SettingsPageSkeleton({
       aria-label={t('common.loading')}
     >
       {withHeader ? (
-        <div className="space-y-1">
-          <Skeleton className="h-7 w-40" />
-          <Skeleton variant="line" className="w-72 max-w-full" />
+        <div className="mb-[18px] flex flex-wrap items-end justify-between gap-3">
+          <div className="space-y-1">
+            <Skeleton className="h-7 w-40" />
+            <Skeleton variant="line" className="w-72 max-w-full" />
+          </div>
+          {withTabs ? (
+            <div className="inline-flex h-9 items-center gap-1 rounded-[10px] bg-[#ececee] p-[3px] dark:bg-white/10">
+              <Skeleton className="h-7 w-24 rounded-[8px] bg-white dark:bg-neutral-800" />
+              <Skeleton className="h-7 w-20 rounded-[8px]" />
+              <Skeleton className="h-7 w-24 rounded-[8px]" />
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {withHeader && withTabs ? (
-        <div className="mt-[18px] mb-[22px] inline-flex h-9 items-center gap-1 rounded-[10px] bg-[#ececee] p-[3px] dark:bg-white/10">
-          <Skeleton className="h-7 w-24 rounded-[8px] bg-white dark:bg-neutral-800" />
-          <Skeleton className="h-7 w-20 rounded-[8px]" />
-          <Skeleton className="h-7 w-24 rounded-[8px]" />
-        </div>
-      ) : withHeader ? (
-        <div className="mb-[22px]" />
       ) : null}
 
       {variant === 'stages' ? (
@@ -111,6 +110,9 @@ export function SettingsPageSkeleton({
           </div>
           <Skeleton className="mb-3 h-5 w-80 max-w-full" />
           <div className={cardClass}>
+            <div className={cardHead}>
+              <Skeleton className="h-4 w-36" />
+            </div>
             {[3, 3, 2, 3, 3].map((rows, g) => (
               <div key={g}>
                 <div className="border-b border-[#e7e7e9] px-3 py-2">
@@ -130,10 +132,21 @@ export function SettingsPageSkeleton({
           </div>
         </div>
       ) : (
-        <div className="flex flex-col">
-          {Array.from({ length: sections }).map((_, s) => (
-            <SettingsSectionSkeleton key={s} variant={variant} />
-          ))}
+        <div className="grid grid-cols-1 items-start gap-4 min-[1200px]:grid-cols-2">
+          {sections <= 1 ? (
+            <SettingsSectionSkeleton variant={variant} span="2" />
+          ) : (
+            <>
+              <SettingsSectionSkeleton variant={variant} span="2" />
+              {Array.from({ length: Math.max(0, sections - 1) }).map((_, s) => (
+                <SettingsSectionSkeleton
+                  key={s}
+                  variant={variant}
+                  span={sections - 1 === 1 || s === sections - 2 ? '2' : '1'}
+                />
+              ))}
+            </>
+          )}
         </div>
       )}
     </div>

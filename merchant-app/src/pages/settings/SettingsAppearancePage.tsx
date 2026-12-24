@@ -37,6 +37,7 @@ import {
   SettingsPageSkeleton,
   SettingsPageTabs,
   SettingsSection,
+  SettingsSections,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -419,8 +420,8 @@ export function SettingsAppearancePage() {
       ) : null}
 
       {tab === 'team' && isAdmin ? (
-        <div className="flex flex-col">
-          <SettingsSection
+        <SettingsSections>
+          <SettingsSection span="2"
             title={t('settings.appearance.theme')}
             tip={t('settings.appearance.themeHelp')}
           >
@@ -431,7 +432,7 @@ export function SettingsAppearancePage() {
             />
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="1"
             title={t('settings.appearance.textSize')}
             tip={t('settings.appearance.textSizeHelp')}
           >
@@ -442,7 +443,7 @@ export function SettingsAppearancePage() {
             />
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="1"
             title={t('settings.appearance.density')}
             tip={t('settings.appearance.densityHelp')}
           >
@@ -453,7 +454,7 @@ export function SettingsAppearancePage() {
             />
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="2"
             title={t('settings.appearance.motion')}
             tip={t('settings.appearance.motionHelp')}
           >
@@ -466,10 +467,11 @@ export function SettingsAppearancePage() {
             </div>
           </SettingsSection>
 
-        </div>
+        </SettingsSections>
       ) : (
-        <div className="flex flex-col">
-          <SettingsSection
+        <>
+        <SettingsSections>
+          <SettingsSection span="2"
             title={t('settings.appearance.theme')}
             tip={t('settings.appearance.themeHelp')}
           >
@@ -480,7 +482,7 @@ export function SettingsAppearancePage() {
             />
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="1"
             title={t('settings.appearance.textSize')}
             tip={t('settings.appearance.textSizeHelp')}
           >
@@ -491,7 +493,7 @@ export function SettingsAppearancePage() {
             />
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="1"
             title={t('settings.appearance.density')}
             tip={t('settings.appearance.densityHelp')}
           >
@@ -502,7 +504,7 @@ export function SettingsAppearancePage() {
             />
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="1"
             title={t('settings.appearance.motion')}
             tip={t('settings.appearance.motionHelp')}
           >
@@ -515,7 +517,7 @@ export function SettingsAppearancePage() {
             </div>
           </SettingsSection>
 
-          <SettingsSection
+          <SettingsSection span="1"
             title={t('settings.appearance.groupLanguage')}
             tip={t('settings.appearance.languageHelp')}
           >
@@ -580,13 +582,14 @@ export function SettingsAppearancePage() {
               />
             </div>
           </SettingsSection>
+        </SettingsSections>
 
-          <div className="flex justify-end pt-2">
+          <div className="mt-4 flex justify-end">
             <Button variant="secondary" type="button" onClick={resetPersonal}>
               {t('settings.appearance.reset')}
             </Button>
           </div>
-        </div>
+        </>
       )}
       {tab === 'team' && isAdmin ? (
         <SettingsDirtyBar

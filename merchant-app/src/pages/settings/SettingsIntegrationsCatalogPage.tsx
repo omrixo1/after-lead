@@ -295,7 +295,7 @@ export function SettingsIntegrationsCatalogPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <SettingsSection title={t('settings.integrations.title')} tip={t('settings.integrations.subtitle')}>
+        <SettingsSection span="2" title={t('settings.integrations.title')} tip={t('settings.integrations.subtitle')}>
           {t('settings.integrations.noResults')}
         </SettingsSection>
       ) : (

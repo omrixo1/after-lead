@@ -11,8 +11,11 @@ export function SettingsTeamWorkspace() {
   const tabs = SETTINGS_TEAM_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.nav.usersTeamsGroup')} subtitle={t('settings.teamHub.desc')} />
-      <UrlTabs tabs={tabs} variant="track">
+      <UrlTabs
+        tabs={tabs}
+        variant="track"
+        header={<SettingsPageHeader title={t('settings.nav.usersTeamsGroup')} subtitle={t('settings.teamHub.desc')} />}
+      >
         {(tab) => {
           if (tab === 'teams') return <SettingsTeamsPage />
           if (tab === 'presence') return <SettingsPresencePage />

@@ -122,6 +122,8 @@
       .erp-boot .p-tile{box-sizing:border-box;border-radius:0.75rem;background:#f7f7f7}
       .erp-boot .p-pill{display:block;flex-shrink:0;box-sizing:border-box;height:2rem;border-radius:999px;border:1px solid #ddd}
       .erp-boot .p-th{background:#f7f7f7}
+      .erp-boot .p-setgrid{display:grid;grid-template-columns:1fr;gap:16px;align-items:start}
+      @media (min-width:1200px){.erp-boot .p-setgrid{grid-template-columns:1fr 1fr}}
       .erp-boot .p-g2,.erp-boot .p-g3,.erp-boot .p-g4,.erp-boot .p-g5,.erp-boot .p-g6{display:grid;gap:1rem}
       .erp-boot .p-g3,.erp-boot .p-g4,.erp-boot .p-g5{gap:0.75rem}
       .erp-boot .p-g6{gap:0.5rem;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -472,19 +474,22 @@
                   div('', 'display:grid;flex:1;gap:4px;padding:12px;grid-template-columns:56px repeat(7,1fr)',
                     rep(80, function () { return '<i class="p-l" style="height:28px;width:100%;border-radius:6px"></i>' }))))
             } else if (path.indexOf('/app/settings') === 0) {
-              var sec = function () {
-                return div('', 'display:grid;grid-template-columns:300px 1fr;gap:32px;padding:22px 0;border-top:1px solid #e7e7e9',
-                  div('', '', bar('140px') + bar('220px', '', 'margin-top:8px;display:block') + bar('180px', '', 'margin-top:8px;display:block')) +
-                  div('', 'background:#fff;border:1px solid #e6e6e8;border-radius:12px;padding:18px',
+              var card = function (span2) {
+                return div('', 'background:#fff;border:1px solid #e6e6e8;border-radius:12px;overflow:hidden' + (span2 ? ';grid-column:span 2' : ''),
+                  div('', 'padding:14px 18px;border-bottom:1px solid #f0f0f2',
+                    bar('140px') + bar('220px', '', 'margin-top:6px;display:block')) +
+                  div('', 'padding:16px 18px',
                     bar('80px') + '<i class="p-l" style="display:block;height:36px;width:100%;margin-top:8px;border-radius:9px"></i>' +
                     bar('80px', '', 'margin-top:16px;display:block') + '<i class="p-l" style="display:block;height:36px;width:100%;margin-top:8px;border-radius:9px"></i>'))
               }
-              body = div('', 'padding:28px 40px',
-                div('', 'max-width:1040px;margin:0 auto',
-                  bar('160px', 'p-v') + bar('280px', '', 'margin-top:8px;display:block') +
-                  div('', 'display:inline-flex;gap:4px;margin:18px 0 22px;background:#ececee;border-radius:10px;padding:3px',
-                    pill(96, 'height:28px;border:0;background:#fff') + pill(80, 'height:28px;border:0;background:transparent') + pill(88, 'height:28px;border:0;background:transparent')) +
-                  sec() + sec() + sec()))
+              body = div('', 'padding:24px 28px',
+                div('', 'max-width:1360px',
+                  div('', 'display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px',
+                    div('', '', bar('160px', 'p-v') + bar('280px', '', 'margin-top:8px;display:block')) +
+                    div('', 'display:inline-flex;gap:4px;background:#ececee;border-radius:10px;padding:3px',
+                      pill(96, 'height:28px;border:0;background:#fff') + pill(80, 'height:28px;border:0;background:transparent') + pill(88, 'height:28px;border:0;background:transparent'))) +
+                  div('p-setgrid', '',
+                    card(true) + card(false) + card(false))))
             } else {
               body = div('', 'padding:20px',
                 bar('176px', 'p-v', 'margin-top:4px') + bar('288px', '', 'max-width:100%;margin:12px 0 24px') +

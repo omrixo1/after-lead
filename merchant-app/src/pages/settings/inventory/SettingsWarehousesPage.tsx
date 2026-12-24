@@ -6,7 +6,7 @@ import { SettingsSection } from '@/pages/settings/settings-ui'
 export function SettingsWarehousesPage() {
   const { t } = useI18n()
   return (
-    <SettingsSection title={t('settings.inv.tab.warehouses')} description={t('products.locations.subtitle')}>
+    <SettingsSection span="2" title={t('settings.inv.tab.warehouses')} description={t('products.locations.subtitle')}>
       <LocationsPage embedded />
     </SettingsSection>
   )

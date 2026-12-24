@@ -58,7 +58,7 @@ export function SettingsPresencePage() {
 
   return (
     <div className={sx.page}>
-      <SettingsSection
+      <SettingsSection span="2"
         title={t('settings.presence.autoAbsent')}
         tip={t('settings.presence.autoAbsentDesc')}
       >

@@ -79,7 +79,7 @@ export function SettingsCarrierStagesPage() {
       ) : null}
 
       {accounts.length === 0 ? (
-        <SettingsSection title={t('settings.carrierStages.noCarrier')} tip={t('settings.carrierStages.noCarrierHelp')}>
+        <SettingsSection span="2" title={t('settings.carrierStages.noCarrier')} tip={t('settings.carrierStages.noCarrierHelp')}>
           <div className="flex items-start gap-3">
             <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300">
               <Truck className="size-4.5" />
@@ -94,7 +94,7 @@ export function SettingsCarrierStagesPage() {
           </div>
         </SettingsSection>
       ) : (
-        <SettingsSection title={t('settings.workflowGroup.tab.carrierStages')} tip={t('settings.workflowGroup.desc')}>
+        <SettingsSection span="2" title={t('settings.workflowGroup.tab.carrierStages')} tip={t('settings.workflowGroup.desc')}>
           <CarrierStageMappingSection token={token} accounts={accounts} canManage={canManage} />
         </SettingsSection>
       )}
