@@ -238,6 +238,10 @@ export class WmsPrepackService implements OnModuleInit {
   }
 
   /** Destination for returned / unpacked units: a real storage location of the warehouse. */
+  async damagedLocation(tenantId: string, warehouseId: string) {
+    return this.locations.ensureDamagedLocation(tenantId, warehouseId)
+  }
+
   async assertReturnLocation(tenantId: string, warehouseId: string, locationId: string | null | undefined) {
     if (!locationId) return this.locations.ensureDefaultLocation(tenantId, warehouseId)
     const loc = await this.prisma.warehouseLocation.findFirst({
@@ -1151,7 +1155,9 @@ export class WmsPrepackService implements OnModuleInit {
     }
     const [from, target] = await Promise.all([
       this.prepackLocation(tenantId, body.warehouseId),
-      this.assertReturnLocation(tenantId, body.warehouseId, body.damaged ? null : body.toLocationId),
+      body.damaged
+        ? this.damagedLocation(tenantId, body.warehouseId)
+        : this.assertReturnLocation(tenantId, body.warehouseId, body.toLocationId),
     ])
     const reason = storedReason('prepackUnpack', { code: tpl.name, parcels })
     await this.prisma.$transaction(async (tx) => {

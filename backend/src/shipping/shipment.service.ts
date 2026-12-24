@@ -348,14 +348,14 @@ export class ShipmentService {
   ): Promise<{
     ok: boolean
     blockers: Array<{
-      code: 'company' | 'warehouse' | 'carrier'
+      code: 'company' | 'warehouse' | 'carrier' | 'sender'
       message: string
       missingFields?: string[]
       href?: string
     }>
   }> {
     const blockers: Array<{
-      code: 'company' | 'warehouse' | 'carrier'
+      code: 'company' | 'warehouse' | 'carrier' | 'sender'
       message: string
       missingFields?: string[]
       href?: string
@@ -363,7 +363,7 @@ export class ShipmentService {
 
     const carrierId = opts?.carrierAccountId?.trim()
     const checkCarrier = Boolean(carrierId && carrierId !== CARRIER_NONE && carrierId !== 'none')
-    const [company, warehouseCount, wh, account] = await Promise.all([
+    const [company, warehouseCount, wh, account, sender] = await Promise.all([
       this.company.get(tenantId),
       this.prisma.warehouse.count({
         where: { tenantId, active: true, archivedAt: null },
@@ -376,24 +376,47 @@ export class ShipmentService {
               active: true,
               archivedAt: null,
             },
-            select: { id: true },
+            select: { id: true, governorate: true, city: true, address: true },
           })
-        : Promise.resolve(null),
+        : this.prisma.warehouse.findFirst({
+            where: { tenantId, isDefault: true, archivedAt: null },
+            select: { id: true, governorate: true, city: true, address: true },
+          }),
       checkCarrier
         ? this.prisma.carrierAccount.findFirst({
             where: { id: carrierId!, tenantId },
             select: { id: true, active: true, name: true },
           })
         : Promise.resolve(null),
+      this.company.resolveSender(tenantId, opts?.warehouseId ?? null, null),
     ])
-    if (!company.senderReady) {
-      const missing = company.missingSenderFields
+    const warehouseReady =
+      typeof this.company.warehouseAddressReady === 'function'
+        ? this.company.warehouseAddressReady(wh)
+        : Boolean(wh?.governorate?.trim() && wh?.city?.trim() && wh?.address?.trim())
+    const companyAddressReady = Boolean(
+      company.address?.trim() || company.city?.trim() || company.governorate?.trim(),
+    )
+    if (!warehouseReady && !companyAddressReady && !sender.address.trim()) {
+      blockers.push({
+        code: 'sender',
+        ...apiMessage('shipping.blockerSenderAddress'),
+        missingFields: ['address'],
+        href: '/app/settings/inventaire/entrepots',
+      })
+    }
+    if (!company.tradeName && !company.legalName) {
       blockers.push({
         code: 'company',
-        ...apiMessage('shipping.blockerCompany', {
-          missing: missing.join(', ') || 'Nom commercial, Téléphone, Adresse',
-        }),
-        missingFields: missing,
+        ...apiMessage('shipping.blockerCompany', { missing: 'Nom commercial' }),
+        missingFields: ['Nom commercial'],
+        href: '/app/settings/entreprise',
+      })
+    } else if (!company.phone?.trim() && !sender.phone.trim()) {
+      blockers.push({
+        code: 'company',
+        ...apiMessage('shipping.blockerCompany', { missing: 'Téléphone' }),
+        missingFields: ['Téléphone'],
         href: '/app/settings/entreprise',
       })
     }

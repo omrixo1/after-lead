@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import {
   AgentPresenceStatus,
   AppConnectionStatus,
@@ -8,6 +8,7 @@ import {
   type ConfirmationSession,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { jobTenantIdFilter, jobTenantIds } from '../common/jobs-scope'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
@@ -20,6 +21,7 @@ import {
   CLAIM_SQL_NOW,
   blockedNeedsReviewSql,
   claimableBaseExclusionsSql,
+  claimableBaseWhere,
   claimableStatusDueSql,
   claimableStatusDueWhere,
   claimableWhereSql,
@@ -209,6 +211,132 @@ export class ConfirmationClaimService {
       where: { agentUserId, expiresAt: { gt: now }, NOT: { sessionId } },
       data: { sessionId },
     })
+  }
+
+  /** Lock one specific claimable order for this agent (Commandes « Appeler »). */
+  async claimSpecific(args: {
+    tenantId: string
+    agentUserId: string
+    session: ConfirmationSession
+    orderId: string
+  }): Promise<{
+    currentOrderId: string | null
+    prefetchedOrderId: string | null
+    leanRow?: ClaimRow | null
+    siblingOrderIds?: string[]
+  }> {
+    const now = new Date()
+    const order = await this.prisma.order.findFirst({
+      where: {
+        id: args.orderId,
+        tenantId: args.tenantId,
+        isCod: true,
+        AND: [claimableBaseWhere(), claimableStatusDueWhere(now)],
+      },
+      select: {
+        id: true,
+        customerPhone: true,
+        externalNumber: true,
+        status: true,
+        customerName: true,
+        customerPhone2: true,
+        shippingAddress: true,
+        shippingGov: true,
+        shippingCity: true,
+        shippingLocality: true,
+        shippingLandmark: true,
+        shippingZip: true,
+        customerAddressRaw: true,
+        shippingNotes: true,
+        deliveryNote: true,
+        internalNote: true,
+        currency: true,
+        isCod: true,
+        shippingFee: true,
+        total: true,
+        lines: true,
+        tags: true,
+        createdAt: true,
+        updatedAt: true,
+        attemptCount: true,
+        source: true,
+        callbackAt: true,
+        deliveryNotBefore: true,
+        scheduleReleasedAt: true,
+        recallBeforeShip: true,
+      },
+    })
+    if (!order) {
+      throw new BadRequestException(apiMessage('confirmation.alreadyStatusLeftQueue', { orderStatus: '—' }))
+    }
+
+    const held = await this.prisma.confirmationLock.findUnique({ where: { orderId: order.id } })
+    if (held && held.expiresAt > now && held.agentUserId !== args.agentUserId) {
+      throw new BadRequestException(apiMessage('confirmation.orderLockedByOther'))
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.confirmationLock.deleteMany({
+        where: {
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          kind: ConfirmationLockKind.CURRENT,
+          orderId: { not: order.id },
+        },
+      })
+      await tx.confirmationLock.upsert({
+        where: { orderId: order.id },
+        create: {
+          orderId: order.id,
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          sessionId: args.session.id,
+          kind: ConfirmationLockKind.CURRENT,
+          phoneNormalized: normalizeTnPhone(order.customerPhone),
+          expiresAt: new Date(now.getTime() + LOCK_TTL_MS),
+        },
+        update: {
+          agentUserId: args.agentUserId,
+          sessionId: args.session.id,
+          kind: ConfirmationLockKind.CURRENT,
+          expiresAt: new Date(now.getTime() + LOCK_TTL_MS),
+        },
+      })
+    })
+
+    const leanRow: ClaimRow = {
+      id: order.id,
+      customer_phone: order.customerPhone,
+      external_number: order.externalNumber,
+      status: order.status,
+      customer_name: order.customerName,
+      customer_phone2: order.customerPhone2,
+      shipping_address: order.shippingAddress,
+      shipping_gov: order.shippingGov,
+      shipping_city: order.shippingCity,
+      shipping_locality: order.shippingLocality,
+      shipping_landmark: order.shippingLandmark,
+      shipping_zip: order.shippingZip,
+      customer_address_raw: order.customerAddressRaw,
+      shipping_notes: order.shippingNotes,
+      delivery_note: order.deliveryNote,
+      internal_note: order.internalNote,
+      currency: order.currency,
+      is_cod: order.isCod,
+      shipping_fee: Number(order.shippingFee),
+      total_amount: Number(order.total),
+      lines_json: order.lines,
+      tags: order.tags,
+      created_at: order.createdAt,
+      updated_at: order.updatedAt,
+      attempt_count: order.attemptCount,
+      source: order.source,
+      callback_at: order.callbackAt,
+      delivery_not_before: order.deliveryNotBefore ? String(order.deliveryNotBefore).slice(0, 10) : null,
+      schedule_released_at: order.scheduleReleasedAt,
+      recall_before_ship: order.recallBeforeShip,
+    }
+    return { currentOrderId: order.id, prefetchedOrderId: null, leanRow, siblingOrderIds: [] }
   }
 
   async claimNext(args: {

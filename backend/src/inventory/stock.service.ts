@@ -1454,6 +1454,9 @@ export class StockService {
     skipPutaway?: boolean
     /** Quantity-offer merge only: take the offer's own units out when it becomes an offer. */
     allowOfferStock?: boolean
+    /** Shelf / bin to receive into (locations on). */
+    locationId?: string | null
+    unitCost?: number | null
   }): Promise<{ onHand: number; warehouseId: string } | null> {
     if (!args.delta) return null
     if (!args.allowWhenChannelManaged) {
@@ -1477,19 +1480,22 @@ export class StockService {
       }
       // WMS on + réception : stock land dans RECV-IN (sinon STOCK-GENERAL).
       const useReceiving =
+        !args.locationId &&
         settings.wmsEnabled &&
         type === InventoryMovementType.RECEIVE &&
         args.delta > 0 &&
         wh.kind === 'INTERNAL' &&
         !wh.stockLocked
-      const level = useReceiving
-        ? await this.lockLevelAtLocation(
-            tx,
-            args.variantId,
-            await this.wmsLocations.receivingLocationId(args.tenantId, wh.id, tx),
-            wh.id,
-          )
-        : await this.lockLevel(tx, args.variantId, wh.id)
+      const level = args.locationId
+        ? await this.lockLevelAtLocation(tx, args.variantId, args.locationId, wh.id)
+        : useReceiving
+          ? await this.lockLevelAtLocation(
+              tx,
+              args.variantId,
+              await this.wmsLocations.receivingLocationId(args.tenantId, wh.id, tx),
+              wh.id,
+            )
+          : await this.lockLevel(tx, args.variantId, wh.id)
       await this.writeMovement(tx, {
         tenantId: args.tenantId,
         variantId: args.variantId,
@@ -1549,6 +1555,7 @@ export class StockService {
           qty: args.delta,
           sourceType: type === InventoryMovementType.RECEIVE ? 'RECEPTION' : 'ADJUST',
           sourceRef: args.reason,
+          unitCost: args.unitCost ?? null,
         })
       } catch (e) {
         this.logger.warn(`StockLayer sync skipped: ${String(e)}`)
@@ -1687,7 +1694,7 @@ export class StockService {
 
   async receive(args: {
     tenantId: string
-    lines: Array<{ variantId: string; qty: number }>
+    lines: Array<{ variantId: string; qty: number; unitCost?: number | null; locationId?: string | null }>
     reason?: string
     actorUserId?: string
     type?: 'RECEIVE' | 'ADJUST'
@@ -1697,22 +1704,31 @@ export class StockService {
   }) {
     const warehouseIds = new Set<string>()
     const isReceive = args.type !== 'ADJUST'
-    for (const line of args.lines) {
-      if (!line.qty) continue
-      const r = await this.applyOnHandDelta({
-        tenantId: args.tenantId,
-        variantId: line.variantId,
-        delta: line.qty,
-        reason: args.reason ?? storedReason(args.type === 'ADJUST' ? 'adjust' : 'receive').reason,
-        actorUserId: args.actorUserId,
-        type: isReceive ? 'RECEIVE' : 'ADJUST',
-        warehouseId: args.warehouseId,
-        allowWhenChannelManaged: args.allowWhenChannelManaged,
-        skipPromote: true,
-        skipPutaway: true,
-      })
-      if (r) warehouseIds.add(r.warehouseId)
+    const t0 = Date.now()
+    if (!args.allowWhenChannelManaged) {
+      await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
     }
+    await this.prisma.$transaction(async (tx) => {
+      for (const line of args.lines) {
+        if (!line.qty) continue
+        const r = await this.applyOnHandDelta({
+          tenantId: args.tenantId,
+          variantId: line.variantId,
+          delta: line.qty,
+          reason: args.reason ?? storedReason(args.type === 'ADJUST' ? 'adjust' : 'receive').reason,
+          actorUserId: args.actorUserId,
+          type: isReceive ? 'RECEIVE' : 'ADJUST',
+          warehouseId: args.warehouseId,
+          allowWhenChannelManaged: args.allowWhenChannelManaged,
+          skipPromote: true,
+          skipPutaway: true,
+          locationId: line.locationId,
+          unitCost: line.unitCost,
+          tx,
+        })
+        if (r) warehouseIds.add(r.warehouseId)
+      }
+    })
     if (isReceive) {
       for (const whId of warehouseIds) {
         await this.maybeCreatePutawayAfterInbound(args.tenantId, whId, args.actorUserId)
@@ -1721,7 +1737,10 @@ export class StockService {
     for (const whId of warehouseIds) {
       this.stockEvents?.notifyChanged(args.tenantId, whId)
     }
-    await this.promoteAwaitingStockFifo(args.tenantId)
+    void this.promoteAwaitingStockFifo(args.tenantId).catch((err) =>
+      this.logger.warn(`promote after receive: ${err instanceof Error ? err.message : String(err)}`),
+    )
+    this.logger.log(`[receive] ${args.lines.length} lines in ${Date.now() - t0}ms`)
   }
 
   async returnLine(args: {
@@ -2937,7 +2956,18 @@ export class StockService {
           .map((l) => l.variantId as string),
       ),
     ]
-    const levelRows = vids.length
+    const kits = vids.length
+      ? await this.prisma.bundleComponent.findMany({
+          where: { bundleVariantId: { in: vids } },
+          select: { bundleVariantId: true, componentVariantId: true, qty: true },
+        })
+      : []
+    const kitOf = new Map<string, Array<{ componentVariantId: string; qty: number }>>()
+    for (const c of kits) {
+      kitOf.set(c.bundleVariantId, [...(kitOf.get(c.bundleVariantId) ?? []), c])
+    }
+    const stockIds = [...new Set([...vids, ...kits.map((c) => c.componentVariantId)])]
+    const levelRows = stockIds.length
       ? await this.prisma.$queryRaw<
           Array<{ variantId: string; available: number; reorderPoint: number }>
         >`
@@ -2952,7 +2982,7 @@ export class StockService {
             COALESCE(MAX(il."reorderPoint"), 0)::int AS "reorderPoint"
           FROM "InventoryLevel" il
           LEFT JOIN "WarehouseLocation" loc ON loc.id = il."locationId"
-          WHERE il."variantId" = ANY(${vids}::text[])
+          WHERE il."variantId" = ANY(${stockIds}::text[])
             AND loc."heldByUserId" IS NULL
           GROUP BY il."variantId"
         `
@@ -3012,8 +3042,13 @@ export class StockService {
         continue
       }
       const need = Math.trunc(Number(line.quantity) || 0)
+      const kit = line.variantId ? kitOf.get(line.variantId) : undefined
       const pos = line.variantId ? byVariant.get(line.variantId) : undefined
-      const available = pos?.available ?? 0
+      const available = kit?.length
+        ? Math.min(
+            ...kit.map((c) => Math.floor((byVariant.get(c.componentVariantId)?.available ?? 0) / Math.max(1, c.qty))),
+          )
+        : (pos?.available ?? 0)
       const reorderPoint = pos?.reorderPoint ?? defaultReorder
       let tone: 'green' | 'orange' | 'red' = 'green'
       let label = 'OK'

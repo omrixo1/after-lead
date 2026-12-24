@@ -508,6 +508,30 @@ describe('Confirmation queue', () => {
     expect(bId).not.toBe(currentId)
   })
 
+  it('boot + ?order= opens that order, then the next claim is the queue again', async () => {
+    await prisma.order.updateMany({
+      where: { tenantId, status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] } },
+      data: { status: OrderStatus.CANCELLED },
+    })
+    const first = await seedOrder(tenantId)
+    const wanted = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const boot = await call('GET', `/confirmation/boot?order=${wanted.id}`, undefined, agentAToken)
+    expect(boot.status).toBe(200)
+    expect((boot.body.session as { state?: string } | null)?.state).toBe('ACTIVE')
+    expect((boot.body.next as { order?: { id: string } } | null)?.order?.id).toBe(wanted.id)
+    expect(Number(boot.body.elapsedMs)).toBeGreaterThanOrEqual(0)
+    expect(Number(boot.body.elapsedMs)).toBeLessThan(2_000)
+
+    const specific = await call('GET', `/confirmation/next?order=${wanted.id}`, undefined, agentAToken)
+    expect((specific.body.order as { id: string }).id).toBe(wanted.id)
+
+    await prisma.confirmationLock.deleteMany({ where: { orderId: wanted.id } })
+    await prisma.order.update({ where: { id: wanted.id }, data: { status: OrderStatus.CANCELLED } })
+    const after = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((after.body.order as { id: string } | null)?.id).toBe(first.id)
+  })
+
   it('releases expired locks', async () => {
     const order = await seedOrder(tenantId)
     await call('POST', '/confirmation/session/start', undefined, agentAToken)

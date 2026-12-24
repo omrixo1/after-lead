@@ -46,9 +46,8 @@ export function resolveDeliveryFee(opts: {
 }
 
 /**
- * Prefill on « Créer une commande »: a typed fee wins; otherwise the API /
- * workspace fee. Never display 0,000 while the fee is still loading or unset —
- * fall back to {@link DEFAULT_DELIVERY_FEE_TND}.
+ * Prefill on « Créer une commande »: a typed fee wins; otherwise the brand /
+ * workspace fee from the API, including 0 for free shipping. Missing API fee → 0.
  */
 export function manualCreateOrderDeliveryFee(opts: {
   typedFee: number | null
@@ -57,7 +56,10 @@ export function manualCreateOrderDeliveryFee(opts: {
   if (opts.typedFee != null && Number.isFinite(Number(opts.typedFee))) {
     return Math.round(Number(opts.typedFee) * 1000) / 1000
   }
-  return resolveDeliveryFee({ shippingFee: opts.apiFee })
+  if (opts.apiFee != null && Number.isFinite(Number(opts.apiFee))) {
+    return Math.round(Number(opts.apiFee) * 1000) / 1000
+  }
+  return 0
 }
 
 /**

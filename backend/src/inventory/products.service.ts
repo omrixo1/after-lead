@@ -2210,6 +2210,7 @@ export class ProductsService {
         select: {
           type: true,
           qty: true,
+          handoutId: true,
           locationFrom: { select: locSelect },
           locationTo: { select: locSelect },
         },
@@ -2351,6 +2352,7 @@ export class ProductsService {
         qty: r.qty,
         locationFrom: r.locationFrom,
         locationTo: r.locationTo,
+        handoutId: r.handoutId,
       })
       if (r.type === 'ADJUST' || r.type === 'DAMAGED') {
         adjustments += scopeQty
@@ -2369,6 +2371,7 @@ export class ProductsService {
         qty: r.qty,
         locationFrom: r.locationFrom,
         locationTo: r.locationTo,
+        handoutId: r.handoutId,
       })
       const displayKind = classifyMovementDisplayKind({
         type: r.type,
@@ -2488,7 +2491,19 @@ export class ProductsService {
             locationFrom: { heldByUserId: null, code: { notIn: prepackCodes } },
             locationTo: { heldByUserId: null, code: { notIn: prepackCodes } },
           })
+          or.push({
+            type: 'MOVE',
+            handoutId: { not: null },
+            OR: [
+              { locationTo: { heldByUserId: { not: null } } },
+              {
+                locationFrom: { heldByUserId: { not: null } },
+                locationTo: { heldByUserId: null, code: { notIn: prepackCodes } },
+              },
+            ],
+          })
           break
+        case 'ORDER_RESERVATION':
         case 'OTHER':
           or.push({
             type: { in: ['RESERVE', 'RELEASE'] },
@@ -2700,9 +2715,7 @@ export class ProductsService {
     const invSettings = await loadSearchInvSettings(this.prisma, tenantId)
     const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
     const [bag, found] = await Promise.all([
-      opts?.stockable
-        ? Promise.resolve(BagEngaged.empty())
-        : loadBagEngaged(this.prisma, tenantId, invSettings?.reservationMode ?? null),
+      loadBagEngaged(this.prisma, tenantId, invSettings?.reservationMode ?? null),
       this.prisma.variant.findMany({
         where: {
           ...baseWhere,
@@ -2758,16 +2771,9 @@ export class ProductsService {
     if (opts?.stockable && opts.warehouseId) {
       for (const v of rows) {
         if (v.isQuantityOffer || v.isBundle) continue
-        let shelf = 0
-        for (const l of v.levels) {
-          if (l.warehouse.id !== opts.warehouseId) continue
-          if (l.location?.heldByUserId) continue
-          const code = l.location?.code
-          if (code === PREPACK_LOCATION_CODE || code === STAGING_LOCATION_CODE) continue
-          if (l.onHand <= 0) continue
-          shelf += Math.max(0, l.onHand - (l.damaged ?? 0) - (l.qualityControl ?? 0))
-        }
-        shelfOf.set(v.id, shelf)
+        const pos = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
+        const scoped = pos.byWarehouse.find((w) => w.warehouseId === opts.warehouseId)
+        shelfOf.set(v.id, Math.max(0, scoped?.available ?? 0))
       }
     }
     const packOptionsOf = (variantId: string) => {

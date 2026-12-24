@@ -36,9 +36,16 @@ export function warehouseAvailableScopeDelta(args: {
   qty: number
   locationFrom?: LocSide
   locationTo?: LocSide
+  handoutId?: string | null
 }): number {
   const type = String(args.type)
   if (type === 'RESERVE' || type === 'RELEASE') return 0
+  const fromPrep = Boolean(args.locationFrom?.heldByUserId)
+  const toPrep = Boolean(args.locationTo?.heldByUserId)
+  // Handout out/in is an internal transfer (Entrepôt ↔ Chez préparateur), not Entrée/Sortie.
+  if (args.handoutId && (fromPrep || toPrep) && (type === 'MOVE' || type === 'PICK' || type === 'PUTAWAY')) {
+    return 0
+  }
   const hasLocs = Boolean(args.locationFrom || args.locationTo)
   if (hasLocs) {
     const abs = Math.abs(args.qty)
@@ -61,6 +68,7 @@ export type MovementDisplayKind =
   | 'ADJUST'
   | 'DAMAGE_LOSS'
   | 'INTERNAL_TRANSFER'
+  | 'ORDER_RESERVATION'
   | 'OTHER'
 
 export function classifyMovementDisplayKind(args: {
@@ -71,6 +79,7 @@ export function classifyMovementDisplayKind(args: {
   scopeQty: number
 }): MovementDisplayKind {
   const type = String(args.type)
+  if (type === 'RESERVE' || type === 'RELEASE') return 'ORDER_RESERVATION'
   if (type === 'RECEIVE') return 'RECEIVE_SUPPLIER'
   if (type === 'SHIP') return 'SHIP_SALE'
   if (type === 'RETURN_IN') return 'RETURN_CUSTOMER'
@@ -90,13 +99,13 @@ export function classifyMovementDisplayKind(args: {
   const toPrepack = Boolean(to && OUT_OF_SCOPE_CODES.has(to.code))
 
   if (type === 'MOVE' || type === 'PUTAWAY' || type === 'PICK' || type === 'TRANSFER' || type === 'TRANSFER_IN' || type === 'TRANSFER_OUT') {
-    if (args.handoutId && toPrep && !fromPrep) return 'HANDOUT_OUT'
-    if (args.handoutId && fromPrep && !toPrep && !toPrepack) return 'HANDOUT_RETURN'
+    if (args.handoutId && toPrep && !fromPrep) return 'INTERNAL_TRANSFER'
+    if (args.handoutId && fromPrep && !toPrep && !toPrepack) return 'INTERNAL_TRANSFER'
     if (toPrepack || fromPrepack) return 'PREPACK'
     if (fromPrep && toPrep) return 'INTERNAL_TRANSFER'
     if (args.scopeQty === 0 && (from || to)) return 'INTERNAL_TRANSFER'
-    if (args.handoutId && fromPrep) return 'HANDOUT_RETURN'
-    if (args.handoutId) return 'HANDOUT_OUT'
+    if (args.handoutId && fromPrep) return 'INTERNAL_TRANSFER'
+    if (args.handoutId) return 'INTERNAL_TRANSFER'
   }
 
   return 'OTHER'
@@ -112,5 +121,6 @@ export const MOVEMENT_DISPLAY_KINDS: MovementDisplayKind[] = [
   'ADJUST',
   'DAMAGE_LOSS',
   'INTERNAL_TRANSFER',
+  'ORDER_RESERVATION',
   'OTHER',
 ]

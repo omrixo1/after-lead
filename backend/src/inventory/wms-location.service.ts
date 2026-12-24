@@ -20,6 +20,7 @@ const ZONE_DEFAULTS: Array<{ type: WarehouseZoneType; name: string; sortOrder: n
 
 const DEFAULT_LOCATION_CODE = 'STOCK-GENERAL'
 const RECEIVING_LOCATION_CODE = 'RECV-IN'
+export const DAMAGED_LOCATION_CODE = 'ENDOMMAGE'
 
 function defaultLocationData(warehouseId: string) {
   return {
@@ -168,6 +169,50 @@ export class WmsLocationService {
   ): Promise<string> {
     const loc = await this.ensureReceivingLocation(tenantId, warehouseId, db)
     return loc.id
+  }
+
+  /** Non-pickable « Endommagé » bin (SCRAP zone). Created on first damaged return. */
+  async ensureDamagedLocation(
+    tenantId: string,
+    warehouseId: string,
+    db: Tx | PrismaService = this.prisma,
+  ): Promise<WarehouseLocation> {
+    const existing = await db.warehouseLocation.findUnique({
+      where: { warehouseId_code: { warehouseId, code: DAMAGED_LOCATION_CODE } },
+    })
+    if (existing) return existing
+    await this.ensureZonesForWarehouse(tenantId, warehouseId, db)
+    const scrap =
+      (await db.warehouseZone.findFirst({
+        where: { tenantId, warehouseId, type: 'SCRAP' },
+        select: { id: true },
+      })) ??
+      (await db.warehouseZone.findFirst({
+        where: { tenantId, warehouseId, type: 'QUARANTINE' },
+        select: { id: true },
+      }))
+    if (!scrap) {
+      return this.ensureDefaultLocation(tenantId, warehouseId, db)
+    }
+    try {
+      return await db.warehouseLocation.create({
+        data: {
+          tenantId,
+          warehouseId,
+          zoneId: scrap.id,
+          code: DAMAGED_LOCATION_CODE,
+          barcode: `LOC-DMG-${warehouseId.slice(-6).toUpperCase()}`,
+          pickable: false,
+          active: true,
+          sortOrder: 90,
+          isDefault: false,
+        },
+      })
+    } catch {
+      return db.warehouseLocation.findUniqueOrThrow({
+        where: { warehouseId_code: { warehouseId, code: DAMAGED_LOCATION_CODE } },
+      })
+    }
   }
 
   /** Agrégat compartiments sur tous les emplacements d’un entrepôt. */

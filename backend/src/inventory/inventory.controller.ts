@@ -1835,13 +1835,14 @@ export class InventoryController {
     @Req() req: AuthedRequest,
     @Body()
     body: {
-      lines: Array<{ variantId: string; qty: number }>
+      lines: Array<{ variantId: string; qty: number; unitCost?: number | null; locationId?: string | null }>
       reason?: string
       warehouseId?: string
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.lines?.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
+    const t0 = Date.now()
     await this.stock.receive({
       tenantId,
       lines: body.lines,
@@ -1850,7 +1851,21 @@ export class InventoryController {
       type: 'RECEIVE',
       warehouseId: body.warehouseId,
     })
-    return { ok: true }
+    return { ok: true, elapsedMs: Date.now() - t0 }
+  }
+
+  @RequirePermission('inventory.view', 'inventory.adjust')
+  @Get('receive/recent')
+  @TenantRoles(...ALL)
+  async recentReceipts(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.listTenantMovements({
+      tenantId,
+      kinds: 'RECEIVE_SUPPLIER',
+      warehouseId: warehouseId || undefined,
+      page: 1,
+      pageSize: 20,
+    })
   }
 
   /** « Compter » sheet: countable shelf locations + bag formats of one product in one warehouse. */

@@ -386,7 +386,8 @@ describe('Dotations + colis prêts', () => {
     })
     expect(broken.status).toBe(201)
     expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 5 })
-    expect(await onHand(variantA, 'STOCK-GENERAL')).toMatchObject({ onHand: 78, damaged: 1 })
+    expect(await onHand(variantA, 'STOCK-GENERAL')).toMatchObject({ onHand: 77, damaged: 0 })
+    expect(await onHand(variantA, 'ENDOMMAGE')).toMatchObject({ onHand: 1, damaged: 1 })
     const tooMany = await owner('POST', '/inventory/wms/handouts/prepack/unpack', { warehouseId, templateId: tplA.id, parcels: 9 })
     expect(tooMany.status).toBe(400)
 
@@ -645,8 +646,9 @@ describe('Dotations + colis prêts', () => {
       expect(batches.map((b) => b.parcels).sort()).toEqual([1, 2])
       // Loose good units are back on the warehouse shelf; the damaged one is flagged Endommagé.
       const shelf = await onHand(variantD, 'STOCK-GENERAL')
-      expect(shelf.onHand).toBe(90 + 2 + 1)
-      expect(shelf.damaged).toBe(1)
+      expect(shelf.onHand).toBe(90 + 2)
+      expect(shelf.damaged).toBe(0)
+      expect(await onHand(variantD, 'ENDOMMAGE')).toMatchObject({ onHand: 1, damaged: 1 })
       expect(await workerLevel(variantD)).toBe(0)
       const damage = await prisma.wmsDamageReport.findFirstOrThrow({ where: { handoutId: h.id } })
       expect(damage).toMatchObject({ qty: 1, reasonCode: 'BROKEN' })

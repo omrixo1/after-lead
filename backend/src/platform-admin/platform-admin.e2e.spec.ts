@@ -242,6 +242,20 @@ describe('platform admin', () => {
     expect(user).toBeNull()
   })
 
+  it('créer un marchand sans adresse d’entrepôt → 400', async () => {
+    const rejected = await call(
+      'POST',
+      '/platform/tenants',
+      {
+        name: `E2E No WH ${stamp}`,
+        ownerEmail: `e2e.platform.nowh.${stamp}@example.com`,
+        ownerFullName: 'Owner No WH',
+      },
+      superToken,
+    )
+    expect(rejected.status).toBe(400)
+  })
+
   it('admin crée un marchand → invitation → accept → login OK ; jeton app refusé sur create', async () => {
     expect(superToken).toBeTruthy()
 
@@ -254,6 +268,9 @@ describe('platform admin', () => {
         ownerEmail,
         ownerFullName: 'Owner E2E',
         ownerPhone: '+21698111222',
+        warehouseGovernorate: 'Tunis',
+        warehouseCity: 'Bab Bhar',
+        warehouseAddress: '12 rue de Marseille',
       },
       superToken,
     )
@@ -328,6 +345,9 @@ describe('platform admin', () => {
         ownerEmail,
         ownerFullName: 'Owner PW',
         ownerPassword: initialPassword,
+        warehouseGovernorate: 'Tunis',
+        warehouseCity: 'Bab Bhar',
+        warehouseAddress: '12 rue de Marseille',
       },
       superToken,
     )

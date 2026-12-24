@@ -1338,7 +1338,7 @@ export class WmsHandoutService {
       }
     }
     const [damagedLoc, worker, labels] = await Promise.all([
-      this.prepack.assertReturnLocation(tenantId, h.warehouseId, null),
+      this.prepack.damagedLocation(tenantId, h.warehouseId),
       this.workerName(tenantId, h.workerUserId),
       this.prepack.variantLabels(lines.map((l) => l.variantId)),
     ])
@@ -1627,7 +1627,7 @@ export class WmsHandoutService {
         ? this.prepack.assertReturnLocation(tenantId, h.warehouseId, body?.toLocationId ?? null)
         : Promise.resolve(null),
       plans.some((p) => p.damaged > 0)
-        ? this.prepack.assertReturnLocation(tenantId, h.warehouseId, null)
+        ? this.prepack.damagedLocation(tenantId, h.warehouseId)
         : Promise.resolve(null),
     ])
 

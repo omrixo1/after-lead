@@ -20,6 +20,11 @@ describe('stock position (one rule everywhere)', () => {
     expect(p).toMatchObject({ onHand: 10, reserved: 2, reservedBags: 2, available: 8 })
   })
 
+  it('disponible is physique − réservé − indisponible (never a Shopify qty)', () => {
+    const p = positionOf([{ ...shelf, onHand: 6, reserved: 2, qualityControl: 1, damaged: 1, safetyStock: 2 }])
+    expect(p.available).toBe(6 - 2 - 1 - 1 - 2)
+  })
+
   it('loose reservations and bag reservations add up; QC / damaged / safety are not sellable', () => {
     const p = positionOf(
       [{ ...shelf, onHand: 10, reserved: 1, qualityControl: 1, damaged: 2, safetyStock: 1 }, { ...bags, onHand: 5 }],

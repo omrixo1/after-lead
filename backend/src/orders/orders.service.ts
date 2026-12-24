@@ -139,6 +139,7 @@ const LIST_SELECT = {
   externalChangeSummary: true,
   createdAtExternal: true,
   confirmedAt: true,
+  releasedToWarehouseAt: true,
   carrier: true,
   trackingNumber: true,
   carrierStatusRaw: true,
@@ -253,6 +254,31 @@ export type OrdersListQuery = {
 const LIVREUR_LIVE_STATUSES = new Set<string>(['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'])
 /** Never shown a livreur: not confirmed yet, or dropped. */
 const LIVREUR_NEVER_STATUSES = new Set<string>(['PENDING', 'CANCELLED', 'UNREACHABLE'])
+
+export type UnreleasedReason = 'address' | 'carrier' | 'stock'
+
+/** Why a confirmed order is not yet at the warehouse. */
+export function unreleasedReasonOf(
+  row: {
+    status: OrderStatus
+    releasedToWarehouseAt?: Date | string | null
+    shippingGov?: string | null
+    shippingCity?: string | null
+    shipmentLastError?: string | null
+  },
+  carrier: { id: string } | null,
+): UnreleasedReason | null {
+  const confirmed =
+    row.status === OrderStatus.CONFIRMED ||
+    row.status === OrderStatus.AWAITING_STOCK ||
+    row.status === OrderStatus.AWAITING_PARCEL
+  if (!confirmed || row.releasedToWarehouseAt) return null
+  if (!row.shippingGov?.trim() || !row.shippingCity?.trim()) return 'address'
+  if (row.status === OrderStatus.AWAITING_STOCK || row.status === OrderStatus.AWAITING_PARCEL) return 'stock'
+  if (!carrier) return 'carrier'
+  if (row.shipmentLastError) return 'carrier'
+  return null
+}
 
 @Injectable()
 export class OrdersService {
@@ -422,13 +448,15 @@ export class OrdersService {
           !(l.isBundle && l.bundleComponents?.length) &&
           l.lineType !== 'CUSTOM',
       )
+      const assigned = carriers.get(row.id) ?? null
       return {
         ...this.toListRow(row, nonPhysicalVariantIds),
         probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
         hasUndefinedKit,
         scanLock: scanLocks.get(row.id) ?? null,
-        assignedCarrier: carriers.get(row.id) ?? null,
+        assignedCarrier: assigned,
         labelStale: row.labelPrintedAt != null && (row.labelPrintedVersion ?? 1) !== row.labelVersion,
+        unreleasedReason: unreleasedReasonOf(row, assigned),
       }
     })
 

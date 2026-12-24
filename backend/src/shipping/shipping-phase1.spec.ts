@@ -472,6 +472,7 @@ describe('Shipping Phase 1', () => {
           logo: null,
         })),
         assertSenderReady: jest.fn(),
+        warehouseAddressReady: jest.fn(() => true),
         get: jest.fn(async () => ({
           tradeName: 'Shop',
           vatRate: 19,

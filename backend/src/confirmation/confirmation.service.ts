@@ -806,6 +806,8 @@ export class ConfirmationService {
       skipPresenceCheck?: boolean
       /** Do not claim this order (skip → next must not bounce back). */
       excludeOrderId?: string
+      /** Open this order instead of the next in queue (Commandes « Appeler » / ?order=). */
+      orderId?: string
     },
   ) {
     // Target ≤3 DB RTTs: (1) session (2) claim CTE (3) siblings read. Settings/prefs/store cached; presence,
@@ -879,17 +881,24 @@ export class ConfirmationService {
         }
       }
 
-      const claimed = await this.claim.claimNext({
-        tenantId,
-        agentUserId,
-        session,
-        prefs,
-        settings,
-        sweepExpired: false,
-        // Prefetch fills in background inside claimNext — never block first card.
-        fillPrefetch: false,
-        excludeOrderId: opts?.excludeOrderId,
-      })
+      const claimed = opts?.orderId
+        ? await this.claim.claimSpecific({
+            tenantId,
+            agentUserId,
+            session,
+            orderId: opts.orderId,
+          })
+        : await this.claim.claimNext({
+            tenantId,
+            agentUserId,
+            session,
+            prefs,
+            settings,
+            sweepExpired: false,
+            // Prefetch fills in background inside claimNext — never block first card.
+            fillPrefetch: false,
+            excludeOrderId: opts?.excludeOrderId,
+          })
       timer.mark('claim+siblings')
       if (!claimed.currentOrderId) {
         const empty = await this.emptyQueueResult(tenantId, agentUserId, prefs)

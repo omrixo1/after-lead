@@ -60,6 +60,8 @@ export type CatalogRow = {
   availability: VariantAvailabilityView
   /** Offer sizes of the variant; null for a pack (bundle): it is sold as one unit. */
   offers: VariantOffersView | null
+  isBundle?: boolean
+  kitComponentCount?: number
 }
 
 export type VariantOffersView = {
@@ -440,7 +442,9 @@ export class OffersService {
         sku: true,
         price: true,
         imageUrl: true,
+        isBundle: true,
         product: { select: { id: true, title: true, imageUrl: true } },
+        _count: { select: { bundleComponents: true } },
       },
     })
     const truncated = variants.length > CATALOG_MAX_ROWS
@@ -459,6 +463,8 @@ export class OffersService {
         price: Number(v.price),
         availability: avail.get(v.id) ?? { variantId: v.id, tracked: false, available: null, readyBags: [] },
         offers: specs.get(v.id) ?? null,
+        isBundle: v.isBundle,
+        kitComponentCount: v.isBundle ? v._count.bundleComponents : 0,
       }
     })
     const outOfStock = (r: CatalogRow) => r.availability.tracked && (r.availability.available ?? 0) <= 0

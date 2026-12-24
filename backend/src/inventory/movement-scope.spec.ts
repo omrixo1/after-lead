@@ -22,13 +22,25 @@ describe('movement-scope', () => {
     expect(isWarehouseAvailableLocation(staging)).toBe(false)
   })
 
-  it('dotation out decreases scope; return increases; internal is 0', () => {
+  it('dotation out/in is an internal transfer (scope 0); other internal moves stay 0', () => {
     expect(
-      warehouseAvailableScopeDelta({ type: 'MOVE', qty: 8, locationFrom: shelf, locationTo: chez }),
-    ).toBe(-8)
+      warehouseAvailableScopeDelta({
+        type: 'MOVE',
+        qty: 8,
+        locationFrom: shelf,
+        locationTo: chez,
+        handoutId: 'h1',
+      }),
+    ).toBe(0)
     expect(
-      warehouseAvailableScopeDelta({ type: 'MOVE', qty: 3, locationFrom: chez, locationTo: shelf }),
-    ).toBe(3)
+      warehouseAvailableScopeDelta({
+        type: 'MOVE',
+        qty: 3,
+        locationFrom: chez,
+        locationTo: shelf,
+        handoutId: 'h1',
+      }),
+    ).toBe(0)
     expect(
       warehouseAvailableScopeDelta({ type: 'MOVE', qty: 5, locationFrom: shelf, locationTo: {
         id: 'e',
@@ -61,7 +73,7 @@ describe('movement-scope', () => {
         locationTo: chez,
         scopeQty: -8,
       }),
-    ).toBe('HANDOUT_OUT')
+    ).toBe('INTERNAL_TRANSFER')
     expect(
       classifyMovementDisplayKind({
         type: 'MOVE',
@@ -70,7 +82,9 @@ describe('movement-scope', () => {
         locationTo: shelf,
         scopeQty: 3,
       }),
-    ).toBe('HANDOUT_RETURN')
+    ).toBe('INTERNAL_TRANSFER')
+    expect(classifyMovementDisplayKind({ type: 'RESERVE', scopeQty: 0 })).toBe('ORDER_RESERVATION')
+    expect(classifyMovementDisplayKind({ type: 'RELEASE', scopeQty: 0 })).toBe('ORDER_RESERVATION')
     expect(
       classifyMovementDisplayKind({
         type: 'MOVE',

@@ -79,7 +79,27 @@ export class TenantCompanyService {
         create: { tenantId, updatedAt: new Date() },
         update: {},
       }))
-    return this.toView(row)
+    const view = this.toView(row)
+    const warehouse = await this.prisma.warehouse.findFirst({
+      where: { tenantId, isDefault: true, archivedAt: null },
+      select: { governorate: true, city: true, address: true },
+    })
+    if (this.warehouseAddressReady(warehouse) && view.missingSenderFieldKeys.includes('address')) {
+      const keys = view.missingSenderFieldKeys.filter((k) => k !== 'address')
+      return {
+        ...view,
+        senderReady: keys.length === 0,
+        missingSenderFieldKeys: keys,
+        missingSenderFields: keys.map((key) => SENDER_FIELD_LABELS_FR[key]),
+      }
+    }
+    return view
+  }
+
+  /** True when labels can print an address: warehouse first, else company. */
+  async senderAddressReady(tenantId: string, warehouseId?: string | null): Promise<boolean> {
+    const sender = await this.resolveSender(tenantId, warehouseId, null)
+    return Boolean(sender.address.trim())
   }
 
   async patch(
@@ -146,10 +166,19 @@ export class TenantCompanyService {
     return readDocumentLocale(this.prisma, tenantId)
   }
 
+  /** Warehouse address usable as sender: gouvernorat + délégation (city) + street. */
+  warehouseAddressReady(wh: {
+    governorate?: string | null
+    city?: string | null
+    address?: string | null
+  } | null): boolean {
+    return Boolean(wh?.governorate?.trim() && wh?.city?.trim() && wh?.address?.trim())
+  }
+
   /**
    * Expéditeur pour étiquettes / sync.
-   * Si l’entrepôt a useAsSender, son adresse remplace celle de l’entreprise
-   * (nom commercial / MF / tél restent ceux de l’entreprise sauf tél WH).
+   * Labels use the warehouse address (Réglages › Stock & entrepôts) when it is filled,
+   * else the company address. Brand name / logo / MF still follow the boutique.
    */
   async resolveSender(
     tenantId: string,
@@ -173,6 +202,7 @@ export class TenantCompanyService {
     let gov = company.governorate?.trim() || ''
     let mf = company.taxId?.trim() || ''
     const postal = company.postalCode?.trim() || ''
+    let warehouseUsed = false
 
     // Marque de la commande : nom / tél / adresse / logo / MF surchargent l’Entreprise.
     // Logo: boutique → Entreprise manual → Tenant.logoUrl (Shopify) → create-time appearance.
@@ -203,7 +233,7 @@ export class TenantCompanyService {
         const brand = boutique.labelName?.trim() || boutique.name?.trim()
         if (brand) name = brand
         if (boutique.senderPhone?.trim()) phone = boutique.senderPhone.trim()
-        if (boutique.senderAddress?.trim()) {
+        if (boutique.senderAddress?.trim() && !warehouseUsed) {
           address = boutique.senderAddress.trim()
           city = ''
           gov = ''
@@ -214,24 +244,23 @@ export class TenantCompanyService {
       }
     }
 
-    if (warehouseId) {
-      const wh = await this.prisma.warehouse.findFirst({
-        where: { id: warehouseId, tenantId },
-        select: {
-          useAsSender: true,
-          name: true,
-          phone: true,
-          address: true,
-          city: true,
-          governorate: true,
-        },
-      })
-      if (wh?.useAsSender) {
-        address = wh.address?.trim() || address
-        city = wh.city?.trim() || city
-        gov = wh.governorate?.trim() || gov
-        if (wh.phone?.trim()) phone = wh.phone.trim()
-      }
+    const wh = await this.prisma.warehouse.findFirst({
+      where: warehouseId
+        ? { id: warehouseId, tenantId }
+        : { tenantId, isDefault: true, archivedAt: null },
+      select: {
+        phone: true,
+        address: true,
+        city: true,
+        governorate: true,
+      },
+    })
+    if (this.warehouseAddressReady(wh)) {
+      address = wh!.address!.trim()
+      city = wh!.city!.trim()
+      gov = wh!.governorate!.trim()
+      warehouseUsed = true
+      if (wh!.phone?.trim()) phone = wh!.phone.trim()
     }
 
     const addrParts = [address, city, gov, postal].filter(Boolean)

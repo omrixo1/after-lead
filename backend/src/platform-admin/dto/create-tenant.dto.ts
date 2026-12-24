@@ -37,6 +37,21 @@ export class CreatePlatformTenantDto {
     message: 'Le mot de passe doit contenir au moins une lettre et un chiffre.',
   })
   ownerPassword?: string
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  warehouseGovernorate!: string
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  warehouseCity!: string
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  warehouseAddress!: string
 }
 
 export class ResetOwnerPasswordDto {

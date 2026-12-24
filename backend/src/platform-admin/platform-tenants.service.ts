@@ -218,6 +218,9 @@ export class PlatformTenantsService {
       ownerFullName?: string
       ownerPhone?: string
       ownerPassword?: string
+      warehouseGovernorate?: string
+      warehouseCity?: string
+      warehouseAddress?: string
     },
     meta: { ip: string | null; userAgent: string | null },
   ) {
@@ -263,6 +266,28 @@ export class PlatformTenantsService {
       data: { name, slug },
     })
     await this.prisma.$transaction((tx) => seedTenantDefaults(tx, tenant.id))
+    const gov = input.warehouseGovernorate?.trim()
+    const city = input.warehouseCity?.trim()
+    const address = input.warehouseAddress?.trim()
+    if (!gov || !city || !address) {
+      throw new BadRequestException('Adresse d’expédition de l’entrepôt requise (gouvernorat, délégation, adresse)')
+    }
+    await this.prisma.warehouse.updateMany({
+      where: { tenantId: tenant.id, isDefault: true },
+      data: { governorate: gov, city, address, phone: ownerPhone },
+    })
+    await this.prisma.tenantCompany.upsert({
+      where: { tenantId: tenant.id },
+      create: {
+        tenantId: tenant.id,
+        tradeName: name,
+        phone: ownerPhone,
+        governorate: gov,
+        city,
+        address,
+      },
+      update: { governorate: gov, city, address, ...(ownerPhone ? { phone: ownerPhone } : {}) },
+    })
 
     // Boutique inherits tenant/company name via ensureDefaultBoutique in seed.
     if (ownerPhone) {

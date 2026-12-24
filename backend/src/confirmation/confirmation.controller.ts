@@ -231,9 +231,28 @@ export class ConfirmationController {
 
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('next')
-  async next(@Req() req: AuthedRequest) {
+  async next(@Req() req: AuthedRequest, @Query('orderId') orderId?: string, @Query('order') order?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.next(tenantId, req.user.sub)
+    const wanted = orderId?.trim() || order?.trim() || undefined
+    return this.confirmation.next(tenantId, req.user.sub, wanted ? { orderId: wanted } : undefined)
+  }
+
+  /** Cold load of Appels à confirmer: session + first card in one round trip. */
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
+  @Get('boot')
+  async boot(@Req() req: AuthedRequest, @Query('orderId') orderId?: string, @Query('order') order?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const t0 = Date.now()
+    const session = await this.confirmation.sessionState(tenantId, req.user.sub)
+    const wanted = orderId?.trim() || order?.trim() || undefined
+    const next =
+      session?.state === 'ACTIVE'
+        ? await this.confirmation.next(tenantId, req.user.sub, {
+            skipPresenceCheck: true,
+            ...(wanted ? { orderId: wanted } : {}),
+          })
+        : null
+    return { session, next, elapsedMs: Date.now() - t0 }
   }
 
   /** The next order after the current one, reserved and fully loaded (the app calls it while the agent works). */

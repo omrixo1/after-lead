@@ -495,6 +495,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Complete the Company info ({missing}) in Settings → Company',
     ar: 'أكمل معلومات الشركة ({missing}) في الإعدادات ← الشركة',
   },
+  'shipping.blockerSenderAddress': {
+    fr: 'Adresse d’expédition manquante',
+    en: 'Shipping address missing',
+    ar: 'عنوان الشحن مفقود',
+  },
   'shipping.blockerNoWarehouse': {
     fr: 'Aucun entrepôt actif. Créez un entrepôt dans Produits → Entrepôts.',
     en: 'No active warehouse. Create one in Products → Warehouses.',
