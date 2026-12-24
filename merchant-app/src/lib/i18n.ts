@@ -9,6 +9,7 @@ import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
 import { BRAND_I18N } from '@/lib/brand-messages'
 import { HANDOUT_I18N } from '@/lib/handout-messages'
+import { PARCEL_MODE_I18N } from '@/lib/parcel-mode-messages'
 import { RECEPTION_I18N } from '@/lib/reception-messages'
 import { OFFERS_I18N } from '@/lib/offers-messages'
 import { WMS_WAVE_I18N } from '@/lib/wms-wave-messages'
@@ -736,6 +737,7 @@ const messages = {
     ...WMS_STATION_I18N.fr,
     ...WMS_TEAM_I18N.fr,
     ...HANDOUT_I18N.fr,
+    ...PARCEL_MODE_I18N.fr,
     ...RECEPTION_I18N.fr,
     ...OFFERS_I18N.fr,
     ...WMS_WAVE_I18N.fr,
@@ -4127,6 +4129,7 @@ const messages = {
     ...WMS_STATION_I18N.en,
     ...WMS_TEAM_I18N.en,
     ...HANDOUT_I18N.en,
+    ...PARCEL_MODE_I18N.en,
     ...RECEPTION_I18N.en,
     ...OFFERS_I18N.en,
     ...WMS_WAVE_I18N.en,
@@ -7515,6 +7518,7 @@ const messages = {
     ...WMS_STATION_I18N.ar,
     ...WMS_TEAM_I18N.ar,
     ...HANDOUT_I18N.ar,
+    ...PARCEL_MODE_I18N.ar,
     ...RECEPTION_I18N.ar,
     ...OFFERS_I18N.ar,
     ...WMS_WAVE_I18N.ar,

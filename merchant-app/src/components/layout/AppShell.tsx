@@ -77,6 +77,7 @@ import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrum
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { resolveNav } from '@/lib/nav-config'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
+import { ParcelModeChip } from '@/pages/wms/ParcelModeChip'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
 import { KeyboardShortcutsHost } from '@/components/layout/keyboard-shortcuts-dialog'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
@@ -195,6 +196,7 @@ function SidebarSection({
                   <RollingNumber value={badge} />
                 </span>
               ) : null}
+              {id === 'warehouse' ? <ParcelModeChip /> : null}
             </span>
           }
           className="min-w-0 flex-1"
@@ -439,13 +441,7 @@ export function AppShell() {
     () => (isPreparateur ? [] : filterMerchant(PRODUCTS_NAV)),
     [filterMerchant, isPreparateur],
   )
-  const parcelOnlyNav = invSettingsQ.data?.reservationMode === 'PARCEL_ONLY'
-  const warehouseChildren = useMemo(() => {
-    const items = filterMerchant(WAREHOUSE_NAV)
-    // PARCEL_ONLY: Dotations live under Préparation › Emballage — hide duplicate nav.
-    if (parcelOnlyNav) return items.filter((i) => i.id !== 'warehouse.handouts')
-    return items
-  }, [filterMerchant, parcelOnlyNav])
+  const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
   const analyticsChildren = useMemo(() => {
     // Preparers only see Analytique when explicitly granted analytics.view (wms.* is for stations).
     if (

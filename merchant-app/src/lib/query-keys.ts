@@ -125,7 +125,8 @@ export const queryKeys = {
         | 'labelMissing'
         | 'overdue'
         | 'history'
-        | 'workers',
+        | 'workers'
+        | 'station',
       params?: Record<string, unknown> | string,
     ) =>
       [

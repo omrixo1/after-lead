@@ -12,6 +12,7 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.tab.locationCodes': 'Codes des emplacements',
     'settings.inv.tab.warehouses': 'Entrepôts/Zones',
     'settings.inv.wms.openPreparation': 'Ouvrir la préparation',
+    'settings.inv.wms.openToLabel': 'Ouvrir À étiqueter',
     'settings.inv.saved': 'Réglages inventaire enregistrés',
 
     'settings.inv.source.title': 'Source du stock',
@@ -151,6 +152,7 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.tab.locationCodes': 'Location codes',
     'settings.inv.tab.warehouses': 'Warehouses / zones',
     'settings.inv.wms.openPreparation': 'Open preparation',
+    'settings.inv.wms.openToLabel': 'Open To label',
     'settings.inv.saved': 'Inventory settings saved',
 
     'settings.inv.source.title': 'Stock source',
@@ -289,6 +291,7 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.tab.locationCodes': 'رموز المواقع',
     'settings.inv.tab.warehouses': 'المستودعات / المناطق',
     'settings.inv.wms.openPreparation': 'فتح التحضير',
+    'settings.inv.wms.openToLabel': 'فتح للملصق',
     'settings.inv.saved': 'تم حفظ إعدادات المخزون',
 
     'settings.inv.source.title': 'مصدر المخزون',

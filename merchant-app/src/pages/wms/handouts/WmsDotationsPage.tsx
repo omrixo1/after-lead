@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Search } from 'lucide-react'
@@ -35,6 +35,7 @@ import {
   type HandoutListItem,
 } from '@/lib/wms-handout-api'
 
+import { ParcelModeChip } from '@/pages/wms/ParcelModeChip'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutFinishDialog, type FinishDraftSnapshot } from './HandoutFinishDialog'
 import { HandoutOpenDialog } from './HandoutOpenDialog'
@@ -96,6 +97,13 @@ export function WmsDotationsPage() {
       },
       { replace: true },
     )
+
+  useEffect(() => {
+    if (params.get('new') !== 'orders') return
+    setDialog({ kind: 'open' })
+    set({ new: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open once from the shortage shortcut
+  }, [params])
 
   const openDrawer = (id: string) => navigate(`/app/wms/dotations/${encodeURIComponent(id)}`)
   const closeDrawer = () => {
@@ -264,6 +272,7 @@ export function WmsDotationsPage() {
       <PageHeader
         title={t('wmsHandout.title')}
         help={t('wmsHandout.subtitle')}
+        meta={<ParcelModeChip />}
         className="mb-0"
         primaryAction={
           <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>

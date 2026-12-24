@@ -667,6 +667,21 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         header: t('productsUi.inv.col.available'),
         align: 'end',
         cell: (r) => {
+          const parcelOnly = (invSettingsQ.data?.reservationMode ?? invSettings?.reservationMode) === 'PARCEL_ONLY'
+          if (parcelOnly && r.inventoryTracked) {
+            const bags = r.inBags ?? 0
+            const loose = Math.max(0, r.onHand - bags - (r.inExpedition ?? 0))
+            return (
+              <div className="flex flex-col items-end gap-0.5 tabular-nums">
+                <span className={cn(dt.nums, 'font-semibold')}>
+                  {t('productsUi.inv.col.loose')} {loose}
+                </span>
+                <span className={cn(dt.secondary, 'text-body-xs')}>
+                  {t('productsUi.inv.col.inReadyBags')} {bags}
+                </span>
+              </div>
+            )
+          }
           return r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
             <div className="inline-flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
               <WarehouseStockChevron
@@ -798,6 +813,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     channelLocked,
     t,
     warehouseId,
+    invSettings?.reservationMode,
+    invSettingsQ.data?.reservationMode,
   ])
 
   const headerLoading = loading && !hasPaintedRowsRef.current && stockFilter !== 'qc'

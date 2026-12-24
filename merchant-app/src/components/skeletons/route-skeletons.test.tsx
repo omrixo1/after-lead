@@ -42,6 +42,7 @@ describe('RouteSkeleton', () => {
     '/app/finance',
     '/app/settings/compte',
     '/app/wms/preparation',
+    '/app/wms/colis-prets',
     '/app/wms/move',
     '/app/products',
     '/app/orders/returns',

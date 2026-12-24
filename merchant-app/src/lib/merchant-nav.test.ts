@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { translate, type MessageKey } from '@/lib/i18n'
+import { PREP_CLASSIC_TABS } from '@/lib/nav-config'
 import {
   ALL_MERCHANT_NAV_GROUPS,
   allMerchantNavRoutes,
@@ -49,6 +50,7 @@ const KNOWN_APP_ROUTES = [
   '/app/wms/map',
   '/app/wms/layout',
   '/app/wms/preparation',
+  '/app/wms/colis-prets',
   '/app/wms/reception',
   '/app/wms/pick',
   '/app/wms/pick/:taskId',
@@ -296,6 +298,13 @@ describe('merchant-nav', () => {
       'warehouse.handouts',
       'warehouse.reception',
     ])
+    expect(
+      filterNavByFlags([...ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items], {
+        wmsEnabled: true,
+        lotsEnabled: false,
+        parcelOnly: true,
+      }).map((i) => i.id),
+    ).toEqual(['warehouse.handouts', 'warehouse.readyBags', 'warehouse.toLabel', 'warehouse.reception'])
     // « Expédition » is ONE page (print → scan → send + today's manifests) in every mode: no « Manifestes » item.
     expect(ids('shipping')).toEqual(['shipping.ship', 'shipping.returns'])
     expect(
@@ -315,14 +324,27 @@ describe('merchant-nav', () => {
 
   it('the warehouse stations never depend on the locations switch (WMS on or off, either mode)', () => {
     const warehouse = ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items
-    const all = ['warehouse.preparation', 'warehouse.handouts', 'warehouse.reception']
+    const classic = ['warehouse.preparation', 'warehouse.handouts', 'warehouse.reception']
+    const parcel = ['warehouse.handouts', 'warehouse.readyBags', 'warehouse.toLabel', 'warehouse.reception']
     for (const wmsEnabled of [true, false]) {
-      for (const parcelOnly of [true, false]) {
-        expect(
-          filterNavByFlags([...warehouse], { lotsEnabled: false, wmsEnabled, parcelOnly }).map((i) => i.id),
-        ).toEqual(all)
-      }
+      expect(
+        filterNavByFlags([...warehouse], { lotsEnabled: false, wmsEnabled, parcelOnly: false }).map((i) => i.id),
+      ).toEqual(classic)
+      expect(
+        filterNavByFlags([...warehouse], { lotsEnabled: false, wmsEnabled, parcelOnly: true }).map((i) => i.id),
+      ).toEqual(parcel)
     }
+  })
+
+  it('PARCEL_ONLY hides Vagues / Préparation and shows À étiqueter', () => {
+    const warehouse = ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items
+    const ids = filterNavByFlags([...warehouse], { lotsEnabled: false, wmsEnabled: true, parcelOnly: true }).map(
+      (i) => i.id,
+    )
+    expect(ids).not.toContain('warehouse.preparation')
+    expect(ids).toContain('warehouse.toLabel')
+    expect(ids).toContain('warehouse.handouts')
+    expect(PREP_CLASSIC_TABS.map((tab) => tab.id)).toContain('vagues')
   })
 
   it('one stock page: counting is a Stock tab, not an Entrepôt menu item', () => {
@@ -340,6 +362,8 @@ describe('merchant-nav', () => {
   it('plain-language labels (FR / EN / AR)', () => {
     const label = (key: MessageKey) => (['fr', 'en', 'ar'] as const).map((l) => translate(l, key))
     expect(label('nav.wms.preparation')).toEqual(['Préparation', 'Preparation', 'التحضير'])
+    expect(label('nav.wms.toLabel')).toEqual(['À étiqueter', 'To label', 'للملصق'])
+    expect(label('nav.wms.readyBags')).toEqual(['Colis prêts', 'Ready parcels', 'طرود جاهزة'])
     expect(label('nav.wms.reception')).toEqual(['Réception', 'Receiving', 'الاستلام'])
     expect(label('nav.orders.expedition')).toEqual(['Expédition', 'Shipping', 'الشحن'])
     expect(label('nav.tab.comptage')).toEqual(['Comptage', 'Stock count', 'الجرد'])

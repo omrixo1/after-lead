@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
-import { Button, InfoTip } from '@afterlead/ui'
+import { Button, InfoTip, WizardProgress } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 import {
   applyWmsDisable,
@@ -230,6 +230,15 @@ export function SettingsWmsPage() {
                       total: String(activeJob.total || '…'),
                     })}
                   </p>
+                  <WizardProgress
+                    className="mt-2"
+                    value={activeJob.done}
+                    total={Math.max(activeJob.total, 1)}
+                    label={t('settings.inv.wms.reservationProgress', {
+                      done: String(activeJob.done),
+                      total: String(activeJob.total || '…'),
+                    })}
+                  />
                 </div>
               ) : null}
               {modePreview ? (
@@ -333,7 +342,7 @@ export function SettingsWmsPage() {
                 />
               ) : null}
               <Link to="/app/wms/preparation" className={linkButtonClass}>
-                {t('settings.inv.wms.openPreparation')}
+                {t(reservationMode === 'PARCEL_ONLY' ? 'settings.inv.wms.openToLabel' : 'settings.inv.wms.openPreparation')}
                 <ArrowRight className="size-4 rtl:-scale-x-100" />
               </Link>
             </SettingsSection>

@@ -395,6 +395,11 @@
                 div('p-card', 'overflow:hidden',
                   div('p-bb', flex + 'justify-content:space-between;padding:8px 12px', bar('88px') + div('', flex + 'gap:8px', pill(140) + pill(120))) +
                   table(8, ['88px', '1.2fr', '1.2fr', '72px', '1.4fr', '64px', '64px', '88px'], 33)))
+            } else if (path === '/app/wms/colis-prets') {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                bar('140px', 'p-v') + bar('240px', '', 'margin-top:8px;display:block') +
+                div('p-card', 'margin-top:4px;overflow:hidden',
+                  table(8, ['1.6fr', '1fr', '1fr', '1fr', '88px'], 33)))
             } else if (path === '/app/wms/preparation') {
               body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
                 div('p-card', 'min-height:40px;padding:8px 12px', bar('72%', '', 'max-width:360px')) +

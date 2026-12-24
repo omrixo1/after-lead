@@ -1184,6 +1184,52 @@ export function PurchasingWorkspaceSkeleton() {
   )
 }
 
+/** Entrepôt › À étiqueter — en-tête + 4 KPI + scan + tableau groupé. */
+export function WmsToLabelSkeleton() {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-2">
+          <SkeletonBar width={140} className="h-6" />
+          <SkeletonBar width={280} className="max-w-full" />
+        </div>
+        <SkeletonBar width={160} className="h-8 rounded-lg" />
+      </div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <SkeletonKpi key={i} index={i} />
+        ))}
+      </div>
+      <Card className="grid gap-2 p-3 sm:grid-cols-[1fr_1fr_auto]">
+        <SkeletonBar width="100%" className="h-9 rounded-lg" />
+        <SkeletonBar width="100%" className="h-9 rounded-lg" />
+        <SkeletonBar width={120} className="h-8 rounded-lg" />
+      </Card>
+      <Card className="overflow-hidden p-0">
+        <div className="flex h-11 items-center px-3">
+          <SkeletonBar width={120} />
+        </div>
+        <SkeletonTable rows={8} columns={4} />
+      </Card>
+    </Root>
+  )
+}
+
+/** Entrepôt › Colis prêts — en-tête + tableau des sacs. */
+export function WmsReadyBagsSkeleton() {
+  return (
+    <Root className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3 sm:p-4">
+      <div className="space-y-2">
+        <SkeletonBar width={140} className="h-6" />
+        <SkeletonBar width={240} className="max-w-full" />
+      </div>
+      <Card className="overflow-hidden p-0">
+        <SkeletonTable rows={8} columns={5} />
+      </Card>
+    </Root>
+  )
+}
+
 /** Entrepôt › Préparation — onglets + corps Emballage (KPI 5 + À emballer + tableau). */
 export function WmsPreparationSkeleton({
   banner = false,

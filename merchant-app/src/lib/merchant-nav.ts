@@ -29,6 +29,8 @@ export type MerchantNavItem = {
   requireLots?: boolean
   /** true → only in « Colis prêts » mode (reservationMode PARCEL_ONLY). */
   requireParcelOnly?: boolean
+  /** true → hidden in « Colis prêts » mode (classic Préparation / vagues). */
+  hideWhenParcelOnly?: boolean
   /** @deprecated Plus/Moins removed — kept optional for type compat during transition. */
   more?: boolean
   /** Extra module switch (Réglages → Modules). */
@@ -66,12 +68,27 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     to: '/app/wms/preparation',
     labelKey: 'nav.wms.preparation',
     viewPermission: ['wms.pick', 'wms.pack', 'wms.handouts.manage'],
+    hideWhenParcelOnly: true,
   },
   {
     id: 'warehouse.handouts',
     to: '/app/wms/dotations',
     labelKey: 'nav.wms.handouts',
     viewPermission: 'wms.handouts.manage',
+  },
+  {
+    id: 'warehouse.readyBags',
+    to: '/app/wms/colis-prets',
+    labelKey: 'nav.wms.readyBags',
+    viewPermission: ['wms.handouts.manage', 'wms.pack', 'inventory.view'],
+    requireParcelOnly: true,
+  },
+  {
+    id: 'warehouse.toLabel',
+    to: '/app/wms/preparation',
+    labelKey: 'nav.wms.toLabel',
+    viewPermission: ['wms.pack', 'wms.pick', 'inventory.view'],
+    requireParcelOnly: true,
   },
   {
     id: 'warehouse.reception',
@@ -214,6 +231,7 @@ export function filterNavByFlags(
     }
     if (item.requireLots === true && !flags.lotsEnabled) return false
     if (item.requireParcelOnly === true && flags.parcelOnly !== true) return false
+    if (item.hideWhenParcelOnly === true && flags.parcelOnly === true) return false
     return true
   })
 }

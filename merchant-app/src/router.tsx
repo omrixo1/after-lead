@@ -6,7 +6,6 @@ import {
   RouterProvider,
   useLocation,
   useParams,
-  useSearchParams,
   type RouteObject,
 } from 'react-router-dom'
 
@@ -140,6 +139,9 @@ const WmsReceptionPage = lazy(() =>
 )
 const WmsDotationsPage = lazy(() =>
   import('@/pages/wms/handouts/WmsDotationsPage').then((m) => ({ default: m.WmsDotationsPage })),
+)
+const WmsReadyBagsPage = lazy(() =>
+  import('@/pages/wms/WmsReadyBagsPage').then((m) => ({ default: m.WmsReadyBagsPage })),
 )
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
@@ -429,30 +431,17 @@ function ManifestsRedirect() {
   return <Navigate to={`/app/orders/expedition${search}${hash}`} replace />
 }
 
-/** PARCEL_ONLY: labels → Expédition, pick/pack → Emballage; classic → Vagues. */
-function ParcelAwarePrepRedirect({ classicTab, parcelTab, parcelTo }: { classicTab: string; parcelTab?: string; parcelTo?: string }) {
+/** PARCEL_ONLY: pick / pack / waves go to À étiqueter; classic keeps its Préparation tab. */
+function ParcelAwarePrepRedirect({ classicTab, parcelTo }: { classicTab: string; parcelTab?: string; parcelTo?: string }) {
   const { token } = useAuth()
   const queryScope = useQueryScope()
   const invQ = useInventorySettingsQuery(token, queryScope)
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
-  if (parcelOnly && parcelTo) return <Navigate to={parcelTo} replace />
-  return <RedirectToTab to="/app/wms/preparation" tab={parcelOnly ? (parcelTab ?? classicTab) : classicTab} />
+  if (parcelOnly) return <Navigate to={parcelTo ?? '/app/wms/preparation'} replace />
+  return <RedirectToTab to="/app/wms/preparation" tab={classicTab} />
 }
 
-function DotationsRedirect() {
-  const { token } = useAuth()
-  const queryScope = useQueryScope()
-  const invQ = useInventorySettingsQuery(token, queryScope)
-  const { id } = useParams()
-  const [params] = useSearchParams()
-  if (invQ.isLoading) return null
-  if (invQ.data?.reservationMode === 'PARCEL_ONLY') {
-    const handoutId = id || params.get('h')
-    const q = handoutId
-      ? `/app/wms/preparation?tab=emballage&h=${encodeURIComponent(handoutId)}`
-      : '/app/wms/preparation?tab=emballage'
-    return <Navigate to={q} replace />
-  }
+function DotationsPageRoute() {
   return (
     <PermissionGate anyOf={['wms.handouts.manage']}>
       <LazyOutlet>
@@ -460,6 +449,15 @@ function DotationsRedirect() {
       </LazyOutlet>
     </PermissionGate>
   )
+}
+
+function ParcelWaveGuard({ children }: { children: ReactNode }) {
+  const { token } = useAuth()
+  const queryScope = useQueryScope()
+  const invQ = useInventorySettingsQuery(token, queryScope)
+  if (invQ.isPending && !invQ.data) return null
+  if (invQ.data?.reservationMode === 'PARCEL_ONLY') return <Navigate to="/app/wms/preparation" replace />
+  return <>{children}</>
 }
 
 function AnalyticsReportPathRedirect() {
@@ -906,29 +904,45 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/pick/wave/:waveId/sort',
                     element: (
-                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet>
-                          <WmsWavePage mode="sort" />
-                        </LazyOutlet>
-                      </PermissionGate>
+                      <ParcelWaveGuard>
+                        <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                          <LazyOutlet>
+                            <WmsWavePage mode="sort" />
+                          </LazyOutlet>
+                        </PermissionGate>
+                      </ParcelWaveGuard>
                     ),
                   },
                   {
                     path: 'wms/pick/wave/:waveId',
                     element: (
-                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                        <LazyOutlet>
-                          <WmsWavePage />
-                        </LazyOutlet>
-                      </PermissionGate>
+                      <ParcelWaveGuard>
+                        <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                          <LazyOutlet>
+                            <WmsWavePage />
+                          </LazyOutlet>
+                        </PermissionGate>
+                      </ParcelWaveGuard>
                     ),
                   },
                   {
                     path: 'wms/pick/:taskId',
                     element: (
-                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                      <ParcelWaveGuard>
+                        <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                          <LazyOutlet>
+                            <WmsPickPage />
+                          </LazyOutlet>
+                        </PermissionGate>
+                      </ParcelWaveGuard>
+                    ),
+                  },
+                  {
+                    path: 'wms/colis-prets',
+                    element: (
+                      <PermissionGate anyOf={['wms.handouts.manage', 'wms.pack', 'inventory.view', 'inventory.adjust']}>
                         <LazyOutlet>
-                          <WmsPickPage />
+                          <WmsReadyBagsPage />
                         </LazyOutlet>
                       </PermissionGate>
                     ),
@@ -944,11 +958,11 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'wms/dotations',
-                    element: <DotationsRedirect />,
+                    element: <DotationsPageRoute />,
                   },
                   {
                     path: 'wms/dotations/:id',
-                    element: <DotationsRedirect />,
+                    element: <DotationsPageRoute />,
                   },
                   // Équipe entrepôt (performance) moved to Analytique.
                   {

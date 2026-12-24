@@ -7,11 +7,11 @@ describe('preparation tabs by reservationMode', () => {
     expect(PREP_CLASSIC_TABS.map((tab) => tab.id)).toEqual(['vagues', 'commande-seule', 'colis-prets', 'emballage'])
   })
 
-  it('parcel mode is Emballage / Colis prêts only (labels live on Expédition › Expédier)', () => {
+  it('parcel mode has no Préparation tabs: waves and single-order pick stay hidden', () => {
     const ids = PREP_PARCEL_TABS.map((tab) => tab.id)
-    expect(ids).toEqual(['emballage', 'colis-prets'])
-    expect(ids).not.toContain('etiquetage')
+    expect(ids).toEqual([])
     expect(ids).not.toContain('vagues')
     expect(ids).not.toContain('commande-seule')
+    expect(ids).not.toContain('emballage')
   })
 })

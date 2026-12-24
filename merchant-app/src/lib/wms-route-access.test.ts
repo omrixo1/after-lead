@@ -43,6 +43,7 @@ describe('wmsRouteAccess', () => {
       for (const p of [
         '/app/wms',
         '/app/wms/preparation',
+        '/app/wms/colis-prets',
         '/app/wms/dotations',
         '/app/wms/pack',
         '/app/wms/labels',

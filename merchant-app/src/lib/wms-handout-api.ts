@@ -521,6 +521,53 @@ export type PrepackWaiting = {
   }
 }
 
+export type ParcelStationOrder = {
+  orderId: string
+  externalNumber: string | null
+  trackingNumber: string | null
+  customerName: string | null
+  carrier: { id: string; name: string; carrierKey: string } | null
+  bags: Array<{ templateId: string; code: string; name: string; qty: number; packQty: number | null }>
+}
+
+export type ParcelStation = {
+  setup: {
+    missing: Array<{ id: 'sender' | 'templates' | 'carrier'; count?: number }>
+    missingTemplates: Array<{ variantId: string; title: string; sku: string | null; isBundle: boolean }>
+  }
+  counters: {
+    freeBags: number
+    toLabel: number
+    shortageOrders: number
+    readyToShip: number
+  }
+  groups: Array<{ key: string; name: string; orders: ParcelStationOrder[] }>
+  shortages: PrepackWaiting['formats']
+  items: ParcelStationOrder[]
+}
+
+export function fetchParcelStation(token: string, warehouseId?: string | null) {
+  const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
+  return apiFetch<ParcelStation>(`/inventory/wms/etiquetage/station${q}`, { token })
+}
+
+export function scanParcelLabel(
+  token: string,
+  body: { labelBarcode: string; parcelBarcode?: string | null; warehouseId?: string | null },
+) {
+  return apiFetch<{
+    ok: true
+    orderId: string
+    externalNumber: string | null
+    trackingNumber: string | null
+    bagsUsed: number
+  }>('/inventory/wms/etiquetage/scan', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
 export function fetchPrepackWaiting(token: string, warehouseId?: string | null) {
   const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
   return apiFetch<PrepackWaiting>(`${BASE}/prepack/waiting${q}`, { token })

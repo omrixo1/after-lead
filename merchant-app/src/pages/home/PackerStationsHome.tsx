@@ -1,15 +1,20 @@
 import { Link } from 'react-router-dom'
 import { ClipboardList, PackageCheck, ScanLine, Warehouse } from 'lucide-react'
 
+import { useAuth } from '@/auth/auth-context'
+import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
-const STATIONS: Array<{
+type Station = {
   to: string
   labelKey: MessageKey
   descKey: MessageKey
   icon: typeof Warehouse
-}> = [
+}
+
+const CLASSIC_STATIONS: Station[] = [
   {
     to: '/app/wms/preparation',
     labelKey: 'nav.wms.preparation',
@@ -36,9 +41,40 @@ const STATIONS: Array<{
   },
 ]
 
+const PARCEL_STATIONS: Station[] = [
+  {
+    to: '/app/wms/dotations',
+    labelKey: 'nav.wms.handouts',
+    descKey: 'home.stations.handoutsDesc',
+    icon: ClipboardList,
+  },
+  {
+    to: '/app/wms/colis-prets',
+    labelKey: 'nav.wms.readyBags',
+    descKey: 'home.stations.readyBagsDesc',
+    icon: PackageCheck,
+  },
+  {
+    to: '/app/wms/preparation',
+    labelKey: 'nav.wms.toLabel',
+    descKey: 'home.stations.toLabelDesc',
+    icon: ScanLine,
+  },
+  {
+    to: '/app/wms/reception',
+    labelKey: 'nav.wms.reception',
+    descKey: 'home.stations.receptionDesc',
+    icon: PackageCheck,
+  },
+]
+
 /** Tablet-first Accueil for warehouse staff: one big button per station. */
 export function PackerStationsHome() {
   const { t } = useI18n()
+  const { token } = useAuth()
+  const scope = useQueryScope()
+  const invQ = useInventorySettingsQuery(token, scope)
+  const stations = invQ.data?.reservationMode === 'PARCEL_ONLY' ? PARCEL_STATIONS : CLASSIC_STATIONS
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4 p-4 sm:p-6">
       <div>
@@ -46,7 +82,7 @@ export function PackerStationsHome() {
         <p className="text-page-title text-content-secondary">{t('home.stations.subtitle')}</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        {STATIONS.map((s) => {
+        {stations.map((s) => {
           const Icon = s.icon
           return (
             <Link

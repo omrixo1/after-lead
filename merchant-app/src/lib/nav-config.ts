@@ -132,10 +132,8 @@ export const PREP_CLASSIC_TABS: readonly NavTab[] = [
   { id: 'emballage', labelKey: 'nav.tab.emballage', query: 'emballage' },
 ]
 
-export const PREP_PARCEL_TABS: readonly NavTab[] = [
-  { id: 'emballage', labelKey: 'nav.tab.emballage' },
-  { id: 'colis-prets', labelKey: 'nav.tab.colis-prets', query: 'colis-prets' },
-]
+/** PARCEL_ONLY: À étiqueter is a single page (no tabs). Kept empty so old tab ids stay hidden. */
+export const PREP_PARCEL_TABS: readonly NavTab[] = []
 
 export const RECEPTION_TABS: readonly NavTab[] = [
   { id: 'receptionner', labelKey: 'nav.tab.receptionner' },
@@ -299,7 +297,7 @@ export const APP_NAV: readonly NavNode[] = [
     to: '/app/wms/preparation',
     labelKey: 'nav.warehouse',
     children: [
-      itemNode(WAREHOUSE_NAV[0]!, {
+      itemNode(WAREHOUSE_NAV.find((i) => i.id === 'warehouse.preparation')!, {
         tabs: PREP_CLASSIC_TABS,
         match: [
           '/app/wms/pick',
@@ -309,8 +307,10 @@ export const APP_NAV: readonly NavNode[] = [
           '/app/wms/pack',
         ],
       }),
-      itemNode(WAREHOUSE_NAV[1]!),
-      itemNode(WAREHOUSE_NAV[2]!, {
+      itemNode(WAREHOUSE_NAV.find((i) => i.id === 'warehouse.handouts')!),
+      itemNode(WAREHOUSE_NAV.find((i) => i.id === 'warehouse.readyBags')!),
+      itemNode(WAREHOUSE_NAV.find((i) => i.id === 'warehouse.toLabel')!),
+      itemNode(WAREHOUSE_NAV.find((i) => i.id === 'warehouse.reception')!, {
         tabs: RECEPTION_TABS,
         match: ['/app/wms/putaway', '/app/wms/putaway/:taskId'],
       }),
