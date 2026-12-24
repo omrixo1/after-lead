@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -14,11 +15,11 @@ import {
   DEFAULT_DATE_RANGE_TZ,
   dmyToYmd,
   inclusiveDayCount,
-  inferPreset,
   monthCells,
   normalizeYmdRange,
   parseYmdParts,
   rangeForPreset,
+  weekdayMondayFirst,
   ymdInTimeZone,
   ymdToDmy,
   type DateRangePresetId,
@@ -62,6 +63,7 @@ export type DateRangePickerLabels = {
   monthTitle: (year: number, month: number) => string
   presetHint: (from: string, to: string) => string
   rangeLabel: (from: string, to: string) => string
+  futureDate: string
 }
 
 const DEFAULT_PRESETS: DateRangePresetId[] = [
@@ -122,18 +124,23 @@ export function DateRangePicker({
   const resolve = (preset: DateRangePresetId) =>
     getRange ? getRange(preset, today) : rangeForPreset(preset, today)
 
+  const matchPreset = (from: string, to: string): DateRangePresetId => {
+    for (const preset of presets) {
+      if (preset === 'custom') continue
+      const range = resolve(preset)
+      if (range.from === from && range.to === to) return preset
+    }
+    return 'custom'
+  }
+
   const applied: DateRangePickerValue = useMemo(() => {
     if (value.from && value.to) {
-      const preset =
-        value.preset === 'custom'
-          ? 'custom'
-          : inferPreset(value.from, value.to, today, presets)
-      return { preset: value.preset === 'custom' ? 'custom' : preset, from: value.from, to: value.to }
+      return { preset: matchPreset(value.from, value.to), from: value.from, to: value.to }
     }
     const preset = value.preset === 'custom' ? 'today' : value.preset
     const range = resolve(preset)
     return { preset, from: range.from, to: range.to }
-    // resolve closes over today/getRange
+    // resolve / matchPreset close over today/getRange
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, today, presets])
 
@@ -163,8 +170,21 @@ export function DateRangePicker({
     setFocusYmd(applied.to || today)
   }
 
+  function setPickerOpen(next: boolean) {
+    if (next) seedFromApplied()
+    setOpen(next)
+  }
+
   useEffect(() => {
     if (open) seedFromApplied()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const id = focusYmd
+    queueMicrotask(() => dayRefs.current.get(id)?.focus())
+    // Focus the applied end day once per open; later moves are handled by the grid.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
@@ -216,7 +236,7 @@ export function DateRangePicker({
     const b = dmyToYmd(toText)
     if (!a || !b || a > today || b > today) return
     const next = normalizeYmdRange(a, b)
-    onChange({ preset: 'custom', from: next.from, to: next.to })
+    onChange({ preset: matchPreset(next.from, next.to), from: next.from, to: next.to })
     setOpen(false)
   }
 
@@ -228,7 +248,7 @@ export function DateRangePicker({
     const to = typedTo && typedTo <= today ? typedTo : draftTo
     if (!from || !to) return
     const next = normalizeYmdRange(from, to)
-    onChange({ preset: 'custom', from: next.from, to: next.to })
+    onChange({ preset: matchPreset(next.from, next.to), from: next.from, to: next.to })
     setOpen(false)
   }
 
@@ -257,6 +277,9 @@ export function DateRangePicker({
     } else if (e.key === 'Enter') {
       e.preventDefault()
       onDayClick(focusYmd)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
     }
   }
 
@@ -266,67 +289,77 @@ export function DateRangePicker({
   const body = (
     <div
       className={cn(
-        'flex bg-white text-[#1a1a1a]', // typography-ignore
-        narrow ? 'w-full flex-col' : 'w-[640px] flex-row',
+        'flex items-stretch bg-white text-[#1a1a1a]', // typography-ignore
+        narrow ? 'w-full flex-col' : 'w-[600px] flex-row',
       )}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          setOpen(false)
+        }
+      }}
     >
       <div
         className={cn(
-          'flex flex-col gap-0.5 p-2',
-          narrow ? 'w-full border-b border-[#f0f0f0]' : 'w-[200px] border-e border-[#f0f0f0]',
+          'flex flex-col p-2',
+          narrow ? 'w-full border-b border-[#f0f0f0]' : 'w-[188px] shrink-0 self-stretch border-e border-[#f0f0f0]',
         )}
       >
-        {listPresets.map((preset) => {
-          const range = resolve(preset)
-          const selected = leftSel === preset
-          const key = PRESET_LABEL[preset as Exclude<DateRangePresetId, 'custom'>]
-          return (
-            <button
-              key={preset}
-              type="button"
-              data-preset={preset}
-              className={cn(
-                'flex flex-col items-start gap-px rounded-lg px-2.5 py-1.5 text-start outline-none',
-                'focus-visible:ring-2 focus-visible:ring-[#1a1a1a]/20',
-                selected ? 'bg-[#f3f3f3]' : 'hover:bg-[#f7f7f7]',
-              )}
-              onClick={() => applyPreset(preset)}
-            >
-              {/* typography-ignore */}
-              <span className={cn('text-[13px] leading-4', selected ? 'font-semibold' : 'font-medium')}>
-                {labels[key] as string}
-              </span>
-              {/* typography-ignore — preset dates 11.5 */}
-              <span className="text-[11.5px] leading-4 text-[#8a8a8a]">{labels.presetHint(range.from, range.to)}</span>
-            </button>
-          )
-        })}
-        {allowCustom ? (
-          <>
-            <div className="mx-1 my-1.5 h-px bg-[#f0f0f0]" />
-            <button
-              type="button"
-              data-preset="custom"
-              className={cn(
-                'flex items-center justify-between rounded-lg px-2.5 py-1.5 text-start outline-none',
-                'focus-visible:ring-2 focus-visible:ring-[#1a1a1a]/20',
-                leftSel === 'custom' ? 'bg-[#FFF4ED]' : 'hover:bg-[#f7f7f7]',
-              )}
-              onClick={() => {
-                markCustom()
-              }}
-            >
-              {/* typography-ignore */}
-              <span className={cn('text-[13px] font-semibold', leftSel === 'custom' ? 'text-[#C2410C]' : 'text-[#1a1a1a]')}>
-                {labels.custom}
-              </span>
-              {leftSel === 'custom' ? <span className="text-[#C2410C]">✓</span> : null}
-            </button>
-          </>
-        ) : null}
+        <div className="flex min-h-0 flex-1 flex-col justify-between">
+          {listPresets.map((preset) => {
+            const range = resolve(preset)
+            const selected = leftSel === preset
+            const key = PRESET_LABEL[preset as Exclude<DateRangePresetId, 'custom'>]
+            return (
+              <button
+                key={preset}
+                type="button"
+                data-preset={preset}
+                data-selected={selected ? 'true' : undefined}
+                className={cn(
+                  'flex h-8 items-center justify-between gap-2 rounded-lg px-2.5 text-start outline-none',
+                  'focus-visible:ring-2 focus-visible:ring-[#1a1a1a]/20',
+                  selected ? 'bg-[#f3f3f3]' : 'hover:bg-[#f7f7f7]',
+                )}
+                onClick={() => applyPreset(preset)}
+              >
+                {/* typography-ignore */}
+                <span className={cn('truncate text-[13px] leading-4', selected ? 'font-semibold' : 'font-medium')}>
+                  {labels[key] as string}
+                </span>
+                {/* typography-ignore — preset dates 11 */}
+                <span className="shrink-0 text-end text-[11px] leading-4 text-[#8a8a8a]">{labels.presetHint(range.from, range.to)}</span>
+              </button>
+            )
+          })}
+          {allowCustom ? (
+            <>
+              <div className="mx-1 my-1 h-px bg-[#f0f0f0]" />
+              <button
+                type="button"
+                data-preset="custom"
+                data-selected={leftSel === 'custom' ? 'true' : undefined}
+                className={cn(
+                  'flex h-8 items-center justify-between rounded-lg px-2.5 text-start outline-none',
+                  'focus-visible:ring-2 focus-visible:ring-[#1a1a1a]/20',
+                  leftSel === 'custom' ? 'bg-[#FFF4ED]' : 'hover:bg-[#f7f7f7]',
+                )}
+                onClick={() => {
+                  markCustom()
+                }}
+              >
+                {/* typography-ignore */}
+                <span className={cn('text-[13px] font-semibold', leftSel === 'custom' ? 'text-[#C2410C]' : 'text-[#1a1a1a]')}>
+                  {labels.custom}
+                </span>
+                {leftSel === 'custom' ? <span className="text-[#C2410C]">✓</span> : null}
+              </button>
+            </>
+          ) : null}
+        </div>
       </div>
 
-      <div className="flex min-w-0 flex-1 flex-col gap-3 px-4 py-3.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 px-3 py-2.5">
         <div className="flex items-end gap-2">
           <label className="min-w-0 flex-1">
             {/* typography-ignore */}
@@ -352,10 +385,10 @@ export function DateRangePicker({
                   applyTyped()
                 }
               }}
-              className="h-[34px] w-full rounded-lg border border-[#d9d9d9] px-2.5 text-[13px] font-medium outline-none focus-visible:border-[#1a1a1a] focus-visible:shadow-[0_0_0_3px_rgba(0,0,0,.06)]" // typography-ignore
+              className="h-8 w-full rounded-lg border border-[#d9d9d9] px-2.5 text-[13px] font-medium outline-none focus-visible:border-[#1a1a1a] focus-visible:shadow-[0_0_0_3px_rgba(0,0,0,.06)]" // typography-ignore
             />
           </label>
-          <span className="mb-2 text-[#aaa]" aria-hidden>
+          <span className="mb-1.5 text-[#aaa]" aria-hidden>
             →
           </span>
           <label className="min-w-0 flex-1">
@@ -379,7 +412,7 @@ export function DateRangePicker({
                   applyTyped()
                 }
               }}
-              className="h-[34px] w-full rounded-lg border border-[#d9d9d9] px-2.5 text-[13px] font-medium outline-none focus-visible:border-[#1a1a1a] focus-visible:shadow-[0_0_0_3px_rgba(0,0,0,.06)]" // typography-ignore
+              className="h-8 w-full rounded-lg border border-[#d9d9d9] px-2.5 text-[13px] font-medium outline-none focus-visible:border-[#1a1a1a] focus-visible:shadow-[0_0_0_3px_rgba(0,0,0,.06)]" // typography-ignore
             />
           </label>
         </div>
@@ -411,8 +444,9 @@ export function DateRangePicker({
         <div
           role="grid"
           id={gridId}
+          tabIndex={0}
           aria-label={labels.calendar}
-          className="grid grid-cols-7 gap-y-[3px]"
+          className="grid grid-cols-7 gap-y-[2px] outline-none"
           onKeyDown={onGridKey}
           onMouseLeave={() => setHoverYmd(null)}
         >
@@ -430,26 +464,18 @@ export function DateRangePicker({
           <div role="row" className="contents">
             {cells.map((c) => {
               if (c.day == null || !c.ymd) {
-                return <span key={c.key} role="gridcell" className="h-[34px]" />
+                return <span key={c.key} role="gridcell" className="h-8" />
               }
               const ymd = c.ymd
               const future = ymd > today
               const isStart = preview?.from === ymd
               const isEnd = preview?.to === ymd
               const inRange = preview ? ymd >= preview.from && ymd <= preview.to : false
+              const single = Boolean(preview && preview.from === preview.to)
+              const band = Boolean(preview && preview.from !== preview.to && inRange)
+              const weekDay = weekdayMondayFirst(ymd)
               const isToday = ymd === today
-              return (
-                <span
-                  key={c.key}
-                  role="gridcell"
-                  aria-selected={inRange}
-                  className={cn(
-                    'relative grid h-[34px] place-items-center',
-                    inRange && 'bg-[#FFEDD5]',
-                    isStart && 'rounded-s-[9px]',
-                    isEnd && 'rounded-e-[9px]',
-                  )}
-                >
+              const dayBtn = (
                   <button
                     type="button"
                     ref={(el) => {
@@ -459,31 +485,62 @@ export function DateRangePicker({
                     data-day={ymd}
                     disabled={future}
                     tabIndex={ymd === focusYmd ? 0 : -1}
-                    aria-label={ymd}
+                    aria-label={future ? `${ymd} ${labels.futureDate}` : ymd}
                     aria-disabled={future || undefined}
                     aria-current={isToday ? 'date' : undefined}
+                    title={future ? labels.futureDate : undefined}
                     onClick={() => onDayClick(ymd)}
                     onMouseEnter={() => {
                       if (!future) setHoverYmd(ymd)
                     }}
                     onFocus={() => setFocusYmd(ymd)}
                     className={cn(
-                      'relative z-[1] grid size-[34px] place-items-center rounded-[9px] text-[13px] outline-none', // typography-ignore
+                      'relative z-[1] grid size-8 place-items-center rounded-[9px] text-[13px] outline-none', // typography-ignore
                       'focus-visible:ring-2 focus-visible:ring-[#1a1a1a]/25',
                       (isStart || isEnd) && 'bg-[#EA580C] font-semibold text-white',
-                      isToday && !isStart && !isEnd && 'shadow-[inset_0_0_0_1.5px_#1a1a1a]',
-                      future && 'cursor-not-allowed text-[#c4c4c4]', // typography-ignore
+                      isToday && !(isStart || isEnd) && 'shadow-[inset_0_0_0_1.5px_#1a1a1a]',
+                      isToday && (isStart || isEnd) && 'shadow-[inset_0_0_0_1.5px_#fff,0_0_0_1.5px_#1a1a1a]',
+                      future && 'cursor-not-allowed text-[#c4c4c4]',
                     )}
                   >
                     {c.day}
                   </button>
+              )
+              return (
+                <span
+                  key={c.key}
+                  role="gridcell"
+                  aria-selected={inRange}
+                  data-range-band={band ? (isStart ? 'start' : isEnd ? 'end' : 'mid') : single && inRange ? 'single' : undefined}
+                  className="relative grid h-8 place-items-center"
+                >
+                  {band ? (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'pointer-events-none absolute inset-y-0 bg-[#FFEDD5]',
+                        isStart && 'start-1/2 end-0',
+                        isEnd && !isStart && 'start-0 end-1/2',
+                        !isStart && !isEnd && 'inset-x-0',
+                        weekDay === 6 && !isEnd && 'rounded-e-[9px]',
+                        weekDay === 0 && !isStart && 'rounded-s-[9px]',
+                      )}
+                    />
+                  ) : null}
+                  {future ? (
+                    <span className="inline-flex" title={labels.futureDate}>
+                      {dayBtn}
+                    </span>
+                  ) : (
+                    dayBtn
+                  )}
                 </span>
               )
             })}
           </div>
         </div>
 
-        <div className="flex items-center justify-between border-t border-[#f0f0f0] pt-3">
+        <div className="flex h-12 items-center justify-between border-t border-[#f0f0f0]">
           {/* typography-ignore */}
           <p className="text-[13px] text-[#666]">
             {selectedDays > 0 ? labels.daysSelected(selectedDays) : labels.daysSelected(0)}
@@ -535,8 +592,8 @@ export function DateRangePicker({
 
   if (narrow) {
     return (
-      <Sheet open={open} onOpenChange={setOpen}>
-        <span onClick={() => !disabled && setOpen(true)}>{trigger}</span>
+      <Sheet open={open} onOpenChange={setPickerOpen}>
+        <span onClick={() => !disabled && setPickerOpen(true)}>{trigger}</span>
         <SheetContent side="bottom" className="max-h-[92vh] overflow-y-auto rounded-t-[14px] p-0" showCloseButton={false}>
           <SheetHeader className="sr-only">
             <SheetTitle>{labels.select}</SheetTitle>
@@ -550,16 +607,14 @@ export function DateRangePicker({
   return (
     <Popover
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-      }}
+      onOpenChange={setPickerOpen}
     >
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent
         align={align}
         sideOffset={8}
         data-al-date-range=""
-        className="w-[640px] overflow-hidden rounded-[14px] border border-[#e6e6e6] bg-white p-0 shadow-[0_12px_32px_-12px_rgba(0,0,0,.18)]"
+        className="w-[600px] overflow-hidden rounded-[14px] border border-[#e6e6e6] bg-white p-0 shadow-[0_12px_32px_-12px_rgba(0,0,0,.18)]"
       >
         {body}
       </PopoverContent>

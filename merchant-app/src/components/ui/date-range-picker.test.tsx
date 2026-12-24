@@ -37,6 +37,7 @@ const labels: DateRangePickerLabels = {
   monthTitle: (year, month) => `${year}-${month}`,
   presetHint: (from, to) => `${from} ${to}`,
   rangeLabel: (from, to) => `${from} – ${to}`,
+  futureDate: 'Future date',
 }
 
 let host: HTMLDivElement
@@ -153,7 +154,84 @@ describe('DateRangePicker', () => {
     const future = document.querySelector('[data-day="2026-12-25"]') as HTMLButtonElement
     expect(future).not.toBeNull()
     expect(future.disabled).toBe(true)
+    expect(future.getAttribute('title')).toBe('Future date')
     click(future)
     expect(last).toBeNull()
+  })
+
+  it('highlights Aujourd’hui when the range is today, even if the stored preset is custom', () => {
+    act(() => {
+      root.render(<Harness initial={{ preset: 'custom', from: TODAY, to: TODAY }} />)
+    })
+    openPicker()
+    expect(document.querySelector('[data-preset="today"]')?.getAttribute('data-selected')).toBe('true')
+    expect(document.querySelector('[data-preset="custom"]')?.getAttribute('data-selected')).toBeNull()
+  })
+
+  it('paints no range band on a single-day selection', () => {
+    act(() => {
+      root.render(<Harness initial={{ preset: 'today', ...rangeForPreset('today', TODAY) }} />)
+    })
+    openPicker()
+    const todayCell = document.querySelector(`[data-day="${TODAY}"]`)?.closest('[role="gridcell"]')
+    expect(todayCell?.getAttribute('data-range-band')).toBe('single')
+    expect(todayCell?.querySelector('[class*="FFEDD5"]')).toBeNull()
+  })
+
+  it('paints a half-cell band on a multi-day range', () => {
+    act(() => {
+      root.render(
+        <Harness initial={{ preset: 'custom', from: '2026-12-08', to: '2026-12-17' }} />,
+      )
+    })
+    openPicker()
+    expect(document.querySelector('[data-day="2026-12-08"]')?.closest('[role="gridcell"]')?.getAttribute('data-range-band')).toBe(
+      'start',
+    )
+    expect(document.querySelector('[data-day="2026-12-12"]')?.closest('[role="gridcell"]')?.getAttribute('data-range-band')).toBe(
+      'mid',
+    )
+    expect(document.querySelector('[data-day="2026-12-17"]')?.closest('[role="gridcell"]')?.getAttribute('data-range-band')).toBe(
+      'end',
+    )
+    const startBand = document
+      .querySelector('[data-day="2026-12-08"]')
+      ?.closest('[role="gridcell"]')
+      ?.querySelector('[class*="FFEDD5"]')
+    expect(startBand?.className).toContain('start-1/2')
+  })
+
+  it('previews the range on hover after the first day click', () => {
+    act(() => {
+      root.render(<Harness initial={{ preset: 'today', ...rangeForPreset('today', TODAY) }} />)
+    })
+    openPicker()
+    click(document.querySelector('[data-day="2026-12-08"]'))
+    act(() => {
+      document.querySelector('[data-day="2026-12-10"]')?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    })
+    expect(document.querySelector('[data-day="2026-12-08"]')?.closest('[role="gridcell"]')?.getAttribute('data-range-band')).toBe(
+      'start',
+    )
+    expect(document.querySelector('[data-day="2026-12-09"]')?.closest('[role="gridcell"]')?.getAttribute('data-range-band')).toBe(
+      'mid',
+    )
+    expect(document.querySelector('[data-day="2026-12-10"]')?.closest('[role="gridcell"]')?.getAttribute('data-range-band')).toBe(
+      'end',
+    )
+  })
+
+  it('hides adjacent-month days and closes on Escape', () => {
+    act(() => {
+      root.render(<Harness initial={{ preset: 'today', ...rangeForPreset('today', TODAY) }} />)
+    })
+    openPicker()
+    expect(document.querySelector('[data-day="2026-11-30"]')).toBeNull()
+    expect(document.querySelector('[data-day="2027-01-01"]')).toBeNull()
+    const grid = document.querySelector('[role="grid"]')
+    act(() => {
+      grid?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(document.querySelector('[data-preset="today"]')).toBeNull()
   })
 })

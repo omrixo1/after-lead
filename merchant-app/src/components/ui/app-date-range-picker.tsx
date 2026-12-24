@@ -72,6 +72,7 @@ export function useDateRangeLabels(): DateRangePickerLabels {
         }
         return `${dayMonth(from, false)} – ${dayMonth(to, to.slice(0, 4) !== String(yearNow))}`
       },
+      futureDate: t('period.futureDate'),
       rangeLabel: (from, to) => {
         if (from === to) return dayMonth(from, from.slice(0, 4) !== String(yearNow))
         const a = ymdUtc(from)

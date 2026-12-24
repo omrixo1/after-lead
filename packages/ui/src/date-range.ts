@@ -153,5 +153,6 @@ export function monthCells(year: number, month: number): Array<{ key: string; da
     const ymd = `${year}-${pad2(month)}-${pad2(day)}`
     out.push({ key: ymd, day, ymd })
   }
+  while (out.length % 7 !== 0) out.push({ key: `tail-${out.length}`, day: null })
   return out
 }
