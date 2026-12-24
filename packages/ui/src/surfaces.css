@@ -567,7 +567,7 @@
   color: var(--content-disabled);
 }
 
-/* Outcome tile v11 — docs/design/outcome-picker-v11.html */
+/* Outcome tile v12 — docs/design/outcome-picker-v12.html (v11 flat colours) */
 .outcome-tile {
   background: var(--ot-bg);
   color: var(--ot-tx);

@@ -2,8 +2,8 @@
  * Call-outcome colouring — shared by the queue picker, settings « Résultats »,
  * order Historique, activity dots, and analytics bars.
  *
- * v11: flat tint tile · solid icon square · darkened label
- * ({@link OUTCOME_STYLE}, docs/design/outcome-picker-v11.html).
+ * v12: roomier flat tiles · solid icon square · darkened label
+ * ({@link OUTCOME_STYLE}, docs/design/outcome-picker-v12.html). v11 colours stay.
  * Group ids stay for layout only. Green (`success`) is reserved for the Confirmer CTA.
  */
 

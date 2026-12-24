@@ -5,6 +5,7 @@ import { Spinner } from '@afterlead/ui'
 import {
   Tooltip,
   TooltipContent,
+  TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import {
@@ -42,34 +43,42 @@ export type OutcomePickOpts = {
 
 type PanelKind = 'none' | 'cancelled' | 'disqualified' | 'other'
 
-function outcomeHint(
+/** Default retry delays (minutes) when settings have not loaded yet. */
+const DEFAULT_RETRY_MINUTES: Record<string, number> = {
+  no_answer: 60,
+  busy: 30,
+  phone_off: 180,
+  rejected: 60,
+  recall: 60,
+  hesitant: 120,
+  other: 60,
+}
+
+/** Delay / effect shown on hover, focus, and in the save toast — never on the tile. */
+export function outcomeEffectHint(
   rule: CallOutcomeRule | undefined,
   outcome: string,
   effect: OutcomeEffectId,
   t: (key: MessageKey, vars?: Record<string, string | number>) => string,
 ): string {
   if (outcome === 'disqualified' || outcome === 'cancelled') {
-    return t('confirmationQueue.hint.reasonRequiredShort')
+    return t('confirmationQueue.hint.tooltip.reason')
   }
-  if (outcome === 'other') return t('confirmationQueue.hint.noteRequiredRetry')
-  if (outcome === 'recall' && rule) {
-    return t('confirmationQueue.hint.recallRequested', {
-      delay: formatDelay(rule.delayMinutes, (k, v) => t(k as MessageKey, v)),
-    })
+  if (outcome === 'other') return t('confirmationQueue.hint.tooltip.note')
+  const delayMinutes = rule?.delayMinutes ?? DEFAULT_RETRY_MINUTES[outcome]
+  const delay =
+    delayMinutes != null
+      ? formatDelay(delayMinutes, (k, v) => t(k as MessageKey, v))
+      : ''
+  if (outcome === 'recall' && delay) {
+    return t('confirmationQueue.hint.tooltip.retryIn', { delay })
   }
-  if (effect === 'closed') return t('confirmationQueue.hint.closes')
-  if (effect === 'cancel') return t('confirmationQueue.hint.cancelShort')
-  if (effect === 'retry' && rule) {
-    return t('confirmationQueue.hint.retryShort', {
-      delay: formatDelay(rule.delayMinutes, (k, v) => t(k as MessageKey, v)),
-    })
+  if (effect === 'closed') return t('confirmationQueue.hint.tooltip.closes')
+  if (effect === 'cancel') return t('confirmationQueue.hint.tooltip.cancels')
+  if ((effect === 'retry' || rule?.retryable) && delay) {
+    return t('confirmationQueue.hint.tooltip.retryIn', { delay })
   }
-  if (rule?.retryable) {
-    return t('confirmationQueue.hint.retryShort', {
-      delay: formatDelay(rule.delayMinutes, (k, v) => t(k as MessageKey, v)),
-    })
-  }
-  if (rule?.targetStatus === 'CANCELLED') return t('confirmationQueue.hint.cancelShort')
+  if (rule?.targetStatus === 'CANCELLED') return t('confirmationQueue.hint.tooltip.cancels')
   return ''
 }
 
@@ -163,7 +172,7 @@ export function OutcomeGroupedPicker({
           groupId: group.id,
           effect,
           label: displayLabel(outcome, t),
-          hint: outcomeHint(rule, outcome, effect, t),
+          hint: outcomeEffectHint(rule, outcome, effect, t),
         })
       }
     }
@@ -363,19 +372,20 @@ export function OutcomeGroupedPicker({
   }
 
   return (
-    <div className={cn('flex flex-col gap-1', className)}>
+    <TooltipProvider delayDuration={200}>
+    <div className={cn('flex flex-col', className)}>
       {OUTCOME_COLOR_GROUPS.map((group) => {
         const rows = flat.filter((it) => it.groupId === group.id)
         if (rows.length === 0) return null
         const oddLast = rows.length % 2 === 1
         const showPanelHere = panel !== 'none' && panelGroupId === group.id
         return (
-          <section key={group.id} className="mt-2 first:mt-0">
-            {/* typography-ignore — compact group label 10 */}
-            <p className="mb-1.5 px-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#9a9a9a]">
+          <section key={group.id} className="mt-0.5 first:mt-0">
+            {/* typography-ignore — group label 10.5 */}
+            <p className="mb-0.5 px-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#9a9a9a]">
               {t(`confirmationQueue.group.${group.id}` as MessageKey)}
             </p>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-[9px]">
               {rows.map((row, idx) => {
                 const shortcutIdx = shortcutOutcomes.findIndex((s) => s.outcome === row.outcome)
                 const shortcut = shortcutIdx >= 0 ? String(shortcutIdx + 1) : null
@@ -388,20 +398,23 @@ export function OutcomeGroupedPicker({
                   (panel === 'cancelled' && row.outcome === 'cancelled') ||
                   (panel === 'disqualified' && row.outcome === 'disqualified') ||
                   (panel === 'other' && row.outcome === 'other')
+                const tooltip = readOnly
+                  ? t('confirmationQueue.outcome.readOnly')
+                  : row.hint
                 const tile = (
                   <button
-                    key={row.outcome}
                     type="button"
                     disabled={disabled && !readOnly}
                     data-outcome={row.outcome}
                     data-shortcut={shortcut ?? undefined}
+                    data-hint={row.hint || undefined}
                     data-readonly={readOnly ? 'true' : undefined}
                     data-selected={selected ? 'true' : undefined}
                     data-pressed={pressed === row.outcome ? 'true' : undefined}
                     aria-disabled={readOnly || disabled || undefined}
                     onClick={() => fire(row.outcome, group.id)}
                     className={cn(
-                      'outcome-tile flex h-[44px] items-center gap-[7px] rounded-[10px] border-0 px-[7px] py-[6px] text-start shadow-none',
+                      'outcome-tile flex h-[50px] items-center gap-[9px] rounded-[12px] border-0 px-[10px] py-0 text-start shadow-none',
                       spanFull && 'col-span-2',
                     )}
                     style={{
@@ -415,40 +428,38 @@ export function OutcomeGroupedPicker({
                     }}
                   >
                     <span
-                      className="outcome-badge grid size-[24px] shrink-0 place-items-center rounded-[7px]"
+                      className="outcome-badge grid size-[28px] shrink-0 place-items-center rounded-[9px]"
                       aria-hidden
                     >
                       {pending ? (
-                        <Spinner className="size-3.5 text-white" />
+                        <Spinner className="size-4 text-white" />
                       ) : (
-                        <Icon className="size-3.5 text-white" strokeWidth={2.2} />
+                        <Icon className="size-4 text-white" strokeWidth={2.2} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      {/* typography-ignore — compact label 12 */}
-                      <span className={cn('block text-[12px] font-semibold leading-[1.2]', style.textClass)}>
+                      {/* typography-ignore — v12 label 13.5 */}
+                      <span
+                        className={cn(
+                          'block truncate text-[13.5px] font-semibold leading-[1.2]',
+                          style.textClass,
+                        )}
+                      >
                         {row.label}
                       </span>
-                      {row.hint ? (
-                        // typography-ignore — compact hint 10.5
-                        <span className="outcome-hint mt-[1px] block text-[10.5px]">
-                          {row.hint}
-                        </span>
-                      ) : null}
                     </span>
                     {shortcut ? (
-                      // typography-ignore — compact kbd 10
-                      <kbd className="grid h-4 min-w-4 shrink-0 place-items-center rounded-[5px] px-0.5 text-[10px] font-semibold tabular-nums">
+                      // typography-ignore — shortcut badge 10.5
+                      <kbd className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-[6px] px-0.5 text-[10.5px] font-semibold tabular-nums">
                         {shortcut}
                       </kbd>
                     ) : null}
                   </button>
                 )
-                if (!readOnly) return tile
                 return (
                   <Tooltip key={row.outcome}>
                     <TooltipTrigger asChild>{tile}</TooltipTrigger>
-                    <TooltipContent side="top">{t('confirmationQueue.outcome.readOnly')}</TooltipContent>
+                    <TooltipContent side="top">{tooltip || row.label}</TooltipContent>
                   </Tooltip>
                 )
               })}
@@ -458,6 +469,7 @@ export function OutcomeGroupedPicker({
         )
       })}
     </div>
+    </TooltipProvider>
   )
 }
 

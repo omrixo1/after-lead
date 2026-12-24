@@ -439,10 +439,10 @@ export function ConfirmationQueueSkeleton() {
           </Card>
           <Card className="space-y-3 rounded-[12px] px-[14px] py-[12px]">
             <SkeletonBar width={128} />
-            <div className="h-10 rounded-full border border-input" />
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="h-12 rounded-full border border-input" />
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-[9px]">
               {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="flex h-[44px] items-center rounded-[10px] px-2">
+                <div key={i} className="flex h-[50px] items-center rounded-[12px] px-[10px]">
                   <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
                 </div>
               ))}

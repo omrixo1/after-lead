@@ -32,9 +32,10 @@ import { AnimatePresence, motion } from 'motion/react'
 
 import {
   OutcomeGroupedPicker,
+  outcomeEffectHint,
   outcomeShortcutMap,
 } from '@/pages/orders/OutcomeGroupedPicker'
-import { isCallOutcomeEnabled } from '@/lib/call-outcome-groups'
+import { isCallOutcomeEnabled, outcomeEffectTone } from '@/lib/call-outcome-groups'
 
 import {
   hasOpenAlPop,
@@ -716,7 +717,8 @@ export function DecisionPanel(props: {
             aria-busy={checking || undefined}
             data-testid="confirm-outcome"
             className={cn(
-              'inline-flex h-10 min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-call-confirm transition-colors',
+              // typography-ignore — Confirmer label 14.5
+              'inline-flex h-12 min-w-0 flex-1 items-center justify-start gap-2.5 rounded-s-full px-4 text-[14.5px] font-semibold transition-colors',
               checking && 'skeleton-pulse',
               confirmOff
                 ? 'cursor-not-allowed bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
@@ -784,7 +786,7 @@ export function DecisionPanel(props: {
                 disabled={disabled || confirmOff}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
-                  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
+                  'inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-e-full border-s transition-colors',
                   checking && 'skeleton-pulse',
                   confirmOff
                     ? 'cursor-not-allowed border-transparent bg-black/[0.08] text-[#8a8a8a] dark:bg-white/[0.10] dark:text-[#8a8a8a]'
@@ -987,7 +989,7 @@ export function DecisionPanel(props: {
         </DropdownMenu>
 
         <OutcomeGroupedPicker
-          className="mt-2"
+          className="mt-1"
           rules={props.outcomeRules ?? []}
           disabled={busy}
           readOnly={!active}
@@ -1046,13 +1048,14 @@ export function DecisionPanel(props: {
         </>
         )}
 
-        <div className="my-2 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
+        <div className="my-1 h-px shrink-0 bg-surface-border-subtle dark:bg-white/[0.06]" />
         <button
           type="button"
           data-testid="confirmation-edit"
           disabled={disabled}
           onClick={props.onEdit}
-          className="inline-flex h-[44px] w-full items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-call-action text-content-secondary hover:bg-surface-hover disabled:opacity-50"
+          // typography-ignore — Modifier label 14
+          className="inline-flex h-[44px] w-full items-center justify-start gap-2.5 rounded-full border border-surface-border bg-card px-4 text-[14px] font-medium text-content-secondary hover:bg-surface-hover disabled:opacity-50"
         >
           <Pencil className="size-[18px] shrink-0" />
           {t('common.edit')}
@@ -1761,15 +1764,31 @@ export function ConfirmationQueuePage() {
     }
   }
 
-  function scheduleUndo(attemptId: string, label: string, expiresAtIso: string) {
+  function outcomeRulesNow(): CallOutcomeRule[] {
+    return confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
+  }
+
+  function outcomeSaveHint(outcome: string): string {
+    if (outcome === 'confirmed') return ''
+    const rules = outcomeRulesNow()
+    const rule = rules.find((row) => row.outcome === outcome)
+    return outcomeEffectHint(rule, outcome, outcomeEffectTone(outcome, rule), t)
+  }
+
+  function scheduleUndo(attemptId: string, label: string, expiresAtIso: string, hint = '') {
     if (undoToastId.current) toast.dismiss(undoToastId.current)
     undoToastId.current = null
     const remainingMs = new Date(expiresAtIso).getTime() - Date.now()
     if (remainingMs <= 0) return
-    undoToastId.current = toast.success(t('confirmationQueue.savedToast', { label }), {
-      durationMs: remainingMs,
-      action: { label: t('confirmationQueue.undo'), onClick: () => void onUndo(attemptId) },
-    })
+    undoToastId.current = toast.success(
+      hint
+        ? t('confirmationQueue.savedToastHint', { label, hint })
+        : t('confirmationQueue.savedToast', { label }),
+      {
+        durationMs: remainingMs,
+        action: { label: t('confirmationQueue.undo'), onClick: () => void onUndo(attemptId) },
+      },
+    )
   }
 
   async function onStart() {
@@ -1796,7 +1815,12 @@ export function ConfirmationQueuePage() {
           commitOutcomeQueue(abandonPendingOutcome(outcomeRetryRef.current, sent.id))
           rejectBlockRef.current.delete(sent.orderId)
           if (res.undo) {
-            scheduleUndo(res.undo.attemptId, t('confirmationQueue.saved'), res.undo.expiresAt)
+            scheduleUndo(
+              res.undo.attemptId,
+              t('confirmationQueue.saved'),
+              res.undo.expiresAt,
+              outcomeSaveHint(sent.body.outcome),
+            )
           }
           if (res.order) applyNextPayload(res)
           else await loadNext({ refreshSession: false })
@@ -2050,6 +2074,7 @@ export function ConfirmationQueuePage() {
                 ? t(outcomeKey)
                 : outcome,
             res.undo.expiresAt,
+            extra?.deliverySchedule || outcome === 'confirmed' ? '' : outcomeSaveHint(outcome),
           )
         }
         if (res.order) {

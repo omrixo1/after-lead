@@ -268,8 +268,8 @@
             } else if (path === '/app/orders/confirmation') {
               // Confirmation: session bar 44, left customer/history + address + products, right 400 call + picker.
               var tile = function () {
-                return div('p-card', 'height:44px;border-radius:10px;padding:6px 7px;' + flex + 'gap:7px',
-                  '<i class="p-l" style="width:24px;height:24px;border-radius:7px;flex:none"></i>' + bar('56%'))
+                return div('p-card', 'height:50px;border-radius:12px;padding:0 10px;' + flex + 'gap:9px',
+                  '<i class="p-l" style="width:28px;height:28px;border-radius:9px;flex:none"></i>' + bar('56%'))
               }
               body = div('', 'display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden',
                 div('p-bb', flex + 'height:44px;gap:10px;padding:0 16px;flex-shrink:0',
@@ -297,8 +297,8 @@
                         pill(0, 'width:100%;height:36px') + pill(0, 'width:100%;height:36px'))) +
                     div('p-card', 'padding:12px 14px;border-radius:12px;flex:1',
                       bar('120px') +
-                      '<i class="p-l" style="display:block;height:40px;width:100%;margin-top:10px;border-radius:10px"></i>' +
-                      div('', 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px',
+                      '<i class="p-l" style="display:block;height:48px;width:100%;margin-top:10px;border-radius:10px"></i>' +
+                      div('', 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;margin-top:10px',
                         tile() + tile() + tile() + tile() + tile() + tile()) +
                       '<i class="p-l" style="display:block;height:44px;width:100%;margin-top:10px;border-radius:999px"></i>'))))
             } else if (path === '/app/orders/mes-points') {

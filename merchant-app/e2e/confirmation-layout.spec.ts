@@ -179,6 +179,13 @@ test.describe('confirmation layout v2', () => {
     await openConfirmation(page, 1440, 860)
     await assertInsideViewport(page, 'confirmation-edit', 860)
     await assertInsideViewport(page, 'customer-history', 860)
+    const tile = await page.locator('[data-outcome="no_answer"]').boundingBox()
+    expect(tile?.height).toBeGreaterThanOrEqual(49.5)
+    expect(tile?.height).toBeLessThanOrEqual(50.5)
+    await expect(page.locator('[data-outcome="no_answer"]')).toContainText(/Sans réponse|No answer|بلا رد/)
+    await expect(page.locator('[data-outcome="no_answer"] .outcome-hint')).toHaveCount(0)
+    await page.locator('[data-outcome="no_answer"]').hover()
+    await expect(page.getByRole('tooltip')).toContainText(/Relance dans|Retry in|إعادة خلال/)
     const pageScroll = await page.evaluate(() => {
       const main = document.querySelector('main')
       return {
