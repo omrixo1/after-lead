@@ -50,7 +50,14 @@ describe('Dotations history', () => {
   }
 
   function ymdOffset(days: number) {
-    const d = new Date()
+    // Handout shiftDate is the warehouse day (Africa/Tunis), not UTC.
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Tunis',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date())
+    const d = new Date(`${today}T00:00:00Z`)
     d.setUTCDate(d.getUTCDate() + days)
     return d.toISOString().slice(0, 10)
   }
