@@ -38,7 +38,17 @@ export { UiStringsProvider, useUiStrings, type UiStrings } from './components/ui
 export { EmptyState } from './components/empty-state'
 export { Avatar, AvatarGroup, type AvatarPresence } from './components/avatar'
 export { KpiCard } from './components/kpi-card'
-export { ConfirmDialog } from './components/confirm-dialog'
+export { ConfirmDialog, type ConfirmDialogProps, type ConfirmTone } from './components/confirm-dialog'
+export { PromptDialog, type PromptDialogProps } from './components/prompt-dialog'
+export {
+  ConfirmProvider,
+  useConfirm,
+  usePrompt,
+  useAlert,
+  type ConfirmOptions,
+  type PromptOptions,
+  type AlertOptions,
+} from './components/confirm-context'
 export {
   Modal,
   ModalContent,
