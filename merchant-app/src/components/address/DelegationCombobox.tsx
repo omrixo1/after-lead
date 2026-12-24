@@ -9,12 +9,12 @@ import {
   type Delegation,
 } from '@afterlead/shared'
 
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 import { useClientGeo } from '@/lib/load-client-geo'
 import { cn } from '@/lib/utils'
 
+import { AddressComboOption } from './AddressComboOption'
 import { AddressSearchOverlay } from './AddressSearchOverlay'
 
 export type DelegationPick = Delegation & { matchedLocality?: string | null }
@@ -89,12 +89,13 @@ export const DelegationCombobox = forwardRef<
       if (geo) {
         return geo.searchDelegations(q, {
           governorate: gov || null,
-          limit: q ? 12 : 300,
+          // Typed search stays short. Empty + no gouvernorat used to mount every délégation (~264).
+          limit: q ? 12 : gov ? 300 : 24,
         })
       }
       const pool = gov ? delegationsOf(gov) : allDelegations()
       const key = foldGeoName(q)
-      if (!key) return pool
+      if (!key) return gov ? pool : pool.slice(0, 24)
       return pool.filter(
         (d) => foldGeoName(d.name).includes(key) || d.ar.includes(q) || foldGeoName(d.governorate).includes(key),
       )
@@ -156,21 +157,14 @@ export const DelegationCombobox = forwardRef<
         <p className="px-2.5 py-2 text-field text-neutral-500 dark:text-neutral-400">{t('address.noDelegation')}</p>
       ) : (
         options.map((d, i) => (
-          <Button
+          <AddressComboOption
             key={`${d.governorate}|${d.name}`}
-            type="button"
-            variant="ghost"
-            role="option"
-            tabIndex={-1}
+            active={i === current}
             aria-selected={i === current}
             data-testid="address-deleg-option"
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => setActive(i)}
             onClick={() => choose(d)}
-            className={cn(
-              'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-start text-field font-normal text-content hover:bg-fill-hover active:bg-fill-active',
-              i === current && 'bg-fill-hover',
-            )}
           >
             <Check className={cn('size-3.5 shrink-0', picked?.name !== d.name || picked?.governorate !== d.governorate ? 'invisible' : '')} />
             <span className="min-w-0 flex-1 truncate" dir="auto">
@@ -182,13 +176,11 @@ export const DelegationCombobox = forwardRef<
             {!canonicalGovernorate(gov) ? (
               <span className="shrink-0 truncate text-body-sm text-content-secondary">{d.governorate}</span>
             ) : null}
-          </Button>
+          </AddressComboOption>
         ))
       )}
       {showEverywhere ? (
-        <Button
-          type="button"
-          variant="ghost"
+        <AddressComboOption
           data-testid="address-deleg-everywhere"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
@@ -197,10 +189,10 @@ export const DelegationCombobox = forwardRef<
             setOpen(true)
             innerRef.current?.focus()
           }}
-          className="mt-0.5 h-[36px] w-full justify-start rounded-[10px] px-[12px] text-field font-medium text-content-secondary hover:bg-fill-hover"
+          className="mt-0.5 font-medium text-content-secondary"
         >
           {t('address.search.everywhere')}
-        </Button>
+        </AddressComboOption>
       ) : null}
     </>
   )

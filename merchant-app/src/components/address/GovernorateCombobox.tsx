@@ -2,12 +2,12 @@ import { forwardRef, useId, useMemo, useRef, useState, type KeyboardEvent } from
 import { Check, ChevronDown } from 'lucide-react'
 import { canonicalGovernorate, foldGeoName, governorateLabel } from '@afterlead/shared'
 
-import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { cn } from '@/lib/utils'
 
+import { AddressComboOption } from './AddressComboOption'
 import { AddressSearchOverlay } from './AddressSearchOverlay'
 
 /**
@@ -142,23 +142,17 @@ export const GovernorateCombobox = forwardRef<
               </p>
             ) : (
               options.map((g, i) => (
-                <Button
+                <AddressComboOption
                   key={g}
-                  type="button"
-                  variant="ghost"
-                  role="option"
+                  active={i === current}
                   aria-selected={i === current}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(g)}
-                  className={cn(
-                    'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-start text-field font-normal text-content hover:bg-fill-hover active:bg-fill-active',
-                    i === current && 'bg-fill-hover',
-                  )}
                 >
                   <Check className={cn('size-3.5 shrink-0', picked !== g && 'invisible')} />
                   <span className="min-w-0 flex-1 truncate text-start">{labelOf(g)}</span>
-                </Button>
+                </AddressComboOption>
               ))
             )}
           </>

@@ -224,12 +224,13 @@ const placeKey = (p: GeoPlace) => `${p.kind}|${p.governorate}|${p.delegation ?? 
 
 export type GeoHit = { place: GeoPlace; score: number }
 
-function scoredPlaces(q: string, mode: 'typed' | 'guess'): GeoHit[] {
+function scoredPlaces(q: string, mode: 'typed' | 'guess', keep?: (e: Entry) => boolean): GeoHit[] {
   const qs = queryToks(q)
   if (!qs.length) return []
   const zips = new Set(geoTokens(q).filter((t) => /^\d{4}$/.test(t)))
   const scored: Array<{ e: Entry; s: number }> = []
   for (const e of geoIndex()) {
+    if (keep && !keep(e)) continue
     const s = mode === 'guess' ? guessScore(e, qs, zips) : typedScore(e, qs)
     if (s > 0) scored.push({ e, s })
   }
@@ -293,10 +294,10 @@ export function searchDelegations(
   const query = q.trim()
   if (!query) {
     const pool = allDelegations().filter((d) => !govFilter || d.governorate === govFilter)
-    return pool
+    return opts.limit != null ? pool.slice(0, Math.max(opts.limit, 1)) : pool
   }
   const best = new Map<string, DelegationHit & { score: number; kind: GeoPlaceKind }>()
-  for (const { place, score } of scoredPlaces(query, 'typed')) {
+  for (const { place, score } of scoredPlaces(query, 'typed', (e) => Boolean(e.place.delegation) && (!govFilter || e.place.governorate === govFilter))) {
     if (!place.delegation) continue
     if (govFilter && place.governorate !== govFilter) continue
     const key = `${place.governorate}|${place.delegation}`

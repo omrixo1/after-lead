@@ -95,6 +95,8 @@ describe('geo search', () => {
     expect(searchDelegations('manzah')[0]).toMatchObject({ name: 'El Menzah', governorate: 'Tunis' })
     expect(searchDelegations('marsa safsaf')[0]).toMatchObject({ name: 'La Marsa', governorate: 'Tunis' })
     expect(searchDelegations('menzah', { governorate: 'Tunis' }).every((d) => d.governorate === 'Tunis')).toBe(true)
+    expect(searchDelegations('', { limit: 24 })).toHaveLength(24)
+    expect(searchDelegations('', { governorate: 'Tunis' }).length).toBeGreaterThan(12)
   })
 
   it('answers in well under 100 ms once the index is built', () => {
