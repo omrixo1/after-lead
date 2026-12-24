@@ -1,6 +1,13 @@
 import { useLayoutEffect, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
+function anchorBox(anchorRef: RefObject<HTMLElement | null>) {
+  const el = anchorRef.current
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return { top: r.bottom + 6, left: r.left, width: r.width }
+}
+
 /** Results list as a fixed overlay: never pushes the page, max height + scroll, anchored to the input. */
 export function AddressSearchOverlay({
   open,
@@ -13,20 +20,11 @@ export function AddressSearchOverlay({
   id: string
   children: ReactNode
 }) {
-  const [box, setBox] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [, setTick] = useState(0)
 
   useLayoutEffect(() => {
-    if (!open) {
-      setBox(null)
-      return
-    }
-    const update = () => {
-      const el = anchorRef.current
-      if (!el) return
-      const r = el.getBoundingClientRect()
-      setBox({ top: r.bottom + 6, left: r.left, width: r.width })
-    }
-    update()
+    if (!open) return
+    const update = () => setTick((n) => n + 1)
     window.addEventListener('scroll', update, true)
     window.addEventListener('resize', update)
     return () => {
@@ -35,6 +33,7 @@ export function AddressSearchOverlay({
     }
   }, [open, anchorRef])
 
+  const box = open ? anchorBox(anchorRef) : null
   if (!open || !box) return null
   return createPortal(
     <div
