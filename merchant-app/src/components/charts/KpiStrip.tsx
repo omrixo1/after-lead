@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { RevealOnMountProvider, RollingNumber, useBatchedReveal, useMotionEnabled } from '@afterlead/ui'
 
 import { Sparkline } from '@/components/charts/Sparkline'
@@ -110,9 +110,22 @@ function KpiStripView({
     setPrevLoading(Boolean(loading))
     if (!loading) setLoadEpoch((n) => n + 1)
   }
+  const stripRef = useRef<HTMLDivElement>(null)
+  const [stripWide, setStripWide] = useState(false)
+  useLayoutEffect(() => {
+    const el = stripRef.current
+    if (!el) return
+    const sync = () => setStripWide(el.getBoundingClientRect().width >= 1280)
+    sync()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(sync)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
     <RevealOnMountProvider value={loadEpoch > 0}>
       <div
+        ref={stripRef}
         role="group"
         aria-label={ariaLabel}
         className={cn(
@@ -167,7 +180,7 @@ function KpiStripView({
               onClick={item.onClick}
               aria-pressed={item.onClick ? item.active : undefined}
               className={cn(
-                'flex min-w-[9.5rem] max-md:min-w-[10.5rem] flex-1 snap-start flex-col justify-between gap-1 rounded-lg px-3 py-2 text-start transition-colors sm:min-w-36 sm:flex-row sm:items-end sm:gap-3 sm:px-4',
+                'flex min-w-[9.5rem] max-md:min-w-[10.5rem] flex-1 snap-start flex-row items-end gap-3 rounded-lg px-3 py-2 text-start transition-colors sm:min-w-36 sm:px-4',
                 i > 0 && 'border-s border-surface-border-subtle',
                 'hover:bg-surface-hover',
                 item.active && 'bg-surface-hover',
@@ -211,27 +224,29 @@ function KpiStripView({
                   ) : null}
                 </div>
               </div>
-              {/* Reserve the 72×24 slot whenever a sparkline is expected — including
-                  loading with an empty/zero series — so strip height matches content. */}
-              {sparklineHasSignal(item.sparkline) || (loading && item.sparkline != null) ? (
-                <ValueShimmer loading={loading}>
-                  {sparklineHasSignal(item.sparkline) ? (
-                    <Sparkline
-                      values={item.sparkline!}
-                      compare={item.compareSparkline}
-                      openEnd={item.sparklineOpenEnd}
-                      revealKey={loadEpoch}
-                      width={72}
-                      height={24}
-                      className="mb-0.5 hidden shrink-0 sm:inline-block"
-                    />
-                  ) : (
-                    <span
-                      className="mb-0.5 hidden h-6 w-[72px] shrink-0 sm:inline-block"
-                      aria-hidden
-                    />
-                  )}
-                </ValueShimmer>
+              {/* Sparkline sits in its own 72×28 slot and never overlaps the value / delta.
+                  Hidden when the strip is narrower than 1280px. */}
+              {stripWide && (sparklineHasSignal(item.sparkline) || (loading && item.sparkline != null)) ? (
+                <div
+                  data-kpi-spark=""
+                  className="flex h-7 w-[72px] max-h-7 max-w-[72px] shrink-0 items-end justify-end overflow-hidden"
+                >
+                  <ValueShimmer loading={loading}>
+                    {sparklineHasSignal(item.sparkline) ? (
+                      <Sparkline
+                        values={item.sparkline!}
+                        compare={item.compareSparkline}
+                        openEnd={item.sparklineOpenEnd}
+                        revealKey={loadEpoch}
+                        width={72}
+                        height={28}
+                        className="block"
+                      />
+                    ) : (
+                      <span className="block h-7 w-[72px]" aria-hidden />
+                    )}
+                  </ValueShimmer>
+                </div>
               ) : null}
             </Comp>
           )
