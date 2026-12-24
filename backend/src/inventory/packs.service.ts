@@ -14,6 +14,7 @@ import { kitsPossibleForComponents } from './kit-availability'
 import { loadComponentAvailableMap } from './kit-component-stock'
 import { isKitShopifyFromState, loadKitStateMap } from './kit-state'
 import { loadBundleFreeMap } from './kit-component-free'
+import { kitComponentDisplayTitle } from './kit-component-title'
 import { KitSnapshotService } from './kit-snapshot.service'
 
 export type PackComponentInput = { componentVariantId: string; qty: number; free?: boolean }
@@ -161,10 +162,11 @@ export class PacksService {
           (c) => c.componentVariant.costPrice == null || !Number.isFinite(Number(c.componentVariant.costPrice)),
         )
         const missingCostTitle = missingCost
-          ? missingCost.componentVariant.title ||
-            missingCost.componentVariant.product.title ||
-            missingCost.componentVariant.sku ||
-            missingCost.componentVariantId
+          ? kitComponentDisplayTitle(
+              missingCost.componentVariant.product.title,
+              missingCost.componentVariant.title,
+              missingCost.componentVariant.sku || missingCost.componentVariantId,
+            )
           : null
         const costSum = missingCostTitle
           ? null
@@ -178,11 +180,11 @@ export class PacksService {
           r.bundleComponents.map((c) => ({
             variantId: c.componentVariantId,
             qty: c.qty,
-            title:
-              c.componentVariant.title ||
-              c.componentVariant.product.title ||
-              c.componentVariant.sku ||
-              null,
+            title: kitComponentDisplayTitle(
+              c.componentVariant.product.title,
+              c.componentVariant.title,
+              c.componentVariant.sku || '',
+            ) || null,
             sku: c.componentVariant.sku,
           })),
           free,
@@ -210,11 +212,11 @@ export class PacksService {
             variantId: c.componentVariantId,
             qty: c.qty,
             free: freeFlags.get(`${r.id}:${c.componentVariantId}`) ?? false,
-            title:
-              c.componentVariant.title ||
-              c.componentVariant.product.title ||
-              c.componentVariant.sku ||
-              c.componentVariantId,
+            title: kitComponentDisplayTitle(
+              c.componentVariant.product.title,
+              c.componentVariant.title,
+              c.componentVariant.sku || c.componentVariantId,
+            ),
             sku: c.componentVariant.sku,
             barcode: c.componentVariant.barcode,
             imageUrl: c.componentVariant.imageUrl || c.componentVariant.product.imageUrl,

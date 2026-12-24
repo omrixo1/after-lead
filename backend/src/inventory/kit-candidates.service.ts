@@ -4,6 +4,7 @@ import { OrderStatus, Prisma, ProductStatus } from '@prisma/client'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { loadBundleFreeMap } from './kit-component-free'
+import { kitComponentDisplayTitle } from './kit-component-title'
 import { titleLooksLikeKit } from './kit-shopify-marker'
 import type { StoredOrderLine } from './inventory.types'
 
@@ -236,7 +237,7 @@ export class KitCandidatesService {
       variantId: c.componentVariantId,
       componentVariantId: c.componentVariantId,
       qty: c.qty,
-      title: c.componentVariant.title || c.componentVariant.product.title || undefined,
+      title: kitComponentDisplayTitle(c.componentVariant.product.title, c.componentVariant.title) || undefined,
       unitCost: c.componentVariant.costPrice != null ? Number(c.componentVariant.costPrice) : null,
       free: freeMap.get(`${kit.id}:${c.componentVariantId}`) ?? false,
     }))

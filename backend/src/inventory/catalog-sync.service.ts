@@ -22,6 +22,7 @@ import {
   isKitMarkerBarcode,
 } from './kit-shopify-marker'
 import { ProductsService } from './products.service'
+import { kitComponentDisplayTitle } from './kit-component-title'
 import { KitCandidatesService } from './kit-candidates.service'
 
 type Db = Prisma.TransactionClient | PrismaService
@@ -862,7 +863,7 @@ export class CatalogSyncService {
               select: {
                 qty: true,
                 componentVariantId: true,
-                componentVariant: { select: { title: true } },
+                componentVariant: { select: { title: true, product: { select: { title: true } } } },
               },
             },
           },
@@ -879,7 +880,9 @@ export class CatalogSyncService {
               variantId: c.componentVariantId,
               componentVariantId: c.componentVariantId,
               qty: c.qty,
-              title: c.componentVariant.title || undefined,
+              title:
+                kitComponentDisplayTitle(c.componentVariant.product.title, c.componentVariant.title) ||
+                undefined,
             }))
           }
         }

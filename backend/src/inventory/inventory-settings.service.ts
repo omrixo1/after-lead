@@ -36,6 +36,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
+import { bundleComponentHasFreeColumn } from './kit-component-free'
 import { wmsDisablePreview } from './wms-disable-preview'
 
 /** Settings whose changes are written to the activity log (who / when / before → after). */
@@ -120,6 +121,8 @@ export type InventorySettingsView = {
   /** Canal gère le stock → mutations réception/ajustement interdites. */
   stockMutationsLocked: boolean
   stockMutationsLockReason: string | null
+  /** `BundleComponent.free` is applied. Hide « Gratuit » until this is true. */
+  bundleComponentHasFreeColumn: boolean
 }
 
 @Injectable()
@@ -142,9 +145,13 @@ export class InventorySettingsService {
    * Cached 60s per tenant — invalidate on patch/source switch.
    */
   async getSettings(tenantId: string): Promise<InventorySettingsView> {
-    return this.metaCache.getOrSet(TenantMetaCacheService.settingsKey(tenantId), () =>
+    const view = await this.metaCache.getOrSet(TenantMetaCacheService.settingsKey(tenantId), () =>
       this.loadSettingsUncached(tenantId),
     )
+    return {
+      ...view,
+      bundleComponentHasFreeColumn: await bundleComponentHasFreeColumn(this.prisma),
+    }
   }
 
   private async loadSettingsUncached(tenantId: string): Promise<InventorySettingsView> {
@@ -243,6 +250,7 @@ export class InventorySettingsService {
       stockMutationsLockReason: channelLocked
         ? `Stock géré par ${masterConnection?.name ?? 'la boutique'} — modifiez-le dans la boutique`
         : null,
+      bundleComponentHasFreeColumn: false,
     }
   }
 

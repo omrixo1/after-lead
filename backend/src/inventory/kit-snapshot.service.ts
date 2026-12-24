@@ -6,6 +6,7 @@ import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { loadBundleFreeMap } from './kit-component-free'
+import { kitComponentDisplayTitle } from './kit-component-title'
 import {
   KIT_OPEN_ORDER_STATUSES,
   lineKitComponents,
@@ -47,7 +48,7 @@ export class KitSnapshotService {
       kit.bundleComponents.map((c) => ({
         componentVariantId: c.componentVariantId,
         qty: c.qty,
-        title: c.componentVariant.title || c.componentVariant.product.title,
+        title: kitComponentDisplayTitle(c.componentVariant.product.title, c.componentVariant.title),
         unitCost: c.componentVariant.costPrice != null ? Number(c.componentVariant.costPrice) : null,
         free: freeMap.get(`${kit.id}:${c.componentVariantId}`) ?? false,
       })),

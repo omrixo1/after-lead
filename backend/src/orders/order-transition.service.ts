@@ -19,6 +19,7 @@ import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.t
 import { STAGED_BAG_SQL } from '../inventory/stock-position'
 import { expandPackReturn } from '../inventory/pack-returns'
 import { lineKitComponents } from '../inventory/kit-snapshot'
+import { kitComponentDisplayTitle } from '../inventory/kit-component-title'
 import { KitSnapshotService } from '../inventory/kit-snapshot.service'
 import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
@@ -1144,7 +1145,7 @@ export class OrderTransitionService implements OnModuleInit {
             ).map((c) => ({
               variantId: c.componentVariantId,
               qty: c.qty,
-              title: c.componentVariant.title || c.componentVariant.product.title,
+              title: kitComponentDisplayTitle(c.componentVariant.product.title, c.componentVariant.title),
             }))
           : []
       if (comps.length) {

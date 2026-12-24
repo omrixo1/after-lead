@@ -38,6 +38,8 @@ import {
 } from './movement-scope'
 import { OffersService } from './offers.service'
 import { kitAvailability } from './kit-availability'
+import { kitComponentDisplayTitle } from './kit-component-title'
+import { loadKitReservedMap, maxKitPossible } from './kit-reserved'
 import { loadBundleFreeMap, writeBundleFreeFlags } from './kit-component-free'
 import {
   readProductSellWithoutStockOverride,
@@ -326,6 +328,10 @@ export class ProductsService {
       channelMode,
       bag,
     )
+    const kitVariantIds = rows.flatMap((p) =>
+      p.variants.filter((v) => v.isBundle && !v.isQuantityOffer).map((v) => v.id),
+    )
+    const kitReserved = await loadKitReservedMap(this.prisma, args.tenantId, kitVariantIds)
     let items = rows.map((p) =>
       this.mapListItem(p, {
         channelMode,
@@ -335,6 +341,7 @@ export class ProductsService {
         bag,
         componentFree,
         componentTitles,
+        kitReserved,
       }),
     )
 
@@ -402,10 +409,7 @@ export class ProductsService {
       loadComponentAvailableMap(this.prisma, { tenantId, variantIds: ids, warehouseId }),
     ])
     for (const v of variants) {
-      const title = v.title?.trim() ?? ''
-      const shown =
-        !title || /^(default(\s*title)?|d[ée]faut)$/i.test(title) ? v.product.title : title
-      titles.set(v.id, shown || v.sku || v.id)
+      titles.set(v.id, kitComponentDisplayTitle(v.product.title, v.title, v.sku || v.id))
     }
     return { free, titles }
   }
@@ -467,6 +471,8 @@ export class ProductsService {
     /** Free sellable units of kit components (variantId → qty). */
     componentFree?: Map<string, number>
     componentTitles?: Map<string, string>
+    /** Confirmed, not-yet-packed kits per kit variant. */
+    kitReserved?: Map<string, number>
   }) {
     const channelMode = Boolean(opts?.channelMode)
     const masterId = opts?.masterConnectionId ?? null
@@ -605,8 +611,7 @@ export class ProductsService {
         )
         available = kit.kitsPossible
         kitLimiting = kit.limiting ?? undefined
-        availableSum += kit.kitsPossible
-        onHand += kit.kitsPossible
+        // Shared components: product totals take the max after the loop, never the sum.
         if (kit.kitsPossible <= 0) outVariants += 1
         else if (kit.kitsPossible <= reorderPoint) lowVariants += 1
       }
@@ -630,7 +635,13 @@ export class ProductsService {
           : undefined,
         kitLimiting,
         onHand: isKit ? available : inventoryTracked ? vOnHand : null,
-        reserved: isKit ? 0 : inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
+        reserved: isKit
+          ? (opts?.kitReserved?.get(v.id) ?? 0)
+          : inventoryTracked && !channelMode
+            ? vReserved
+            : inventoryTracked
+              ? 0
+              : null,
         available,
         reorderPoint,
         byWarehouse: inventoryTracked && !isKit ? summed.byWarehouse : [],
@@ -640,9 +651,30 @@ export class ProductsService {
       }
     })
 
+    const kitRows = variants.filter((v) => 'isBundle' in v && Boolean((v as { isBundle?: boolean }).isBundle))
+    const kitPossibleMax = maxKitPossible(kitRows.map((v) => Number(v.available) || 0))
+    const kitReservedSum = kitRows.reduce((s, v) => s + (Number(v.reserved) || 0), 0)
+    const bestKit = kitRows.reduce<(typeof kitRows)[number] | null>((best, v) => {
+      if (!best) return v
+      return (Number(v.available) || 0) > (Number(best.available) || 0) ? v : best
+    }, null)
+
     const trackedCount = p.variants.length - untracked - offers
     // Pas de variante suivie → pas de qty produit (évite faux « Rupture » à 0).
-    const available = trackedCount <= 0 ? null : availableSum
+    const available =
+      trackedCount <= 0 && !kitRows.length
+        ? null
+        : kitRows.length && availableSum === 0 && onHand === 0
+          ? kitPossibleMax
+          : kitRows.length
+            ? availableSum + kitPossibleMax
+            : trackedCount <= 0
+              ? null
+              : availableSum
+    if (kitRows.length) {
+      onHand += kitPossibleMax
+      reserved += channelMode ? 0 : kitReservedSum
+    }
     const lowStock =
       trackedCount > 0 &&
       (lowVariants > 0 ||
@@ -667,8 +699,8 @@ export class ProductsService {
       priceMin,
       priceMax,
       stockValue,
-      onHand: trackedCount > 0 ? onHand : null,
-      reserved: trackedCount > 0 ? (channelMode ? 0 : reserved) : null,
+      onHand: trackedCount > 0 || kitRows.length ? onHand : null,
+      reserved: trackedCount > 0 || kitRows.length ? (channelMode ? 0 : reserved) : null,
       available,
       lowStock,
       outOfStock: available != null && available <= 0,
@@ -693,7 +725,14 @@ export class ProductsService {
             title: null as string | null,
           })))
         : undefined,
-      kitLimiting: variants.find((v) => v.isBundle)?.kitLimiting ?? null,
+      kitLimiting: (bestKit && 'kitLimiting' in bestKit ? bestKit.kitLimiting : null) ?? null,
+      kitVariantPossibles: kitRows.length
+        ? kitRows.map((v) => ({
+            id: v.id,
+            title: v.title,
+            kitsPossible: Number(v.available) || 0,
+          }))
+        : undefined,
       channels,
       brands: [
         ...new Map(
@@ -1103,7 +1142,9 @@ export class ProductsService {
             },
             bundleComponents: {
               include: {
-                componentVariant: { select: { id: true, title: true, sku: true } },
+                componentVariant: {
+                  select: { id: true, title: true, sku: true, product: { select: { title: true } } },
+                },
               },
             },
           },
@@ -1136,6 +1177,11 @@ export class ProductsService {
       kitComponentIds,
       channelMode,
       bag,
+    )
+    const kitReserved = await loadKitReservedMap(
+      this.prisma,
+      tenantId,
+      product.variants.filter((v) => v.isBundle && !v.isQuantityOffer).map((v) => v.id),
     )
     const variants = product.variants.map((v) => {
       const summed = summedById.get(v.id)!
@@ -1177,16 +1223,32 @@ export class ProductsService {
             qty: c.qty,
             available: componentFree.get(c.componentVariantId) ?? 0,
             title:
-              c.componentVariant?.title ||
               componentTitles.get(c.componentVariantId) ||
-              c.componentVariant?.sku ||
+              kitComponentDisplayTitle(
+                c.componentVariant?.product?.title,
+                c.componentVariant?.title,
+                c.componentVariant?.sku || '',
+              ) ||
               null,
           })),
         )
         return {
           ...v,
+          bundleComponents: v.bundleComponents.map((c) => ({
+            ...c,
+            componentVariant: c.componentVariant
+              ? {
+                  ...c.componentVariant,
+                  title: kitComponentDisplayTitle(
+                    c.componentVariant.product?.title,
+                    c.componentVariant.title,
+                    c.componentVariant.sku || c.componentVariant.id,
+                  ),
+                }
+              : c.componentVariant,
+          })),
           onHand: kit.kitsPossible,
-          reserved: 0,
+          reserved: kitReserved.get(v.id) ?? 0,
           available: kit.kitsPossible,
           reorderPoint: summed.reorderPoint,
           byWarehouse: [],
@@ -1746,6 +1808,11 @@ export class ProductsService {
           }),
     ])
     const { free: componentFree, titles: componentTitles } = kitFree
+    const kitReserved = await loadKitReservedMap(
+      this.prisma,
+      args.tenantId,
+      variants.filter((v) => v.isBundle && !v.isQuantityOffer).map((v) => v.id),
+    )
     const lastMoveMap = new Map(lastMoves.map((m) => [m.variantId, m._max.createdAt]))
 
     type Row = {
@@ -1857,7 +1924,7 @@ export class ProductsService {
         barcode: v.barcode,
         costPrice: cost,
         available,
-        reserved: isKit ? 0 : reserved,
+        reserved: isKit ? (kitReserved.get(v.id) ?? 0) : reserved,
         onHand: isKit ? (available ?? 0) : onHand,
         inBags: isKit ? 0 : summed.inBags,
         inExpedition: isKit ? 0 : summed.inExpedition,
@@ -2053,16 +2120,21 @@ export class ProductsService {
         if (available <= summed.reorderPoint) lowStock += 1
       }
     }
-    let kitsPossible = 0
+    const kitsByProduct = new Map<string, number[]>()
     for (const v of kits) {
-      kitsPossible += kitAvailability(
+      const n = kitAvailability(
         v.bundleComponents.map((c) => ({
           variantId: c.componentVariantId,
           qty: c.qty,
           available: freeByVariant.get(c.componentVariantId) ?? 0,
         })),
       ).kitsPossible
+      const list = kitsByProduct.get(v.productId) ?? []
+      list.push(n)
+      kitsByProduct.set(v.productId, list)
     }
+    let kitsPossible = 0
+    for (const counts of kitsByProduct.values()) kitsPossible += maxKitPossible(counts)
 
     const awaitingStockOrders = await this.prisma.order.count({
       where: { tenantId, status: OrderStatus.AWAITING_STOCK },

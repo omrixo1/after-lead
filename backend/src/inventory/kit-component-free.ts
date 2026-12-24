@@ -17,6 +17,7 @@ export function resetBundleFreeColumnCache() {
  */
 export async function bundleComponentHasFreeColumn(db: Db): Promise<boolean> {
   if (cachedHasFree != null) return cachedHasFree
+  if (typeof (db as { $queryRaw?: unknown }).$queryRaw !== 'function') return false
   const rows = await db.$queryRaw<Array<{ n: number }>>`
     SELECT COUNT(*)::int AS n
     FROM information_schema.columns
