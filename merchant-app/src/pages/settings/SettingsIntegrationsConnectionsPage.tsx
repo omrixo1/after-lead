@@ -35,8 +35,9 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import {
-  SettingsPageHeader,
+  SettingsHubPage,
   SettingsReadonlyBanner,
+  SettingsSection,
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
@@ -312,21 +313,24 @@ export function SettingsIntegrationsConnectionsPage() {
   }, [t, manage, busyId, navigate])
 
   return (
-    <div>
-      <SettingsPageHeader
-        title={t('settings.integrations.connectionsTitle')}
-        description={t('settings.integrations.connectionsSubtitle')}
-        action={
-          manage ? (
-            <Button type="button" size="sm" onClick={() => navigate('/app/settings/integrations')}>
-              <Plus className="size-4" />
-              {t('settings.integrations.newConnection')}
-            </Button>
-          ) : undefined
-        }
-      />
+    <SettingsHubPage
+      title={t('settings.integrations.connectionsTitle')}
+      subtitle={t('settings.integrations.connectionsSubtitle')}
+      action={
+        manage ? (
+          <Button type="button" size="sm" onClick={() => navigate('/app/settings/integrations')}>
+            <Plus className="size-4" />
+            {t('settings.integrations.newConnection')}
+          </Button>
+        ) : undefined
+      }
+    >
       {!manage ? <SettingsReadonlyBanner /> : null}
 
+      <SettingsSection
+        title={t('settings.integrations.connectionsTitle')}
+        tip={t('settings.integrations.connectionsSubtitle')}
+      >
       <DataTable
         rows={rows}
         columns={columns}
@@ -336,6 +340,7 @@ export function SettingsIntegrationsConnectionsPage() {
         emptyHint={t('settings.integrations.empty')}
         aria-label={t('settings.integrations.connectionsTitle')}
       />
+      </SettingsSection>
 
       <Dialog
         open={deleteState !== null}
@@ -384,6 +389,6 @@ export function SettingsIntegrationsConnectionsPage() {
       </Dialog>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
-    </div>
+    </SettingsHubPage>
   )
 }

@@ -1,14 +1,8 @@
 import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
-import { ChevronDown, HelpCircle, Plus, X } from 'lucide-react'
+import { HelpCircle, Plus, X } from 'lucide-react'
 
-import { Button, SegmentedControl, SkeletonForm } from '@afterlead/ui'
+import { Button, SkeletonForm } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
-import { Switch } from '@/components/ui/switch'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@/components/ui/collapsible'
 import {
   Tooltip,
   TooltipContent,
@@ -33,8 +27,15 @@ import {
 } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import {
+  SettingsAddButton,
   SettingsDirtyBar,
+  SettingsField,
+  SettingsFieldGrid,
   SettingsSection,
+  SettingsSegmented,
+  SettingsToggleChip,
+  SettingsToggleChipGroup,
+  SettingsToggleRow,
   sx,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
@@ -677,8 +678,6 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
   const [baseline, setBaseline] = useState<UpsellRules | null>(null)
   const [rules, setRules] = useState<UpsellRules | null>(null)
   const [offerUnits, setOfferUnits] = useState<number[]>([1, 2, 3])
-  const [bonusOpen, setBonusOpen] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tndStepDraft, setTndStepDraft] = useState<number | ''>(10)
@@ -698,12 +697,6 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
         setRules(normalized)
         setBaseline(normalized)
         setTndStepDraft(tndForOnePoint(normalized.pointsPerTndAdded))
-        const hasFixed =
-          normalized.fixedPointsCrossSell > 0 ||
-          normalized.fixedPointsUpgrade > 0 ||
-          normalized.fixedPointsQuantityUpsell > 0 ||
-          (normalized.productBonuses?.length ?? 0) > 0
-        setBonusOpen(hasFixed)
       })
       .catch((e: Error) => setErr(e.message))
   }, [token, canManage])
@@ -891,40 +884,22 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
   return (
     <TooltipProvider delayDuration={200}>
-      <div className="space-y-4">
-        <SettingsDirtyBar
-          dirty={dirty}
-          saving={busy}
-          onCancel={reset}
-          onSave={() => void save()}
-          error={err}
-          summary={changeSummary}
-        />
-
+      <div className="flex flex-col">
         {!rules ? (
           <SkeletonForm fields={4} />
         ) : (
           <>
-            <section className={sx.card}>
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-heading-lg text-neutral-900 dark:text-neutral-50">
-                      {t('settings.upsell.enableTitle')}
-                    </h2>
-                    <FieldTip text={t('settings.upsell.enableTip')} />
-                  </div>
-                  <p className="text-body-md text-neutral-600 dark:text-neutral-300">
-                    {t('settings.upsell.enableDesc')}
-                  </p>
-                </div>
-                <Switch
-                  checked={rules.enabled}
-                  onCheckedChange={(v) => patch({ enabled: v })}
-                  aria-label={t('settings.upsell.enableTitle')}
-                />
-              </div>
-            </section>
+            <SettingsSection
+              title={t('settings.upsell.enableTitle')}
+              tip={t('settings.upsell.enableDesc')}
+            >
+              <SettingsToggleRow
+                label={t('settings.upsell.enableTitle')}
+                tip={t('settings.upsell.enableTip')}
+                checked={rules.enabled}
+                onCheckedChange={(v) => patch({ enabled: v })}
+              />
+            </SettingsSection>
 
             <SettingsSection
               title={t('settings.upsell.baseTitle')}
@@ -936,7 +911,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     {t('settings.upsell.methodLabel')}
                     <FieldTip text={t('settings.upsell.methodTip')} />
                   </div>
-                  <SegmentedControl
+                  <SettingsSegmented
                     items={methodItems}
                     value={rules.method}
                     onChange={(id) => setMethod(id as UpsellPointsMethod)}
@@ -1182,27 +1157,11 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               </div>
             </SettingsSection>
 
-            <Collapsible open={bonusOpen} onOpenChange={setBonusOpen}>
-              <section className={sx.card}>
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between gap-3 text-start"
-                  >
-                    <div>
-                      <h2 className={sx.sectionTitle}>{t('settings.upsell.fixedBonusTitle')}</h2>
-                      <p className={sx.sectionDesc}>{t('settings.upsell.fixedBonusDesc')}</p>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        'size-4 shrink-0 text-neutral-400 transition-transform',
-                        bonusOpen && 'rotate-180',
-                      )}
-                    />
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <div className="mt-4 space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
+            <SettingsSection
+              title={t('settings.upsell.fixedBonusTitle')}
+              tip={t('settings.upsell.fixedBonusDesc')}
+            >
+                  <div className="space-y-4">
                     <p className="flex flex-wrap items-center gap-2 text-body-md text-neutral-700 dark:text-neutral-200">
                       <span>{t('settings.upsell.bonus.prefix')}</span>
                       <label className="inline-flex flex-col items-center gap-0.5">
@@ -1268,57 +1227,26 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                         onBonusMeta={setBonusMeta}
                         onPatchBonuses={(next) => patch({ productBonuses: next })}
                       />
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        className="mt-3"
+                      <SettingsAddButton
                         onClick={() =>
                           patch({
                             productBonuses: [...rules.productBonuses, { points: 0 }],
                           })
                         }
                       >
-                        <Plus className="size-3.5" />
                         {t('settings.upsell.addProduct')}
-                      </Button>
+                      </SettingsAddButton>
                     </div>
                   </div>
-                </CollapsibleContent>
-              </section>
-            </Collapsible>
+            </SettingsSection>
 
-            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-              <section className={sx.card}>
-                <CollapsibleTrigger asChild>
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between gap-3 text-start"
-                  >
-                    <div>
-                      <h2 className={sx.sectionTitle}>
-                        {t('settings.upsell.advancedTitle')}
-                      </h2>
-                      <p className={sx.sectionDesc}>
-                        {t('settings.upsell.advancedDesc')}
-                      </p>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        'size-4 shrink-0 text-neutral-400 transition-transform',
-                        advancedOpen && 'rotate-180',
-                      )}
-                    />
-                  </button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <div className="mt-4 space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="block">
-                        <span className="mb-1 flex items-center gap-1.5 text-body-md">
-                          {t('settings.upsell.dailyCap')}
-                          <FieldTip text={t('settings.upsell.capTip')} />
-                        </span>
+            <SettingsSection
+              title={t('settings.upsell.advancedTitle')}
+              tip={t('settings.upsell.advancedDesc')}
+            >
+                  <div className="space-y-4">
+                    <SettingsFieldGrid>
+                      <SettingsField label={t('settings.upsell.dailyCap')} tip={t('settings.upsell.capTip')} kind="number">
                         <input
                           type="number"
                           min={1}
@@ -1333,12 +1261,8 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                             })
                           }
                         />
-                      </label>
-                      <label className="block">
-                        <span className="mb-1 flex items-center gap-1.5 text-body-md">
-                          {t('settings.upsell.monthlyCap')}
-                          <FieldTip text={t('settings.upsell.capTip')} />
-                        </span>
+                      </SettingsField>
+                      <SettingsField label={t('settings.upsell.monthlyCap')} tip={t('settings.upsell.capTip')} kind="number">
                         <input
                           type="number"
                           min={1}
@@ -1353,15 +1277,11 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                             })
                           }
                         />
-                      </label>
-                    </div>
+                      </SettingsField>
+                    </SettingsFieldGrid>
 
-                    <div>
-                      <div className="mb-2 flex items-center gap-1.5 text-body-md">
-                        {t('settings.upsell.earningRoles')}
-                        <FieldTip text={t('settings.upsell.earningRolesTip')} />
-                      </div>
-                      <div className="flex flex-wrap gap-2">
+                    <SettingsField label={t('settings.upsell.earningRoles')} tip={t('settings.upsell.earningRolesTip')}>
+                      <SettingsToggleChipGroup>
                         {ROLE_OPTIONS.map((role) => {
                           const on = rules.earningRoles.includes(role)
                           const roleKey =
@@ -1371,51 +1291,40 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                                 ? 'settings.upsell.role.TENANT_ADMIN'
                                 : 'settings.upsell.role.OWNER'
                           return (
-                            <button
-                              key={role}
-                              type="button"
-                              onClick={() => toggleRole(role)}
-                              className={cn(
-                                'rounded-full border px-3 py-1 text-body-sm transition-colors',
-                                on
-                                  ? 'border-[color-mix(in_srgb,var(--brand-orange)_45%,#e5e5e5)] bg-[color-mix(in_srgb,var(--brand-orange)_12%,white)] text-neutral-900 dark:border-[color-mix(in_srgb,var(--brand-orange)_50%,transparent)] dark:bg-[color-mix(in_srgb,var(--brand-orange)_20%,transparent)] dark:text-white'
-                                  : 'border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-300',
-                              )}
-                            >
+                            <SettingsToggleChip key={role} active={on} onClick={() => toggleRole(role)}>
                               {t(roleKey)}
-                            </button>
+                            </SettingsToggleChip>
                           )
                         })}
-                      </div>
-                    </div>
+                      </SettingsToggleChipGroup>
+                    </SettingsField>
 
-                    <div className="flex items-center justify-between gap-4 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 text-body-md">
-                          {t('settings.upsell.managerAdjust')}
-                          <FieldTip text={t('settings.upsell.managerAdjustTip')} />
-                        </div>
-                      </div>
-                      <Switch
-                        checked={rules.allowManagerAdjust}
-                        onCheckedChange={(v) => patch({ allowManagerAdjust: v })}
-                        aria-label={t('settings.upsell.managerAdjust')}
-                      />
-                    </div>
+                    <SettingsToggleRow
+                      label={t('settings.upsell.managerAdjust')}
+                      tip={t('settings.upsell.managerAdjustTip')}
+                      checked={rules.allowManagerAdjust}
+                      onCheckedChange={(v) => patch({ allowManagerAdjust: v })}
+                    />
 
                     {rules.validFrom ? (
-                      <p className="text-body-xs text-neutral-500">
+                      <p className={sx.help}>
                         {t('settings.upsell.versionSince', {
                           date: formatAppDateTime(rules.validFrom),
                         })}
                       </p>
                     ) : null}
                   </div>
-                </CollapsibleContent>
-              </section>
-            </Collapsible>
+            </SettingsSection>
           </>
         )}
+        <SettingsDirtyBar
+          dirty={dirty}
+          saving={busy}
+          onCancel={reset}
+          onSave={() => void save()}
+          error={err}
+          summary={changeSummary}
+        />
       </div>
     </TooltipProvider>
   )

@@ -2,19 +2,17 @@ import { useEffect, useState } from 'react'
 
 import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
-import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
 import { fetchPresenceSettings, savePresenceSettings } from '@/lib/team-api'
 import { useMyAccess } from '@/lib/use-my-access'
-import { InfoTip } from '@afterlead/ui'
-import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
-  SettingsPageHeader,
+  SettingsField,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
   SettingsToast,
+  SettingsToggleRow,
   sx,
   useSettingsToast,
   useUnsavedGuard,
@@ -52,15 +50,38 @@ export function SettingsPresencePage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title={t('settings.presence.title')} tip={t('settings.presence.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
   }
-  if (loading) return <SettingsPageSkeleton variant="form" />
+  if (loading) return <SettingsPageSkeleton variant="form" withHeader={false} />
 
   return (
     <div className={sx.page}>
+      <SettingsSection
+        title={t('settings.presence.autoAbsent')}
+        tip={t('settings.presence.autoAbsentDesc')}
+      >
+        <SettingsToggleRow
+          label={t('settings.presence.autoAbsentIdle')}
+          tip={t('settings.presence.autoAbsentIdleHelp')}
+          checked={enabled}
+          onCheckedChange={setEnabled}
+        />
+        <SettingsField label={t('settings.presence.idleDelay')} help={t('settings.presence.idleDefault')} kind="number">
+          <input
+            type="number"
+            min={1}
+            max={240}
+            className={sx.control}
+            value={idleMinutes}
+            disabled={!enabled}
+            onChange={(event) => setIdleMinutes(Number(event.target.value))}
+          />
+        </SettingsField>
+      </SettingsSection>
+
+      {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
       <SettingsDirtyBar
         dirty={dirty}
         saving={saving}
@@ -83,43 +104,6 @@ export function SettingsPresencePage() {
           }
         }}
       />
-      <SettingsPageHeader
-        title={t('settings.presence.title')}
-        tip={t('settings.presence.desc')}
-      />
-
-      <SettingsSection
-        title={t('settings.presence.autoAbsent')}
-        tip={t('settings.presence.autoAbsentDesc')}
-      >
-        <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3.5 dark:border-neutral-700">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className={sx.label}>{t('settings.presence.autoAbsentIdle')}</span>
-              <InfoTip text={t('settings.presence.autoAbsentIdleHelp')} />
-            </div>
-          </div>
-          <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('settings.presence.autoAbsentIdle')} />
-        </div>
-
-        <div className="py-3.5">
-          <label className="block">
-            <span className={sx.label}>{t('settings.presence.idleDelay')}</span>
-            <input
-              type="number"
-              min={1}
-              max={240}
-              className={cn(sx.control, 'mt-1.5 max-w-[160px]')}
-              value={idleMinutes}
-              disabled={!enabled}
-              onChange={(event) => setIdleMinutes(Number(event.target.value))}
-            />
-            <span className={sx.help}>{t('settings.presence.idleDefault')}</span>
-          </label>
-        </div>
-      </SettingsSection>
-
-      {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>
   )
 }

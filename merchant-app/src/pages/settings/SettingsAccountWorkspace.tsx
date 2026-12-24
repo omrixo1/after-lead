@@ -5,18 +5,22 @@ import { SettingsAppearancePage } from '@/pages/settings/SettingsAppearancePage'
 import { SettingsNotificationsPage } from '@/pages/settings/SettingsNotificationsPage'
 import { SettingsProfilePage } from '@/pages/settings/SettingsProfilePage'
 import { SettingsSecurityPage } from '@/pages/settings/SettingsSecurityPage'
+import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 export function SettingsAccountWorkspace() {
   const { t } = useI18n()
   const tabs = SETTINGS_ACCOUNT_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
-    <UrlTabs tabs={tabs}>
-      {(tab) => {
-        if (tab === 'apparence') return <SettingsAppearancePage />
-        if (tab === 'notifications') return <SettingsNotificationsPage />
-        if (tab === 'securite') return <SettingsSecurityPage />
-        return <SettingsProfilePage />
-      }}
-    </UrlTabs>
+    <div className={sx.page}>
+      <SettingsPageHeader title={t('settings.nav.accountHub')} subtitle={t('settings.accountHub.desc')} />
+      <UrlTabs tabs={tabs} variant="track">
+        {(tab) => {
+          if (tab === 'apparence') return <SettingsAppearancePage />
+          if (tab === 'notifications') return <SettingsNotificationsPage />
+          if (tab === 'securite') return <SettingsSecurityPage />
+          return <SettingsProfilePage />
+        }}
+      </UrlTabs>
+    </div>
   )
 }

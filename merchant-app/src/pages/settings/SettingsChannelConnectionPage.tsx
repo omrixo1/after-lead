@@ -278,7 +278,7 @@ export function SettingsChannelConnectionPage() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-50">
+            <h2 className="text-settings-title text-neutral-900 dark:text-neutral-50">
               {channel.name} — {integrationLabel(channel.integration, t)}
             </h2>
             {statusInfo ? (
@@ -919,7 +919,7 @@ function ShopifyConnectState({
               value={shopDomain}
               onChange={(e) => onShopDomainChange(e.target.value)}
               placeholder={t('channelsUi.conn.shopifyDomainPh')}
-              className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-body-md outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+              className="h-9 w-full rounded-[9px] border border-[#dcdcde] bg-white px-3 text-body-md outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
             />
           </label>
           <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit} loading={busy}>

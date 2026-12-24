@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 
-import { AsyncBoundary, AnimatedTabs } from '@afterlead/ui'
+import { AsyncBoundary } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Time24Input } from '@/components/ui/time-24-input'
@@ -25,14 +25,16 @@ import { CarrierLabelToggles } from '@/pages/settings/CarrierLabelToggles'
 import { ScannerTestBox } from '@/pages/settings/ScannerTestBox'
 import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
-import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
   SettingsField,
+  SettingsFieldGrid,
   SettingsPageHeader,
   SettingsPageSkeleton,
+  SettingsPageTabs,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSegmented,
   SettingsToast,
   SettingsToggleRow,
   sx,
@@ -169,12 +171,12 @@ export function SettingsShippingPage() {
         loading={loading}
         error={loadError}
         onRetry={() => void load()}
-        skeleton={<SettingsPageSkeleton />}
+        skeleton={<SettingsPageSkeleton withHeader withTabs />}
         errorTitle={t('shippingUi.settings.loadFailedTitle')}
         errorMessage={loadError ?? undefined}
         retryLabel={t('shippingUi.settings.retry')}
       >
-        <SettingsPageSkeleton />
+        <SettingsPageSkeleton withHeader withTabs />
       </AsyncBoundary>
     )
   }
@@ -183,26 +185,16 @@ export function SettingsShippingPage() {
   const senderReady = company?.senderReady === true
 
   return (
-    <div className={cn(sx.page, 'mx-auto')}>
-      {canManage && tab === 'options' ? (
-        <SettingsDirtyBar
-          dirty={dirty}
-          saving={saving}
-          onSave={() => void save()}
-          onCancel={() => setSettings(baseline)}
-        />
-      ) : null}
+    <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.nav.shipping')}
-        tip={t('shippingUi.settings.description')}
+        subtitle={t('shippingUi.settings.description')}
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
-      <AnimatedTabs
-        variant="underline"
+      <SettingsPageTabs
         ariaLabel={t('settings.nav.shipping')}
-        className="mb-6"
-        items={SETTINGS_SHIPPING_TABS.map((tab) => ({ id: tab.id, label: t(tab.labelKey) }))}
+        items={SETTINGS_SHIPPING_TABS.map((item) => ({ id: item.id, label: t(item.labelKey) }))}
         value={tab}
         onChange={(id) => setSearchParams(id === 'transporteurs' ? { tab: 'transporteurs' } : {}, { replace: true })}
       />
@@ -210,17 +202,19 @@ export function SettingsShippingPage() {
       {tab === 'transporteurs' ? (
         <ShippingCarriersTab />
       ) : (
-      <div className="space-y-6">
+      <div className="flex flex-col">
         <SettingsSection
           title={t('shippingUi.settings.cutoffSection')}
           tip={t('shippingUi.settings.cutoffSectionHelp')}
         >
+          <SettingsFieldGrid>
           <SettingsField
             label={t('shippingUi.settings.cutoff')}
             tip={t('shippingUi.settings.cutoffHelp', { time: settings.dailyCutoffTime })}
+            kind="time"
           >
             <Time24Input
-              className={cn(sx.control, sx.fieldSelect)}
+              className={sx.control}
               disabled={!canManage}
               value={settings.dailyCutoffTime}
               onChange={(v) =>
@@ -231,9 +225,10 @@ export function SettingsShippingPage() {
           <SettingsField
             label={t('scheduledDelivery.settings.leadDays')}
             tip={t('scheduledDelivery.settings.leadDaysHelp')}
+            kind="select"
           >
             <select
-              className={cn(sx.control, sx.fieldSelect)}
+              className={sx.control}
               disabled={!canManage}
               value={settings.scheduledPrepLeadDays ?? 1}
               data-testid="scheduled-lead-days"
@@ -255,24 +250,20 @@ export function SettingsShippingPage() {
           <SettingsField
             label={t('shippingUi.settings.labelFormat')}
             tip={t('shippingUi.settings.labelFormatHelp')}
+            kind="select"
+            span={2}
           >
-            <select
-              className={cn(sx.control, sx.fieldSelect)}
+            <SettingsSegmented
+              ariaLabel={t('shippingUi.settings.labelFormat')}
               disabled={!canManage}
               value={settings.labelFormat}
-              onChange={(e) =>
-                setSettings((s) =>
-                  s ? { ...s, labelFormat: e.target.value as LabelFormat } : s,
-                )
+              onChange={(id) =>
+                setSettings((s) => (s ? { ...s, labelFormat: id as LabelFormat } : s))
               }
-            >
-              {LABEL_FORMATS.map((f) => (
-                <option key={f.value} value={f.value}>
-                  {t(f.label)}
-                </option>
-              ))}
-            </select>
+              items={LABEL_FORMATS.map((f) => ({ id: f.value, label: t(f.label) }))}
+            />
           </SettingsField>
+          </SettingsFieldGrid>
           {parcelOnly ? (
             <SettingsToggleRow
               label={t('scanDispatch.settings.requireScan')}
@@ -333,39 +324,39 @@ export function SettingsShippingPage() {
           title={t('shippingUi.settings.labelOptions')}
           tip={t('shippingUi.settings.labelOptionsHelp')}
         >
+          <SettingsFieldGrid>
           <SettingsField
             label={t('shippingUi.settings.packageOpen')}
             tip={t('shippingUi.settings.packageOpenHelp')}
           >
-            <select
-              className={cn(sx.control, sx.fieldSelect)}
+            <SettingsSegmented
+              ariaLabel={t('shippingUi.settings.packageOpen')}
               disabled={!canManage}
               value={settings.packageOpenDefault !== false ? 'oui' : 'non'}
-              onChange={(e) =>
-                setSettings((s) =>
-                  s ? { ...s, packageOpenDefault: e.target.value === 'oui' } : s,
-                )
+              onChange={(id) =>
+                setSettings((s) => (s ? { ...s, packageOpenDefault: id === 'oui' } : s))
               }
-            >
-              <option value="oui">{t('shippingUi.settings.yes')}</option>
-              <option value="non">{t('shippingUi.settings.no')}</option>
-            </select>
+              items={[
+                { id: 'oui', label: t('shippingUi.settings.yes') },
+                { id: 'non', label: t('shippingUi.settings.no') },
+              ]}
+            />
           </SettingsField>
           <SettingsField label={t('shippingUi.settings.decimals')}>
-            <select
-              className={cn(sx.control, sx.fieldSelect)}
+            <SettingsSegmented
+              ariaLabel={t('shippingUi.settings.decimals')}
               disabled={!canManage}
-              value={settings.labelDecimals === 2 ? 2 : 3}
-              onChange={(e) =>
-                setSettings((s) =>
-                  s ? { ...s, labelDecimals: Number(e.target.value) === 2 ? 2 : 3 } : s,
-                )
+              value={settings.labelDecimals === 2 ? '2' : '3'}
+              onChange={(id) =>
+                setSettings((s) => (s ? { ...s, labelDecimals: id === '2' ? 2 : 3 } : s))
               }
-            >
-              <option value={3}>{t('shippingUi.settings.decimalsExample', { n: 3, sample: '79.000' })}</option>
-              <option value={2}>{t('shippingUi.settings.decimalsExample', { n: 2, sample: '79.00' })}</option>
-            </select>
+              items={[
+                { id: '3', label: t('shippingUi.settings.decimalsExample', { n: 3, sample: '79.000' }) },
+                { id: '2', label: t('shippingUi.settings.decimalsExample', { n: 2, sample: '79.00' }) },
+              ]}
+            />
           </SettingsField>
+          </SettingsFieldGrid>
           <SettingsToggleRow
             label={t('shippingUi.settings.showHtVat')}
             tip={t('shippingUi.settings.showHtVatHelp')}
@@ -383,6 +374,7 @@ export function SettingsShippingPage() {
           <SettingsField
             label={t('settings.shipping.tariff.discrepancyThreshold')}
             tip={t('settings.shipping.tariff.discrepancyThresholdHelp')}
+            kind="number"
           >
             <input
               className={sx.control}
@@ -417,6 +409,14 @@ export function SettingsShippingPage() {
 
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
+      ) : null}
+      {canManage && tab === 'options' ? (
+        <SettingsDirtyBar
+          dirty={dirty}
+          saving={saving}
+          onSave={() => void save()}
+          onCancel={() => setSettings(baseline)}
+        />
       ) : null}
     </div>
   )

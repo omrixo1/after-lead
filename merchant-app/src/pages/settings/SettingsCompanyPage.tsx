@@ -23,7 +23,6 @@ import {
   SettingsDirtyBar,
   SettingsField,
   SettingsFieldGrid,
-  SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
@@ -194,22 +193,10 @@ export function SettingsCompanyPage() {
     reader.readAsDataURL(file)
   }
 
-  if (loading || !draft) return <SettingsPageSkeleton variant="form" sections={5} />
+  if (loading || !draft) return <SettingsPageSkeleton variant="form" withHeader={false} sections={5} />
 
   return (
-    <div className={cn(sx.page, 'mx-auto')}>
-      {canManage ? (
-        <SettingsDirtyBar
-          dirty={dirty}
-          saving={saving}
-          onSave={() => void save()}
-          onCancel={() => setDraft(baseline)}
-        />
-      ) : null}
-      <SettingsPageHeader
-        title={t('settings.nav.company')}
-        tip={t('settings.companyPage.desc')}
-      />
+    <div className={sx.page}>
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
       {returnPrepare ? (
@@ -232,7 +219,7 @@ export function SettingsCompanyPage() {
         </div>
       ) : null}
 
-      <div className={sx.sections}>
+      <div className="flex flex-col">
         <SettingsSection title={t('settings.companyPage.identity')} tip={t('settings.companyPage.identityDesc')}>
           <SettingsFieldGrid>
             <SettingsField label={t('settings.companyPage.legalName')}>
@@ -382,7 +369,7 @@ export function SettingsCompanyPage() {
             </SettingsField>
             <SettingsField label={t('settings.company.postalCode')}>
               <Input
-                className={cn(sx.control, sx.fieldPostal)}
+                className={sx.control}
                 disabled={!canManage}
                 value={draft.postalCode ?? ''}
                 onChange={(e) =>
@@ -416,7 +403,7 @@ export function SettingsCompanyPage() {
 
         <SettingsSection title={t('settings.company.section.tax')} tip={t('settings.companyPage.taxDesc')}>
           <SettingsFieldGrid>
-          <SettingsField label={t('settings.companyPage.defaultVat')}>
+          <SettingsField label={t('settings.companyPage.defaultVat')} kind="number">
             <Input
               type="number"
               min={0}
@@ -461,6 +448,14 @@ export function SettingsCompanyPage() {
 
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
+      ) : null}
+      {canManage ? (
+        <SettingsDirtyBar
+          dirty={dirty}
+          saving={saving}
+          onSave={() => void save()}
+          onCancel={() => setDraft(baseline)}
+        />
       ) : null}
     </div>
   )

@@ -24,7 +24,6 @@ import {
 import { cn } from '@/lib/utils'
 import {
   SettingsField,
-  SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsSection,
   SettingsToast,
@@ -216,11 +215,10 @@ export function SettingsSecurityPage() {
     })
   }
 
-  if (!status) return <SettingsPageSkeleton />
+  if (!status) return <SettingsPageSkeleton withHeader={false} />
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.security.title')} tip={t('settings.security.desc')} />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
       {mustEnroll ? (
@@ -229,7 +227,7 @@ export function SettingsSecurityPage() {
         </div>
       ) : null}
 
-      <div className="space-y-6">
+      <div className="flex flex-col">
         <SettingsSection title={t('settings.security.totpTitle')} tip={t('settings.security.totpDesc')}>
           <div className="flex items-center gap-3 py-3">
             {status.enabled ? (
@@ -279,7 +277,7 @@ export function SettingsSecurityPage() {
               </SettingsField>
               <SettingsField label={t('settings.security.totpCode')}>
                 <input
-                  className={sx.control + ' max-w-[180px]'}
+                  className={cn(sx.control, sx.fieldNumber)}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={code}
@@ -331,7 +329,7 @@ export function SettingsSecurityPage() {
             <div className="flex flex-wrap items-end gap-2 py-3">
               <SettingsField label={t('settings.security.totpCode')}>
                 <input
-                  className={sx.control + ' max-w-[180px]'}
+                  className={cn(sx.control, sx.fieldNumber)}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   value={regenCode}
@@ -363,7 +361,7 @@ export function SettingsSecurityPage() {
               </SettingsField>
               <SettingsField label={t('settings.security.totpCode')}>
                 <input
-                  className={sx.control + ' max-w-[220px]'}
+                  className={cn(sx.control, sx.fieldNumber)}
                   value={disableCode}
                   onChange={(e) => setDisableCode(e.target.value)}
                   autoComplete="one-time-code"

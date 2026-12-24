@@ -30,9 +30,14 @@ import { cn } from '@/lib/utils'
 import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import {
+  SettingsDirtyBar,
+  SettingsField,
+  SettingsSegmented,
   SettingsToast,
   SettingsToggleRow,
+  sx,
   useSettingsToast,
+  useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 import { AnimatedTabs, Banner, InfoTip, SkeletonForm } from '@afterlead/ui'
 
@@ -154,6 +159,7 @@ export function IntigoSettingsPanel() {
   const [cities, setCities] = useState<IntigoRegion[]>([])
   const [cityPick, setCityPick] = useState<Record<string, string>>({})
   const [settings, setSettings] = useState<IntigoSettings | null>(null)
+  const [savedSettings, setSavedSettings] = useState<IntigoSettings | null>(null)
   const [webhook, setWebhook] = useState<IntigoWebhookInfo | null>(null)
   const [webhookSecretOnce, setWebhookSecretOnce] = useState<string | null>(null)
   const [payments, setPayments] = useState<Array<Record<string, unknown>>>([])
@@ -174,6 +180,7 @@ export function IntigoSettingsPanel() {
         if (state.connected) {
           setAccount(state)
           setSettings(state.settings)
+          setSavedSettings(state.settings)
           setEnv(state.settings.environment === 'staging' ? 'staging' : 'production')
           setWebhook(state.webhook ?? null)
           setWebhookSecretOnce(null)
@@ -190,6 +197,7 @@ export function IntigoSettingsPanel() {
           setWebhook(null)
           setPickupSync([])
           setSettings(null)
+          setSavedSettings(null)
           // New / disconnected accounts always start on Production.
           setEnv('production')
         }
@@ -207,6 +215,16 @@ export function IntigoSettingsPanel() {
   useEffect(() => {
     loadAll()
   }, [loadAll])
+
+  const settingsDirty = Boolean(
+    settings &&
+      savedSettings &&
+      (settings.packageSize !== savedSettings.packageSize ||
+        settings.allowHighCod !== savedSettings.allowHighCod ||
+        (settings.shopUrl ?? '') !== (savedSettings.shopUrl ?? '') ||
+        settings.pollingMinutes !== savedSettings.pollingMinutes),
+  )
+  useUnsavedGuard(settingsDirty && canManage)
 
   async function run(fn: () => Promise<void>) {
     if (busy) return
@@ -264,6 +282,7 @@ export function IntigoSettingsPanel() {
       const res = await syncIntigoPickups(token, account.accountId, { warehouseId, cityId })
       setPickupSync(res.items)
       setSettings(res.settings)
+      setSavedSettings(res.settings)
       setEditSection(null)
       showSuccess(t('settings.integrations.intigo.pickupSynced'))
     })
@@ -289,6 +308,7 @@ export function IntigoSettingsPanel() {
     void run(async () => {
       const res = await patchIntigoSettings(token, account.accountId, settings)
       setSettings(res.settings)
+      setSavedSettings(res.settings)
       showSuccess(t('settings.integrations.intigo.saved'))
     })
   }
@@ -566,11 +586,11 @@ export function IntigoSettingsPanel() {
   )
 
   return (
-    <div className="grid max-w-[760px] gap-3">
+    <div className="flex flex-col gap-3">
       {/* Header — owns chips (parent page skips Intigo header) */}
       <header className="flex flex-wrap items-center gap-3">
         <IntegrationLogo provider="intigo" displayName="Intigo" logo="/apps/intigo.png" />
-        <h1 className="text-chart-value tracking-tight text-neutral-900 dark:text-neutral-100">Intigo</h1>
+        <h1 className="text-settings-title text-neutral-900 dark:text-neutral-50">Intigo</h1>
         {showConnected ? (
           <>
             <IntegrationStatusPill status="connected" />
@@ -766,96 +786,80 @@ export function IntigoSettingsPanel() {
             </section>
           ) : null}
 
-          <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-            <div className="border-b border-neutral-100 px-2.5 pt-1.5 dark:border-neutral-800">
-              <AnimatedTabs
-                variant="underline"
-                ariaLabel={t('settings.integrations.intigo.tabsLabel')}
-                value={tab}
-                onChange={(id) => setTab(id as TabId)}
-                items={[
-                  { id: 'settings', label: t('settings.integrations.intigo.tabSettings') },
-                  { id: 'tariffs', label: t('settings.integrations.intigo.tabTariffs') },
-                  { id: 'payments', label: t('settings.integrations.intigo.tabPayments') },
-                ]}
-              />
-            </div>
+          <section className="overflow-hidden rounded-[12px] border border-[#e6e6e8] bg-white p-[18px] dark:border-neutral-700 dark:bg-neutral-950">
+            <AnimatedTabs
+              variant="track"
+              ariaLabel={t('settings.integrations.intigo.tabsLabel')}
+              value={tab}
+              onChange={(id) => setTab(id as TabId)}
+              items={[
+                { id: 'settings', label: t('settings.integrations.intigo.tabSettings') },
+                { id: 'tariffs', label: t('settings.integrations.intigo.tabTariffs') },
+                { id: 'payments', label: t('settings.integrations.intigo.tabPayments') },
+              ]}
+            />
 
             {tab === 'settings' && settings ? (
-              <>
-                <div className="divide-y divide-neutral-100 px-4 dark:divide-neutral-800">
-                  <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                    <label className="text-label">{t('settings.integrations.intigo.packageSize')}</label>
-                    <select
-                      className={cn(inputClass, 'max-w-[220px]')}
-                      value={settings.packageSize}
-                      onChange={(e) => setSettings({ ...settings, packageSize: Number(e.target.value) })}
-                    >
-                      <option value={1}>{t('settings.integrations.intigo.packageSmall')}</option>
-                      <option value={4}>{t('settings.integrations.intigo.packageLarge')}</option>
-                      <option value={5}>{t('settings.integrations.intigo.packageXl')}</option>
-                    </select>
-                  </div>
-                  <div className="py-1">
-                    <SettingsToggleRow
-                      label={t('settings.integrations.intigo.allowHighCodShort')}
-                      tip={t('settings.integrations.intigo.allowHighCodHelp')}
-                      checked={settings.allowHighCod}
-                      onCheckedChange={(v) => setSettings({ ...settings, allowHighCod: v })}
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                    <label className="flex items-center gap-1 text-label">
-                      {t('settings.integrations.intigo.shopUrl')}
-                      <InfoTip text={t('settings.integrations.intigo.shopUrlTip')} />
-                    </label>
-                    <input
-                      value={settings.shopUrl ?? ''}
-                      onChange={(e) => setSettings({ ...settings, shopUrl: e.target.value })}
-                      className={cn(inputClass, 'max-w-[280px]')}
-                    />
-                  </div>
-                </div>
-                <details className="border-t border-neutral-100 px-4 dark:border-neutral-800">
+              <div className="mt-4 flex flex-col gap-4">
+                <SettingsField label={t('settings.integrations.intigo.packageSize')}>
+                  <SettingsSegmented
+                    ariaLabel={t('settings.integrations.intigo.packageSize')}
+                    disabled={!canManage}
+                    value={String(settings.packageSize)}
+                    onChange={(id) => setSettings({ ...settings, packageSize: Number(id) })}
+                    items={[
+                      { id: '1', label: t('settings.integrations.intigo.packageSmall') },
+                      { id: '4', label: t('settings.integrations.intigo.packageLarge') },
+                      { id: '5', label: t('settings.integrations.intigo.packageXl') },
+                    ]}
+                  />
+                </SettingsField>
+                <SettingsToggleRow
+                  label={t('settings.integrations.intigo.allowHighCodShort')}
+                  tip={t('settings.integrations.intigo.allowHighCodHelp')}
+                  checked={settings.allowHighCod}
+                  disabled={!canManage}
+                  onCheckedChange={(v) => setSettings({ ...settings, allowHighCod: v })}
+                />
+                <SettingsField label={t('settings.integrations.intigo.shopUrl')} tip={t('settings.integrations.intigo.shopUrlTip')}>
+                  <input
+                    value={settings.shopUrl ?? ''}
+                    disabled={!canManage}
+                    onChange={(e) => setSettings({ ...settings, shopUrl: e.target.value })}
+                    className={sx.control}
+                  />
+                </SettingsField>
+                <details>
                   <summary className="cursor-pointer py-2.5 text-body-md text-neutral-500">
                     {t('settings.integrations.intigo.advanced')}
                   </summary>
-                  <div className="divide-y divide-neutral-100 pb-3 dark:divide-neutral-800">
-                    <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                      <label className="text-label">{t('settings.integrations.intigo.backupCheck')}</label>
-                      <select
-                        className={cn(inputClass, 'max-w-[220px]')}
-                        value={settings.pollingMinutes}
-                        onChange={(e) => setSettings({ ...settings, pollingMinutes: Number(e.target.value) })}
-                      >
-                        {POLL_OPTIONS.map((o) => (
-                          <option key={o.minutes} value={o.minutes}>
-                            {t(o.labelKey)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
-                      <label className="text-label">{t('settings.integrations.intigo.regionsLabel')}</label>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[12.5px] text-neutral-500">{regionsSyncLabel(settings.regionsSyncedAt)}</span>
-                        <Button type="button" variant="secondary" size="sm" disabled={busy || !canManage} onClick={onSyncRegions}>
-                          {t('settings.integrations.intigo.regionsResync')}
-                        </Button>
-                      </div>
-                    </div>
+                  <SettingsField label={t('settings.integrations.intigo.backupCheck')} kind="select">
+                    <select
+                      className={sx.control}
+                      disabled={!canManage}
+                      value={settings.pollingMinutes}
+                      onChange={(e) => setSettings({ ...settings, pollingMinutes: Number(e.target.value) })}
+                    >
+                      {POLL_OPTIONS.map((o) => (
+                        <option key={o.minutes} value={o.minutes}>
+                          {t(o.labelKey)}
+                        </option>
+                      ))}
+                    </select>
+                  </SettingsField>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className={sx.help}>{t('settings.integrations.intigo.regionsLabel')}</span>
+                    <span className={sx.help}>{regionsSyncLabel(settings.regionsSyncedAt)}</span>
+                    <Button type="button" variant="secondary" size="sm" disabled={busy || !canManage} onClick={onSyncRegions}>
+                      {t('settings.integrations.intigo.regionsResync')}
+                    </Button>
                   </div>
                 </details>
-                <div className="flex justify-end border-t border-neutral-100 px-4 py-2.5 dark:border-neutral-800">
-                  <Button type="button" size="sm" loading={busy} disabled={!canManage} onClick={persistSettings}>
-                    {t('settings.integrations.intigo.save')}
-                  </Button>
-                </div>
-              </>
+              </div>
             ) : null}
 
             {tab === 'tariffs' && account ? (
-              <div className="p-4">
+              <div className="mt-4">
                 <ShippingTariffPanel
                   scope={{ carrierAccountId: account.accountId }}
                   canManage={canManage}
@@ -865,7 +869,7 @@ export function IntigoSettingsPanel() {
             ) : null}
 
             {tab === 'payments' ? (
-              <div className="p-4">
+              <div className="mt-4">
                 {payments.length === 0 ? (
                   <p className="py-2 text-body-md text-neutral-500">{t('settings.integrations.intigo.financeNone')}</p>
                 ) : (
@@ -921,6 +925,14 @@ export function IntigoSettingsPanel() {
       ) : null}
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
+      {canManage && tab === 'settings' ? (
+        <SettingsDirtyBar
+          dirty={settingsDirty}
+          saving={busy}
+          onCancel={() => setSettings(savedSettings)}
+          onSave={persistSettings}
+        />
+      ) : null}
     </div>
   )
 }

@@ -189,6 +189,42 @@
   letter-spacing: -0.1px;
 }
 
+/* Settings v2 — page title 20 / section 14 / description 13 / label 12 */
+@utility text-settings-title {
+  font-size: calc(var(--type-body-rem) * 20 / 13);
+  line-height: calc(var(--type-body-rem) * 28 / 13);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+@utility text-settings-section {
+  font-size: calc(var(--type-body-rem) * 14 / 13);
+  line-height: calc(var(--type-body-rem) * 20 / 13);
+  font-weight: 600;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-settings-desc {
+  font-size: var(--type-body-rem);
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: var(--type-denser);
+}
+
+@utility text-settings-label {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: calc(var(--type-body-rem) * 16 / 13);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+@utility text-settings-help {
+  font-size: calc(var(--type-body-rem) * 12 / 13);
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
 @utility text-delta {
   font-size: calc(var(--type-body-rem) * 11 / 13);
   line-height: calc(var(--type-body-rem) * 20 / 13);

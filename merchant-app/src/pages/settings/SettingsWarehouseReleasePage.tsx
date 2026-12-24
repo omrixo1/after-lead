@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-
-import { Button } from '@/components/ui/button'
 import { Time24Input } from '@/components/ui/time-24-input'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import {
-  SettingsChoiceCard,
+  SettingsAddButton,
   SettingsDirtyBar,
+  SettingsEmptyList,
+  SettingsHelper,
+  SettingsListChip,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSegmented,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -113,10 +114,81 @@ export function SettingsWarehouseReleasePage() {
     }
   }
 
-  if (loading) return <SettingsPageSkeleton variant="form" />
+  if (loading) return <SettingsPageSkeleton variant="form" withHeader={false} />
 
   return (
-    <div className={sx.page}>
+    <div className="flex flex-col">
+      {!canManage ? <SettingsReadonlyBanner /> : null}
+      {error ? (
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+          {error}
+        </p>
+      ) : null}
+
+      <SettingsSection
+        title={t('settings.warehouseRelease.title')}
+        tip={t('settings.warehouseRelease.help')}
+      >
+        <SettingsSegmented
+          ariaLabel={t('settings.warehouseRelease.title')}
+          disabled={!canManage}
+          value={mode}
+          onChange={(id) => setMode(id as ReleaseMode)}
+          items={[
+            { id: 'AUTO_ON_CONFIRM', label: t('settings.warehouseRelease.mode.auto') },
+            { id: 'BATCH_SCHEDULE', label: t('settings.warehouseRelease.mode.batch') },
+            { id: 'MANUAL', label: t('settings.warehouseRelease.mode.manual') },
+          ]}
+        />
+        <SettingsHelper>
+          {mode === 'AUTO_ON_CONFIRM'
+            ? t('settings.warehouseRelease.mode.autoHelp')
+            : mode === 'BATCH_SCHEDULE'
+              ? t('settings.warehouseRelease.mode.batchHelp')
+              : t('settings.warehouseRelease.mode.manualHelp')}
+        </SettingsHelper>
+      </SettingsSection>
+
+      {mode === 'BATCH_SCHEDULE' ? (
+        <SettingsSection
+          title={t('settings.warehouseRelease.timesTitle')}
+          tip={t('settings.warehouseRelease.timesHelp')}
+        >
+          {sortedTimes.length ? (
+            <div>
+              {sortedTimes.map((hm) => (
+                <SettingsListChip
+                  key={hm}
+                  disabled={!canManage}
+                  removeLabel={t('settings.warehouseRelease.removeTime')}
+                  onRemove={canManage ? () => removeTime(hm) : undefined}
+                >
+                  {hm}
+                </SettingsListChip>
+              ))}
+            </div>
+          ) : (
+            <SettingsEmptyList
+              action={
+                canManage ? (
+                  <SettingsAddButton onClick={addTime}>{t('settings.warehouseRelease.addTime')}</SettingsAddButton>
+                ) : null
+              }
+            >
+              {t('settings.warehouseRelease.timesEmpty')}
+            </SettingsEmptyList>
+          )}
+          {canManage && sortedTimes.length ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Time24Input value={draftTime} onChange={setDraftTime} className={sx.control + ' ' + sx.fieldTime} />
+              <SettingsAddButton onClick={addTime}>{t('settings.warehouseRelease.addTime')}</SettingsAddButton>
+            </div>
+          ) : null}
+        </SettingsSection>
+      ) : null}
+
+
+      {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
       {canManage ? (
         <SettingsDirtyBar
           dirty={dirty}
@@ -130,81 +202,6 @@ export function SettingsWarehouseReleasePage() {
           onSave={() => void save()}
         />
       ) : null}
-      {!canManage ? <SettingsReadonlyBanner /> : null}
-      {error ? (
-        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-          {error}
-        </p>
-      ) : null}
-
-      <SettingsSection
-        title={t('settings.warehouseRelease.title')}
-        tip={t('settings.warehouseRelease.help')}
-      >
-        <div className="grid gap-2">
-          <SettingsChoiceCard
-            selected={mode === 'AUTO_ON_CONFIRM'}
-            onSelect={() => canManage && setMode('AUTO_ON_CONFIRM')}
-            title={t('settings.warehouseRelease.mode.auto')}
-            tip={t('settings.warehouseRelease.mode.autoHelp')}
-          />
-          <SettingsChoiceCard
-            selected={mode === 'BATCH_SCHEDULE'}
-            onSelect={() => canManage && setMode('BATCH_SCHEDULE')}
-            title={t('settings.warehouseRelease.mode.batch')}
-            tip={t('settings.warehouseRelease.mode.batchHelp')}
-          />
-          <SettingsChoiceCard
-            selected={mode === 'MANUAL'}
-            onSelect={() => canManage && setMode('MANUAL')}
-            title={t('settings.warehouseRelease.mode.manual')}
-            tip={t('settings.warehouseRelease.mode.manualHelp')}
-          />
-        </div>
-      </SettingsSection>
-
-      {mode === 'BATCH_SCHEDULE' ? (
-        <SettingsSection
-          title={t('settings.warehouseRelease.timesTitle')}
-          tip={t('settings.warehouseRelease.timesHelp')}
-        >
-          <ul className="mb-3 space-y-1.5">
-            {sortedTimes.map((hm) => (
-              <li
-                key={hm}
-                className="flex items-center justify-between rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-body-md dark:border-white/[0.08]"
-              >
-                <span className="font-medium tabular-nums">{hm}</span>
-                {canManage ? (
-                  <button
-                    type="button"
-                    className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-danger dark:hover:bg-neutral-800"
-                    onClick={() => removeTime(hm)}
-                    aria-label={t('settings.warehouseRelease.removeTime')}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                ) : null}
-              </li>
-            ))}
-            {!sortedTimes.length ? (
-              <li className="text-body-md text-neutral-500">{t('settings.warehouseRelease.timesEmpty')}</li>
-            ) : null}
-          </ul>
-          {canManage ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Time24Input value={draftTime} onChange={setDraftTime} className="w-24" />
-              <Button type="button" variant="outline" size="sm" onClick={addTime}>
-                <Plus className="mr-1 h-4 w-4" />
-                {t('settings.warehouseRelease.addTime')}
-              </Button>
-            </div>
-          ) : null}
-        </SettingsSection>
-      ) : null}
-
-
-      {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>
   )
 }

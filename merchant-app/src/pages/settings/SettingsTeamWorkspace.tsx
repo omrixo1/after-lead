@@ -4,17 +4,21 @@ import { SETTINGS_TEAM_TABS } from '@/lib/nav-config'
 import { SettingsPresencePage } from '@/pages/settings/SettingsPresencePage'
 import { SettingsTeamsPage } from '@/pages/settings/SettingsTeamsPage'
 import { SettingsUsersPage } from '@/pages/settings/SettingsUsersPage'
+import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 export function SettingsTeamWorkspace() {
   const { t } = useI18n()
   const tabs = SETTINGS_TEAM_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
-    <UrlTabs tabs={tabs}>
-      {(tab) => {
-        if (tab === 'teams') return <SettingsTeamsPage />
-        if (tab === 'presence') return <SettingsPresencePage />
-        return <SettingsUsersPage />
-      }}
-    </UrlTabs>
+    <div className={sx.page}>
+      <SettingsPageHeader title={t('settings.nav.usersTeamsGroup')} subtitle={t('settings.teamHub.desc')} />
+      <UrlTabs tabs={tabs} variant="track">
+        {(tab) => {
+          if (tab === 'teams') return <SettingsTeamsPage />
+          if (tab === 'presence') return <SettingsPresencePage />
+          return <SettingsUsersPage />
+        }}
+      </UrlTabs>
+    </div>
   )
 }

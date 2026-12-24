@@ -20,9 +20,10 @@ import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { InventorySettingsShell } from '@/pages/settings/inventory/InventorySettingsShell'
 import { useInventorySettingsForm } from '@/pages/settings/inventory/use-inventory-settings-form'
 import {
-  SettingsChoiceCard,
   SettingsField,
+  SettingsHelper,
   SettingsSection,
+  SettingsSegmented,
   SettingsToggleRow,
   sx,
 } from '@/pages/settings/settings-ui'
@@ -202,26 +203,24 @@ export function SettingsWmsPage() {
               title={t('settings.inv.wms.reservationMode')}
               tip={t('settings.inv.wms.reservationModeTip')}
             >
-              <div className="grid gap-2 sm:grid-cols-2">
-                <SettingsChoiceCard
-                  selected={reservationMode === 'SHELF'}
-                  onSelect={() => {
-                    if (!canManage || modeBusy || saving || activeJob) return
-                    void chooseReservationMode('SHELF')
-                  }}
-                  title={t('settings.inv.wms.reservationShelf')}
-                  description={t('settings.inv.wms.reservationShelfHint')}
-                />
-                <SettingsChoiceCard
-                  selected={reservationMode === 'PARCEL_ONLY'}
-                  onSelect={() => {
-                    if (!canManage || modeBusy || saving || activeJob) return
-                    void chooseReservationMode('PARCEL_ONLY')
-                  }}
-                  title={t('settings.inv.wms.reservationParcel')}
-                  description={t('settings.inv.wms.reservationParcelHint')}
-                />
-              </div>
+              <SettingsSegmented
+                ariaLabel={t('settings.inv.wms.reservationMode')}
+                disabled={!canManage || modeBusy || saving || Boolean(activeJob)}
+                value={reservationMode}
+                onChange={(id) => {
+                  if (!canManage || modeBusy || saving || activeJob) return
+                  void chooseReservationMode(id as ReservationMode)
+                }}
+                items={[
+                  { id: 'SHELF', label: t('settings.inv.wms.reservationShelf') },
+                  { id: 'PARCEL_ONLY', label: t('settings.inv.wms.reservationParcel') },
+                ]}
+              />
+              <SettingsHelper>
+                {reservationMode === 'PARCEL_ONLY'
+                  ? t('settings.inv.wms.reservationParcelHint')
+                  : t('settings.inv.wms.reservationShelfHint')}
+              </SettingsHelper>
               {activeJob ? (
                 <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-body-md dark:border-white/[0.08]">
                   <p className="font-medium">

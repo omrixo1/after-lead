@@ -9,9 +9,11 @@ import { useConfirmationSettings } from '@/pages/settings/confirmation/use-confi
 import {
   SettingsDirtyBar,
   SettingsField,
+  SettingsHelper,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSegmented,
   SettingsToast,
   SettingsToggleRow,
   sx,
@@ -43,54 +45,45 @@ export function SettingsConfirmationPriorisationPage() {
     return <SettingsReadonlyBanner />
   }
   if (loading || !settings) {
-    return <SettingsPageSkeleton variant="form" />
+    return <SettingsPageSkeleton variant="form" withHeader={false} sections={2} />
   }
 
   return (
     <>
-      <SettingsDirtyBar
-        dirty={dirty}
-        saving={saving}
-        error={error}
-        onCancel={cancel}
-        onSave={() => void save()}
-      />
-      <div className="space-y-6">
+      <div className="flex flex-col">
         <SettingsSection
           title={t('settings.confirmation.priority.queueTitle')}
           tip={t('settings.confirmation.priority.queueDesc')}
         >
           <SettingsField label={t('settings.confirmation.priority.queueOrder')}>
-            <select
-              className={sx.control}
-              value={settings.queueOrder ?? 'priority'}
+            <SettingsSegmented
+              ariaLabel={t('settings.confirmation.priority.queueOrder')}
               disabled={!canManage}
-              onChange={(e) =>
+              value={settings.queueOrder ?? 'priority'}
+              onChange={(id) =>
                 setSettings((s) =>
                   s
                     ? {
                         ...s,
-                        queueOrder: e.target.value as TenantConfirmationSettings['queueOrder'],
+                        queueOrder: id as TenantConfirmationSettings['queueOrder'],
                       }
                     : s,
                 )
               }
-            >
-              <option value="recent">{t('settings.confirmation.priority.orderRecent')}</option>
-              <option value="oldest">{t('settings.confirmation.priority.orderOldest')}</option>
-              <option value="priority">{t('settings.confirmation.priority.orderPriority')}</option>
-            </select>
+              items={[
+                { id: 'recent', label: t('settings.confirmation.priority.orderRecent') },
+                { id: 'oldest', label: t('settings.confirmation.priority.orderOldest') },
+                { id: 'priority', label: t('settings.confirmation.priority.orderPriority') },
+              ]}
+            />
           </SettingsField>
-          <p className="mb-3 mt-2 text-body-md text-neutral-500 dark:text-neutral-400">
+          <SettingsHelper>
             {t('settings.confirmation.priority.fileHintPrefix')}{' '}
-            <Link
-              to="/app/settings/confirmation/file"
-              className="font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-            >
+            <Link to="/app/settings/confirmation/file" className={sx.helpLink}>
               {t('settings.confirmationGroup.tab.file')}
             </Link>
             .
-          </p>
+          </SettingsHelper>
           <CallOrderPriorityEditor
             settings={{
               ...settings,
@@ -145,7 +138,7 @@ export function SettingsConfirmationPriorisationPage() {
           <SettingsField
             label={t('settings.confirmation.priority.inactiveMinutes')}
             tip={t('settings.confirmation.priority.inactiveMinutesHelp')}
-          >
+           kind="number">
             <input
               type="number"
               min={5}
@@ -209,6 +202,13 @@ export function SettingsConfirmationPriorisationPage() {
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={saving}
+        error={error}
+        onCancel={cancel}
+        onSave={() => void save()}
+      />
     </>
   )
 }

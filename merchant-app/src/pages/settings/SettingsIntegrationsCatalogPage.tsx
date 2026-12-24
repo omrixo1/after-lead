@@ -26,8 +26,9 @@ import { storageGet, storageSet } from '@/lib/storage'
 import { cn } from '@/lib/utils'
 import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import {
-  SettingsPageHeader,
+  SettingsHubPage,
   SettingsReadonlyBanner,
+  SettingsSection,
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
@@ -231,11 +232,10 @@ export function SettingsIntegrationsCatalogPage() {
     : []
 
   return (
-    <div>
-      <SettingsPageHeader
-        title={t('settings.integrations.title')}
-        description={t('settings.integrations.subtitle')}
-      />
+    <SettingsHubPage
+      title={t('settings.integrations.title')}
+      subtitle={t('settings.integrations.subtitle')}
+    >
       {!manage ? <SettingsReadonlyBanner /> : null}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -295,9 +295,9 @@ export function SettingsIntegrationsCatalogPage() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-neutral-200 px-4 py-16 text-center text-body-md text-neutral-500 dark:border-neutral-800">
+        <SettingsSection title={t('settings.integrations.title')} tip={t('settings.integrations.subtitle')}>
           {t('settings.integrations.noResults')}
-        </div>
+        </SettingsSection>
       ) : (
         <div className="space-y-8">
           {connected.length > 0 ? (
@@ -407,6 +407,6 @@ export function SettingsIntegrationsCatalogPage() {
       </Sheet>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
-    </div>
+    </SettingsHubPage>
   )
 }

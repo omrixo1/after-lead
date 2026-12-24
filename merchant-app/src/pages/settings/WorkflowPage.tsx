@@ -16,7 +16,6 @@ import {
   Check,
   ChevronDown,
   GripVertical,
-  Plus,
   Search,
 } from 'lucide-react'
 
@@ -51,11 +50,13 @@ import {
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
+  SettingsAddButton,
   SettingsModalBody,
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
   SettingsPageSkeleton,
+  SettingsSection,
   sx,
 } from '@/pages/settings/settings-ui'
 import { Dialog } from '@/components/ui/dialog'
@@ -362,10 +363,11 @@ export function WorkflowPage() {
     )
   }
 
-  if (loading) return <SettingsPageSkeleton variant="stages" />
+  if (loading) return <SettingsPageSkeleton variant="stages" withHeader={false} />
 
   return (
-    <div>
+    <div className="flex flex-col">
+      <SettingsSection title={t('settings.workflowGroup.tab.stages')} tip={t('settings.workflowGroup.desc')}>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
@@ -381,10 +383,7 @@ export function WorkflowPage() {
           />
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <Button variant="primary" type="button" onClick={() => openCreate()}>
-            <Plus className="size-4" />
-            {t('settings.workflow.newStage')}
-          </Button>
+          <SettingsAddButton onClick={() => openCreate()}>{t('settings.workflow.newStage')}</SettingsAddButton>
         </div>
       </div>
       {error ? (
@@ -488,15 +487,13 @@ export function WorkflowPage() {
         ) : null}
       </div>
 
-      <p className="mt-3 text-body-md text-neutral-500 dark:text-neutral-400">
+      <p className={sx.help}>
         {t('settings.workflow.afterCall')}{' '}
-        <Link
-          to="/app/settings/confirmation/horaires"
-          className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
-        >
+        <Link to="/app/settings/confirmation/horaires" className={sx.helpLink}>
           {t('settings.workflow.confirmationLink')}
         </Link>
       </p>
+      </SettingsSection>
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
         <SheetContent side="right" showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[520px]">

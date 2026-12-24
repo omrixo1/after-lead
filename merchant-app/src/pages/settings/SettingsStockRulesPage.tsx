@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Plus } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -34,14 +34,21 @@ import {
 } from '@/lib/stock-rules-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
-import { SettingsSellWithoutStockCard } from '@/pages/settings/inventory/SettingsSellWithoutStockCard'
 import {
+  SettingsSellWithoutStockSection,
+  useSellWithoutStockForm,
+} from '@/pages/settings/inventory/SettingsSellWithoutStockCard'
+import {
+  SettingsAddButton,
+  SettingsDirtyBar,
+  SettingsEmptyList,
   SettingsModalBody,
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
+  SettingsSection,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -94,6 +101,7 @@ export function SettingsStockRulesPage() {
   const [savingDraft, setSavingDraft] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<StockRuleView | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const sellForm = useSellWithoutStockForm()
 
   async function reload() {
     if (!token) return
@@ -333,55 +341,56 @@ export function SettingsStockRulesPage() {
     ]
   }, [t, canManage, busyId, stageById, globalByStatus])
 
-  if (loading) return <SettingsPageSkeleton variant="form" />
+  if (loading) return <SettingsPageSkeleton variant="form" withHeader={false} />
 
   return (
-    <div>
+    <div className="flex flex-col">
       {!canManage ? <SettingsReadonlyBanner /> : null}
-      <SettingsSellWithoutStockCard />
+      <SettingsSellWithoutStockSection form={sellForm} />
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
           {error}
         </p>
       ) : null}
 
-      <p className="mb-5 text-body-md text-neutral-500 dark:text-neutral-400">
-        {t('settings.stockRules.lowStock')}{' '}
-        <Link
-          to="/app/settings/inventaire/alertes"
-          className="font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
-        >
-          {t('settings.stockRules.inventoryLink')}
-        </Link>{' '}
-        {t('settings.stockRules.perProduct')}
-      </p>
-
-      {/* Tableau des règles */}
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-heading-lg text-neutral-900 dark:text-neutral-50">{t('settings.stockRules.rulesTitle')}</h2>
-          <p className="mt-0.5 text-heading-md text-neutral-600 dark:text-neutral-300">
-            {t('settings.stockRules.rulesHelp')}
-          </p>
-        </div>
-        <Button
-          variant="primary"
-          className="shrink-0"
-          disabled={!canManage}
-          onClick={openCreate}
-        >
-          <Plus className="size-4" />
-          {t('settings.stockRules.newRule')}
-        </Button>
-      </div>
-
-      <DataTable
-        rows={rules}
-        columns={columns}
-        rowKey={(rule) => rule.id}
-        emptyHint={t('settings.stockRules.empty')}
-        aria-label={t('settings.stockRules.rulesTitle')}
-      />
+      <SettingsSection title={t('settings.stockRules.rulesTitle')} tip={t('settings.stockRules.rulesHelp')}>
+        <p className={sx.help}>
+          {t('settings.stockRules.lowStock')}{' '}
+          <Link
+            to="/app/settings/inventaire/alertes"
+            className={sx.helpLink}
+          >
+            {t('settings.stockRules.inventoryLink')}
+          </Link>{' '}
+          {t('settings.stockRules.perProduct')}
+        </p>
+        {rules.length === 0 ? (
+          <SettingsEmptyList
+            action={
+              canManage ? (
+                <SettingsAddButton onClick={openCreate}>{t('settings.stockRules.newRule')}</SettingsAddButton>
+              ) : null
+            }
+          >
+            {t('settings.stockRules.empty')}
+          </SettingsEmptyList>
+        ) : (
+          <>
+            {canManage ? (
+              <div>
+                <SettingsAddButton onClick={openCreate}>{t('settings.stockRules.newRule')}</SettingsAddButton>
+              </div>
+            ) : null}
+            <DataTable
+              rows={rules}
+              columns={columns}
+              rowKey={(rule) => rule.id}
+              emptyHint={t('settings.stockRules.empty')}
+              aria-label={t('settings.stockRules.rulesTitle')}
+            />
+          </>
+        )}
+      </SettingsSection>
 
       {/* Tiroir nouvelle règle / modification */}
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
@@ -538,6 +547,14 @@ export function SettingsStockRulesPage() {
       </Dialog>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
+      {sellForm.canManage ? (
+        <SettingsDirtyBar
+          dirty={sellForm.dirty}
+          saving={sellForm.saving}
+          onCancel={sellForm.cancel}
+          onSave={() => void sellForm.save()}
+        />
+      ) : null}
     </div>
   )
 }

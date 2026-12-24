@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { SegmentedControl, AnimatedTabs } from '@afterlead/ui'
+import { SegmentedControl } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -34,8 +34,8 @@ import {
 import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
-  SettingsPageHeader,
   SettingsPageSkeleton,
+  SettingsPageTabs,
   SettingsSection,
   SettingsToast,
   sx,
@@ -382,7 +382,7 @@ export function SettingsAppearancePage() {
     showSuccess(t('settings.appearance.resetDone'))
   }
 
-  if (loading) return <SettingsPageSkeleton />
+  if (loading) return <SettingsPageSkeleton withHeader={false} />
 
   const displayTheme = (userDraft.theme ?? effective.theme) as AppearanceTheme
   const displayTextSize = (userDraft.textSize ?? effective.textSize) as AppearanceTextSize
@@ -398,16 +398,9 @@ export function SettingsAppearancePage() {
   return (
     <div className={sx.page}>
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
-      <SettingsPageHeader
-        title={t('settings.appearance.title')}
-        tip={t('settings.appearance.desc')}
-      />
-
       {isAdmin ? (
-        <AnimatedTabs
-          variant="underline"
+        <SettingsPageTabs
           ariaLabel={t('settings.appearance.title')}
-          className="mb-6"
           items={[
             { id: 'personal', label: t('settings.appearance.tabPersonal') },
             { id: 'team', label: t('settings.appearance.tabTeam') },
@@ -418,16 +411,7 @@ export function SettingsAppearancePage() {
       ) : null}
 
       {tab === 'team' && isAdmin ? (
-        <SettingsDirtyBar
-          dirty={wsDirty}
-          saving={savingWs}
-          onCancel={() => setWsDraft(savedWorkspace)}
-          onSave={() => void saveWorkspace()}
-        />
-      ) : null}
-
-      {tab === 'team' && isAdmin ? (
-        <div className="space-y-6">
+        <div className="flex flex-col">
           <SettingsSection
             title={t('settings.appearance.theme')}
             tip={t('settings.appearance.themeHelp')}
@@ -476,7 +460,7 @@ export function SettingsAppearancePage() {
 
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="flex flex-col">
           <SettingsSection
             title={t('settings.appearance.theme')}
             tip={t('settings.appearance.themeHelp')}
@@ -596,6 +580,14 @@ export function SettingsAppearancePage() {
           </div>
         </div>
       )}
+      {tab === 'team' && isAdmin ? (
+        <SettingsDirtyBar
+          dirty={wsDirty}
+          saving={savingWs}
+          onCancel={() => setWsDraft(savedWorkspace)}
+          onSave={() => void saveWorkspace()}
+        />
+      ) : null}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { SkeletonBar } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
@@ -6,9 +6,10 @@ import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import {
-  SettingsChoiceCard,
   SettingsDirtyBar,
+  SettingsHelper,
   SettingsSection,
+  SettingsSegmented,
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
@@ -22,7 +23,7 @@ function parseMode(value: unknown): Mode {
 }
 
 /** Stock & entrepôts › Vente sans stock. Default NEVER. */
-export function SettingsSellWithoutStockCard() {
+export function useSellWithoutStockForm() {
   const { token, user } = useAuth()
   const { t } = useI18n()
   const canManage = canManageApps(user)
@@ -54,7 +55,7 @@ export function SettingsSellWithoutStockCard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token])
 
-  async function save() {
+  const save = useCallback(async () => {
     if (!token || !canManage) return
     setSaving(true)
     try {
@@ -68,47 +69,73 @@ export function SettingsSellWithoutStockCard() {
     } finally {
       setSaving(false)
     }
-  }
+  }, [token, canManage, mode, showSuccess, showError, t])
 
+  const cancel = useCallback(() => setMode(saved), [saved])
+
+  return {
+    t,
+    canManage,
+    mode,
+    setMode,
+    loading,
+    saving,
+    dirty,
+    save,
+    cancel,
+  }
+}
+
+export function SettingsSellWithoutStockSection({
+  form,
+}: {
+  form: ReturnType<typeof useSellWithoutStockForm>
+}) {
+  const { t, canManage, mode, setMode, loading } = form
+  return (
+    <SettingsSection
+      id="sell-without-stock"
+      title={t('settings.inv.sellWithoutStock.title')}
+      tip={t('settings.inv.sellWithoutStock.tip')}
+    >
+      {loading ? (
+        <div className="space-y-2">
+          <SkeletonBar width="100%" />
+          <SkeletonBar width="100%" />
+          <SkeletonBar width="100%" />
+        </div>
+      ) : (
+        <>
+          <SettingsSegmented
+            ariaLabel={t('settings.inv.sellWithoutStock.title')}
+            disabled={!canManage}
+            value={mode}
+            onChange={(id) => setMode(id as Mode)}
+            items={MODES.map((id) => ({
+              id,
+              label: t(`settings.inv.sellWithoutStock.${id}` as MessageKey),
+            }))}
+          />
+          <SettingsHelper>{t(`settings.inv.sellWithoutStock.${mode}Help` as MessageKey)}</SettingsHelper>
+        </>
+      )}
+    </SettingsSection>
+  )
+}
+
+export function SettingsSellWithoutStockCard() {
+  const form = useSellWithoutStockForm()
   return (
     <>
-      {canManage ? (
+      <SettingsSellWithoutStockSection form={form} />
+      {form.canManage ? (
         <SettingsDirtyBar
-          dirty={dirty}
-          saving={saving}
-          onCancel={() => setMode(saved)}
-          onSave={() => void save()}
+          dirty={form.dirty}
+          saving={form.saving}
+          onCancel={form.cancel}
+          onSave={() => void form.save()}
         />
       ) : null}
-      <SettingsSection
-        id="sell-without-stock"
-        className="mb-6"
-        title={t('settings.inv.sellWithoutStock.title')}
-        tip={t('settings.inv.sellWithoutStock.tip')}
-      >
-        {loading ? (
-          <div className="space-y-2">
-            <SkeletonBar width="100%" />
-            <SkeletonBar width="100%" />
-            <SkeletonBar width="100%" />
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {MODES.map((id) => (
-              <SettingsChoiceCard
-                key={id}
-                selected={mode === id}
-                onSelect={() => {
-                  if (!canManage) return
-                  setMode(id)
-                }}
-                title={t(`settings.inv.sellWithoutStock.${id}` as MessageKey)}
-                description={t(`settings.inv.sellWithoutStock.${id}Help` as MessageKey)}
-              />
-            ))}
-          </div>
-        )}
-      </SettingsSection>
     </>
   )
 }

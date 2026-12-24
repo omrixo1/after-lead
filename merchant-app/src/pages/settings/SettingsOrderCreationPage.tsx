@@ -159,7 +159,7 @@ export function SettingsOrderCreationPage() {
     }
   }
 
-  if (loading) return <SettingsPageSkeleton variant="form" />
+  if (loading) return <SettingsPageSkeleton variant="form" withHeader={false} />
 
   async function savePage() {
     if (dirty) await save()
@@ -168,21 +168,6 @@ export function SettingsOrderCreationPage() {
 
   return (
     <div className={sx.page}>
-      {canManage ? (
-        <SettingsDirtyBar
-          dirty={pageDirty}
-          saving={saving || savingOffers}
-          error={error}
-          onCancel={() => {
-            setStageId(savedStageId)
-            setFee(savedFee)
-            setAddFree(savedAddFree)
-            setOfferPct({ ...savedOfferPct })
-            setError(null)
-          }}
-          onSave={() => void savePage()}
-        />
-      ) : null}
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
@@ -190,7 +175,7 @@ export function SettingsOrderCreationPage() {
         </p>
       ) : null}
 
-      <div className={sx.sections}>
+      <div className="flex flex-col">
       <SettingsSection title={t('settings.orderCreation.title')} tip={t('settings.orderCreation.help')}>
         <SettingsFieldGrid>
           <SettingsField label={t('settings.orderCreation.startStage')} tip={t('settings.orderCreation.startStageHelp')}>
@@ -209,8 +194,8 @@ export function SettingsOrderCreationPage() {
             </select>
           </SettingsField>
 
-          <SettingsField label={t('settings.orderCreation.shippingFee')} tip={t('settings.orderCreation.feeHelp')}>
-            <span className="relative block max-w-[220px]">
+          <SettingsField label={t('settings.orderCreation.shippingFee')} tip={t('settings.orderCreation.feeHelp')} kind="number">
+            <span className={cn('relative block', sx.fieldNumber)}>
               <input
                 type="number"
                 min={0}
@@ -239,8 +224,8 @@ export function SettingsOrderCreationPage() {
       <SettingsSection title={t('offers.settings.title')} tip={t('offers.settings.help')}>
         <SettingsFieldGrid>
           {OFFER_DEFAULT_SIZES.map((n) => (
-            <SettingsField key={n} label={t('offers.settings.row', { units: n })}>
-              <span className="relative block max-w-[160px]">
+            <SettingsField key={n} label={t('offers.settings.row', { units: n })} kind="number">
+              <span className={cn('relative block', sx.fieldNumber)}>
                 <input
                   type="number"
                   min={0}
@@ -262,6 +247,21 @@ export function SettingsOrderCreationPage() {
       </div>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
+      {canManage ? (
+        <SettingsDirtyBar
+          dirty={pageDirty}
+          saving={saving || savingOffers}
+          error={error}
+          onCancel={() => {
+            setStageId(savedStageId)
+            setFee(savedFee)
+            setAddFree(savedAddFree)
+            setOfferPct({ ...savedOfferPct })
+            setError(null)
+          }}
+          onSave={() => void savePage()}
+        />
+      ) : null}
     </div>
   )
 }

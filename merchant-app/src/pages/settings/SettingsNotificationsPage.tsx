@@ -10,7 +10,6 @@ import {
 } from '@/lib/me-api'
 import {
   SettingsDirtyBar,
-  SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsSection,
   SettingsSoonPill,
@@ -93,14 +92,10 @@ export function SettingsNotificationsPage() {
     }
   }
 
-  if (!prefs) return <SettingsPageSkeleton />
+  if (!prefs) return <SettingsPageSkeleton withHeader={false} />
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader
-        title={t('settings.notifications.title')}
-        tip={t('settings.notifications.desc')}
-      />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
       <SettingsSection title={t('settings.notifications.title')}>

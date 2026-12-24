@@ -3,13 +3,17 @@ import { useI18n } from '@/lib/i18n'
 import { SETTINGS_COMPANY_TABS } from '@/lib/nav-config'
 import { SettingsCompanyPage } from '@/pages/settings/SettingsCompanyPage'
 import { SettingsModulesPage } from '@/pages/settings/SettingsModulesPage'
+import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 export function SettingsCompanyWorkspace() {
   const { t } = useI18n()
   const tabs = SETTINGS_COMPANY_TABS.map((x) => ({ id: x.id, label: t(x.labelKey) }))
   return (
-    <UrlTabs tabs={tabs}>
-      {(tab) => (tab === 'modules' ? <SettingsModulesPage /> : <SettingsCompanyPage />)}
-    </UrlTabs>
+    <div className={sx.page}>
+      <SettingsPageHeader title={t('settings.nav.company')} subtitle={t('settings.companyHub.desc')} />
+      <UrlTabs tabs={tabs} variant="track">
+        {(tab) => (tab === 'modules' ? <SettingsModulesPage /> : <SettingsCompanyPage />)}
+      </UrlTabs>
+    </div>
   )
 }

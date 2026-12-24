@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeftRight, ArrowRight, Check, ShoppingBag } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight } from 'lucide-react'
 
-import { Button, InfoTip } from '@afterlead/ui'
-import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { Button } from '@afterlead/ui'
 import { Dialog } from '@/components/ui/dialog'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
@@ -15,11 +14,13 @@ import { useInventorySettingsForm } from '@/pages/settings/inventory/use-invento
 import {
   SettingsChoiceCard,
   SettingsField,
+  SettingsHelper,
   SettingsModalBody,
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
   SettingsSection,
+  SettingsSegmented,
   SettingsSoonPill,
   SettingsToggleRow,
   sx,
@@ -133,93 +134,80 @@ export function SettingsStockSourcePage() {
 
   return (
     <>
-      <InventorySettingsShell form={form} skeleton="inventory" sections={3}>
+      <InventorySettingsShell form={form} skeleton="form" sections={3}>
         {({ settings: s, draft }) => (
           <>
             <SettingsSection title={t('settings.inv.source.title')} tip={t('settings.inv.source.desc')}>
-              <div className="grid auto-rows-fr gap-3 sm:grid-cols-2">
-                <SourceCard
-                  selected={s.stockSourceMode === 'AFTER_LEAD'}
-                  disabled={!canManage || saving}
-                  recommended
-                  icon={<AfterLeadLogo markOnly className="h-5 w-auto" />}
-                  title={t('settings.inv.source.afterLeadTitle')}
-                  description={t('settings.inv.source.afterLeadDesc')}
-                  onSelect={() => requestSwitch('AFTER_LEAD')}
-                />
-                <SourceCard
-                  selected={s.stockSourceMode === 'CHANNEL'}
-                  disabled={!canManage || saving || !connections.length}
-                  icon={<ShoppingBag className="size-5 text-lime-600" strokeWidth={1.75} />}
-                  title={t('settings.inv.source.shopTitle')}
-                  description={t('settings.inv.source.shopDesc')}
-                  onSelect={() => requestSwitch('CHANNEL')}
-                >
-                  {s.stockSourceMode === 'CHANNEL' ? (
-                    <div
-                      className="mt-auto space-y-2.5 border-t border-neutral-200 pt-3 dark:border-neutral-700"
-                      onClick={(e) => e.stopPropagation()}
-                      onKeyDown={(e) => e.stopPropagation()}
+              <SettingsSegmented
+                ariaLabel={t('settings.inv.source.title')}
+                disabled={!canManage || saving}
+                value={s.stockSourceMode}
+                onChange={(id) => {
+                  if (id === 'CHANNEL' && !connections.length) return
+                  requestSwitch(id as 'AFTER_LEAD' | 'CHANNEL')
+                }}
+                items={[
+                  { id: 'AFTER_LEAD', label: t('settings.inv.source.afterLeadTitle') },
+                  { id: 'CHANNEL', label: t('settings.inv.source.shopTitle') },
+                ]}
+              />
+              <SettingsHelper>
+                {s.stockSourceMode === 'CHANNEL'
+                  ? t('settings.inv.source.shopDesc')
+                  : t('settings.inv.source.afterLeadDesc')}
+              </SettingsHelper>
+              {s.stockSourceMode === 'CHANNEL' ? (
+                <>
+                  <SettingsField label={t('settings.inv.source.masterStore')} kind="select">
+                    <select
+                      className={sx.control}
+                      disabled={!canManage}
+                      value={s.masterConnectionId ?? masterId}
+                      onChange={(e) => {
+                        setPickedMasterId(e.target.value)
+                        if (canManage && e.target.value !== s.masterConnectionId) {
+                          requestSwitch('CHANNEL')
+                        }
+                      }}
                     >
-                      <label className="block">
-                        <span className={sx.label}>{t('settings.inv.source.masterStore')}</span>
-                        <select
-                          className={cn(sx.control, 'mt-1.5')}
-                          disabled={!canManage}
-                          value={s.masterConnectionId ?? masterId}
-                          onChange={(e) => {
-                            setPickedMasterId(e.target.value)
-                            if (canManage && e.target.value !== s.masterConnectionId) {
-                              requestSwitch('CHANNEL')
-                            }
-                          }}
-                        >
-                          {connections.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name}
-                              {c.externalAccountId ? ` · ${c.externalAccountId}` : ''}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="block">
-                        <span className={sx.label}>{t('settings.inv.source.location')}</span>
-                        <select
-                          className={cn(sx.control, 'mt-1.5')}
-                          disabled={!canManage}
-                          value={draft.channelInventoryLocationId ?? ''}
-                          onChange={(e) => patchDraft({ channelInventoryLocationId: e.target.value || null })}
-                        >
-                          <option value="">{t('settings.inv.source.allLocations')}</option>
-                          {draft.channelInventoryLocationId ? (
-                            <option value={draft.channelInventoryLocationId}>
-                              {t('settings.inv.source.locationOption', { id: draft.channelInventoryLocationId })}
-                            </option>
-                          ) : null}
-                        </select>
-                        <p className={sx.help}>{t('settings.inv.source.locationHelp')}</p>
-                      </label>
-                    </div>
-                  ) : null}
-                </SourceCard>
-              </div>
-
-              {modeSummary ? (
-                <p className="mt-3 text-body-md text-neutral-600 dark:text-neutral-300">{modeSummary}</p>
+                      {connections.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                          {c.externalAccountId ? ` · ${c.externalAccountId}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </SettingsField>
+                  <SettingsField label={t('settings.inv.source.location')} kind="select" help={t('settings.inv.source.locationHelp')}>
+                    <select
+                      className={sx.control}
+                      disabled={!canManage}
+                      value={draft.channelInventoryLocationId ?? ''}
+                      onChange={(e) => patchDraft({ channelInventoryLocationId: e.target.value || null })}
+                    >
+                      <option value="">{t('settings.inv.source.allLocations')}</option>
+                      {draft.channelInventoryLocationId ? (
+                        <option value={draft.channelInventoryLocationId}>
+                          {t('settings.inv.source.locationOption', { id: draft.channelInventoryLocationId })}
+                        </option>
+                      ) : null}
+                    </select>
+                  </SettingsField>
+                </>
               ) : null}
 
+              {modeSummary ? <SettingsHelper>{modeSummary}</SettingsHelper> : null}
+
               {s.stockMutationsLocked ? (
-                <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+                <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
                   {s.stockMutationsLockReason ?? t('settings.inv.source.locked')}
                 </p>
               ) : null}
 
-              <div className="mt-3">
-                <Link to="/app/products/stock-sync" className={linkButtonClass}>
-                  {t('settings.inv.source.syncLink')}
-                  <ArrowRight className="size-4 rtl:-scale-x-100" />
-                </Link>
-              </div>
+              <Link to="/app/products/stock-sync" className={linkButtonClass}>
+                {t('settings.inv.source.syncLink')}
+                <ArrowRight className="size-4 rtl:-scale-x-100" />
+              </Link>
             </SettingsSection>
 
             <SettingsSection
@@ -227,20 +215,18 @@ export function SettingsStockSourcePage() {
               tip={t('settings.inv.warehouse.desc')}
             >
               <SettingsField label={t('settings.inv.warehouse.rule')}>
-                <select
-                  className={sx.control}
+                <SettingsSegmented
+                  ariaLabel={t('settings.inv.warehouse.rule')}
                   disabled={!canManage}
                   value={draft.warehouseSelectionMode}
-                  onChange={(e) =>
-                    patchDraft({ warehouseSelectionMode: e.target.value as WarehouseSelectionMode })
+                  onChange={(id) =>
+                    patchDraft({ warehouseSelectionMode: id as WarehouseSelectionMode })
                   }
-                >
-                  {WAREHOUSE_MODES.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {t(`settings.inv.warehouse.${mode}` as const)}
-                    </option>
-                  ))}
-                </select>
+                  items={WAREHOUSE_MODES.map((mode) => ({
+                    id: mode,
+                    label: t(`settings.inv.warehouse.${mode}` as const),
+                  }))}
+                />
               </SettingsField>
               <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-neutral-200 px-3 py-2.5 dark:border-neutral-600">
                 <div className="min-w-0">
@@ -335,82 +321,5 @@ export function SettingsStockSourcePage() {
         </SettingsModalContent>
       </Dialog>
     </>
-  )
-}
-
-function SourceCard({
-  selected,
-  disabled,
-  recommended,
-  icon,
-  title,
-  description,
-  onSelect,
-  children,
-}: {
-  selected: boolean
-  disabled?: boolean
-  recommended?: boolean
-  icon: ReactNode
-  title: string
-  description: string
-  onSelect: () => void
-  children?: ReactNode
-}) {
-  const { t } = useI18n()
-  return (
-    <div
-      role="radio"
-      aria-checked={selected}
-      tabIndex={disabled ? -1 : 0}
-      aria-disabled={disabled || undefined}
-      onClick={() => {
-        if (!disabled) onSelect()
-      }}
-      onKeyDown={(e) => {
-        if (disabled) return
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          onSelect()
-        }
-      }}
-      className={cn(
-        'relative flex h-full min-h-[140px] flex-col rounded-xl p-3.5 text-start transition-colors',
-        disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
-        selected
-          ? 'border-2 border-primary bg-orange-50 dark:bg-primary/15'
-          : 'border border-neutral-200 hover:bg-neutral-50 dark:border-neutral-600 dark:hover:bg-neutral-800/60',
-      )}
-    >
-      <span
-        className={cn(
-          'absolute end-3 top-3 flex size-5 items-center justify-center rounded-full border',
-          selected
-            ? 'border-primary bg-primary text-primary-foreground'
-            : 'border-neutral-300 bg-surface-2 dark:border-neutral-500',
-        )}
-      >
-        {selected ? <Check className="size-3" strokeWidth={3} /> : null}
-      </span>
-      <div className="flex items-start gap-2.5 pe-7">
-        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm ring-1 ring-black/5 dark:bg-neutral-950 dark:ring-white/10">
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-body-md leading-5 text-neutral-900 dark:text-neutral-50">
-              {title}
-            </span>
-            <InfoTip text={description} />
-            {recommended ? (
-              <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-body-xs text-primary dark:bg-primary/20">
-                {t('settings.inv.source.recommended')}
-              </span>
-            ) : null}
-          </div>
-        </div>
-      </div>
-      {children}
-    </div>
   )
 }

@@ -1,5 +1,4 @@
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { AnimatedTabs } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
@@ -12,7 +11,7 @@ import {
   inventoryHubTabsFor,
 } from '@/pages/settings/settings-hub-tabs'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
-import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
+import { SettingsHubPage } from '@/pages/settings/settings-ui'
 
 /** Groupe « Stock & entrepôts » : onglets URL sur les sous-pages inventaire. */
 export function InventoryGroupLayout() {
@@ -25,7 +24,6 @@ export function InventoryGroupLayout() {
   const wmsEnabled = settingsQ.data?.wmsEnabled
   const tabs = inventoryHubTabsFor(wmsEnabled)
   const active = inventoryHubTabId(pathname)
-  // Locations off: the structure tabs are gone, so a direct link to one lands on the Warehouse tab.
   if (
     settingsQ.data &&
     !settingsQ.data.wmsEnabled &&
@@ -35,20 +33,17 @@ export function InventoryGroupLayout() {
   }
 
   return (
-    <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.nav.stockHub')} description={t('settings.inv.groupDesc')} />
-      <AnimatedTabs
-        variant="underline"
-        ariaLabel={t('settings.nav.stockHub')}
-        className="mb-6"
-        items={tabs.map((tab) => ({ id: tab.id, label: t(tab.label) }))}
-        value={active}
-        onChange={(id) => {
-          const tab = tabs.find((x) => x.id === id)
-          if (tab) void navigate(tab.to)
-        }}
-      />
-      <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="inventory" withHeader={false} />} />
-    </div>
+    <SettingsHubPage
+      title={t('settings.nav.stockHub')}
+      subtitle={t('settings.inv.groupDesc')}
+      tabs={tabs.map((tab) => ({ id: tab.id, label: t(tab.label) }))}
+      tabValue={active}
+      onTabChange={(id) => {
+        const tab = tabs.find((x) => x.id === id)
+        if (tab) void navigate(tab.to)
+      }}
+    >
+      <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="form" withHeader={false} />} />
+    </SettingsHubPage>
   )
 }

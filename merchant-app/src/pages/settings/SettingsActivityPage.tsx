@@ -30,7 +30,7 @@ import { cn } from '@/lib/utils'
 import {
   SettingsDirtyBar,
   SettingsField,
-  SettingsPageHeader,
+  SettingsHubPage,
   SettingsPageSkeleton,
   SettingsSection,
   SettingsToast,
@@ -411,37 +411,16 @@ export function SettingsActivityPage() {
   }, [t])
 
   return (
-    <div className="space-y-4">
-      {isOwner ? (
-        <SettingsDirtyBar
-          dirty={retentionDirty}
-          saving={savingRetention}
-          onCancel={() => setRetention(savedRetention)}
-          onSave={() => {
-            if (!token || retention == null) return
-            setSavingRetention(true)
-            void patchActivityRetention(token, retention)
-              .then(() => {
-                setSavedRetention(retention)
-                showSuccess(t('activity.retentionSaved'))
-              })
-              .catch((err) => showError(err instanceof Error ? err.message : t('errors.generic')))
-              .finally(() => setSavingRetention(false))
-          }}
-        />
-      ) : null}
-      <SettingsPageHeader
-        title={t('settings.nav.activity')}
-        tip={
-          isAgent ? t('activity.pageDescAgent') : t('activity.pageDesc')
-        }
-      />
+    <SettingsHubPage
+      title={t('settings.nav.activity')}
+      subtitle={isAgent ? t('activity.pageDescAgent') : t('activity.pageDesc')}
+    >
 
       {isOwner && retention != null ? (
         <SettingsSection title={t('activity.retention')} tip={t('activity.retentionHelp')}>
-          <SettingsField label={t('activity.retentionMonths')}>
+          <SettingsField label={t('activity.retentionMonths')} kind="select">
             <select
-              className={cn(sx.control, sx.fieldSelect)}
+              className={sx.control}
               value={retention}
               onChange={(e) => setRetention(Number(e.target.value))}
             >
@@ -462,7 +441,7 @@ export function SettingsActivityPage() {
             type="search"
             name="app-search"
             autoComplete="off"
-            className={cn(sx.control, 'h-10 ps-8')}
+            className={cn(sx.control, 'ps-8')}
             placeholder={t('activity.searchPlaceholder')}
             value={filters.q}
             onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value }))}
@@ -471,7 +450,7 @@ export function SettingsActivityPage() {
         <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
           <PopoverTrigger
             className={cn(
-              'inline-flex h-10 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-body-md dark:border-white/10 dark:bg-white/[0.04]',
+              'inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#dcdcde] bg-white px-3 text-body-md dark:border-white/10 dark:bg-white/[0.04]',
               chips.length ? 'border-neutral-900 dark:border-white' : '',
             )}
           >
@@ -566,7 +545,7 @@ export function SettingsActivityPage() {
         <button
           type="button"
           onClick={() => void onExport()}
-          className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-[9px] border border-[#dcdcde] bg-white px-3 text-body-md dark:border-white/10 dark:bg-white/[0.04]"
         >
           <Download className="size-3.5" />
           {t('activity.export')}
@@ -618,9 +597,9 @@ export function SettingsActivityPage() {
         loading={loading && items.length === 0}
         error={error}
         onRetry={() => void load()}
-        skeleton={<SettingsPageSkeleton />}
+        skeleton={<SettingsPageSkeleton withHeader={false} />}
       >
-        <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <SettingsSection title={t('settings.nav.activity')} tip={t('activity.pageDesc')}>
           <DataTable
             rows={items}
             columns={activityColumns}
@@ -678,7 +657,7 @@ export function SettingsActivityPage() {
               </div>
             </div>
           ) : null}
-        </div>
+        </SettingsSection>
       </AsyncBoundary>
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
@@ -758,7 +737,25 @@ export function SettingsActivityPage() {
       </Sheet>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
-    </div>
+      {isOwner ? (
+        <SettingsDirtyBar
+          dirty={retentionDirty}
+          saving={savingRetention}
+          onCancel={() => setRetention(savedRetention)}
+          onSave={() => {
+            if (!token || retention == null) return
+            setSavingRetention(true)
+            void patchActivityRetention(token, retention)
+              .then(() => {
+                setSavedRetention(retention)
+                showSuccess(t('activity.retentionSaved'))
+              })
+              .catch((err) => showError(err instanceof Error ? err.message : t('errors.generic')))
+              .finally(() => setSavingRetention(false))
+          }}
+        />
+      ) : null}
+    </SettingsHubPage>
   )
 }
 

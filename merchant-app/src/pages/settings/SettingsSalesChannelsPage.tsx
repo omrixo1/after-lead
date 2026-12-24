@@ -46,6 +46,9 @@ import {
 import { cn } from '@/lib/utils'
 import {
   SettingsPageSkeleton,
+  SettingsSection,
+  SettingsSegmented,
+  SettingsSections,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -55,8 +58,6 @@ import { shopifyUserFacingError } from '@afterlead/shared'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
-import { AnimatedTabs } from '@afterlead/ui'
-
 // Le canal « Manuel » est le canal système du tenant : il existe toujours
 // déjà et n’apparaît donc pas parmi les intégrations créables.
 const INTEGRATION_CHOICES: Array<{ id: string; hint: MessageKey; soon?: boolean }> = [
@@ -585,7 +586,7 @@ export function SettingsSalesChannelsPage() {
     showError,
   ])
 
-  if (loading) return <SettingsPageSkeleton />
+  if (loading) return <SettingsPageSkeleton withHeader={false} />
   if (!canManage) {
     return (
       <div className={sx.card}>
@@ -596,86 +597,73 @@ export function SettingsSalesChannelsPage() {
     )
   }
 
-  const selectClass =
-    'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-body-md font-normal outline-none dark:border-white/10'
+  const selectClass = sx.control
 
   return (
-    <div>
-      {/* Canal par défaut */}
-      <div className={cn(sx.card, 'mb-4 flex flex-wrap items-center gap-3')}>
-        <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-medium text-neutral-900 dark:text-neutral-50">
-            {t('channelsUi.sales.defaultTitle')}
-          </p>
-          <p className="text-[12.5px] text-neutral-500 dark:text-neutral-400">
-            {t('channelsUi.sales.defaultDesc')}
-          </p>
+    <SettingsSections>
+      <SettingsSection title={t('channelsUi.sales.defaultTitle')} tip={t('channelsUi.sales.defaultDesc')}>
+        <div className="flex flex-wrap items-center gap-3">
+          <select
+            aria-label={t('channelsUi.sales.defaultTitle')}
+            className={selectClass}
+            value={defaultChannelId ?? ''}
+            onChange={(e) => {
+              const target = items.find((c) => c.id === e.target.value)
+              if (target) void makeDefault(target)
+            }}
+          >
+            {items
+              .filter((c) => c.active)
+              .map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} — {c.boutique.name}
+                </option>
+              ))}
+          </select>
+          {defaultChannel ? (
+            <StatePill
+              state={defaultChannel.connectionState}
+              lastError={defaultChannel.connection?.lastError}
+            />
+          ) : null}
         </div>
-        <select
-          aria-label={t('channelsUi.sales.defaultTitle')}
-          className={cn(selectClass, 'w-64')}
-          value={defaultChannelId ?? ''}
-          onChange={(e) => {
-            const target = items.find((c) => c.id === e.target.value)
-            if (target) void makeDefault(target)
-          }}
-        >
-          {items
-            .filter((c) => c.active)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} — {c.boutique.name}
-              </option>
-            ))}
-        </select>
-        {defaultChannel ? (
-          <StatePill
-            state={defaultChannel.connectionState}
-            lastError={defaultChannel.connection?.lastError}
-          />
-        ) : null}
-      </div>
+      </SettingsSection>
 
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <AnimatedTabs
+      <SettingsSection title={t('channelsUi.sales.tabChannels')} tip={t('channelsUi.sales.oneChannel')}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SettingsSegmented
             ariaLabel={t('channelsUi.sales.filterAria')}
-            itemClassName="text-[12.5px]"
             items={[
               { id: 'active', label: t('channelsUi.sales.tabChannels') },
-              { id: 'archived', label: t('channelsUi.sales.tabArchived'), count: archivedItems.length > 0 ? archivedItems.length : undefined },
+              { id: 'archived', label: t('channelsUi.sales.tabArchived') },
             ]}
             value={showArchived ? 'archived' : 'active'}
             onChange={(id) => setShowArchived(id === 'archived')}
           />
-          <p className="hidden text-body-md text-neutral-500 lg:block dark:text-neutral-400">
-            {t('channelsUi.sales.oneChannel')}
-          </p>
+          <Button
+            type="button"
+            onClick={() =>
+              setDraft({
+                name: '',
+                boutiqueId: boutiques.find((b) => b.isDefault)?.id ?? boutiques[0]?.id ?? '',
+                integration: 'shopify',
+                connectionId: '',
+              })
+            }
+            variant="primary"
+            className="shrink-0"
+          >
+            <Plus /> {t('channelsUi.sales.new')}
+          </Button>
         </div>
-        <Button
-          type="button"
-          onClick={() =>
-            setDraft({
-              name: '',
-              boutiqueId: boutiques.find((b) => b.isDefault)?.id ?? boutiques[0]?.id ?? '',
-              integration: 'shopify',
-              connectionId: '',
-            })
-          }
-          variant="primary"
-          className="shrink-0"
-        >
-          <Plus /> {t('channelsUi.sales.new')}
-        </Button>
-      </div>
-
-      <DataTable
-        rows={visibleItems}
-        columns={channelColumns}
-        rowKey={(c) => c.id}
-        emptyHint={showArchived ? t('channelsUi.sales.emptyArchived') : t('channelsUi.sales.empty')}
-        aria-label={t('channelsUi.sales.tabChannels')}
-      />
+        <DataTable
+          rows={visibleItems}
+          columns={channelColumns}
+          rowKey={(c) => c.id}
+          emptyHint={showArchived ? t('channelsUi.sales.emptyArchived') : t('channelsUi.sales.empty')}
+          aria-label={t('channelsUi.sales.tabChannels')}
+        />
+      </SettingsSection>
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
@@ -1022,6 +1010,6 @@ export function SettingsSalesChannelsPage() {
       </Dialog>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
-    </div>
+    </SettingsSections>
   )
 }

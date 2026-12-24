@@ -28,8 +28,9 @@ import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import {
   SettingsDirtyBar,
   SettingsField,
-  SettingsPageHeader,
+  SettingsHubPage,
   SettingsSection,
+  SettingsSegmented,
   sx,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
@@ -378,56 +379,38 @@ export function SettingsAiAccessPage() {
   const scopesVisible = subject.access === 'allowed'
 
   return (
-    <div className={sx.page}>
-      <SettingsDirtyBar
-        dirty={dirty}
-        saving={busy}
-        error={err}
-        onCancel={() => {
-          if (baseline) setConfig(baseline)
-          setErr(null)
-        }}
-        onSave={() => void save()}
-      />
-      <SettingsPageHeader title={t('settings.nav.aiAccess')} tip={t('assistant.access.auditTip')} />
-      <p className="mb-6 text-label-sm text-neutral-600 dark:text-neutral-300">{t('assistant.access.pageDesc')}</p>
-
+    <SettingsHubPage title={t('settings.nav.aiAccess')} subtitle={t('assistant.access.pageDesc')}>
       {err ? <p className="text-sm text-red-600">{err}</p> : null}
       {msg ? <p className="text-sm text-emerald-700">{msg}</p> : null}
 
-      <div className={sx.sections}>
+      <div className="flex flex-col">
       <SettingsSection title={t('assistant.access.rolesTitle')} tip={t('assistant.access.rolesDesc')}>
-        <div className="mb-4 flex flex-wrap gap-2">
-          {(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setRoleTab(r)}
-              className={cn(
-                'rounded-lg border px-3 py-1.5 text-button',
-                roleTab === r
-                  ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
-                  : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/5',
-              )}
-            >
-              {t(ROLE_LABELS[r])}
-            </button>
-          ))}
+        <div className="mb-4">
+          <SettingsSegmented
+            ariaLabel={t('assistant.access.rolesTitle')}
+            value={roleTab}
+            onChange={(id) => setRoleTab(id as RoleKey)}
+            items={(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => ({
+              id: r,
+              label: t(ROLE_LABELS[r]),
+            }))}
+          />
         </div>
 
         <SettingsField label={t('assistant.access.access')}>
-          <select
-            className={sx.control}
+          <SettingsSegmented
+            ariaLabel={t('assistant.access.access')}
             value={subject.access}
-            onChange={(e) =>
+            onChange={(id) =>
               patchRole(roleTab, {
-                access: e.target.value as 'allowed' | 'denied',
+                access: id as 'allowed' | 'denied',
               })
             }
-          >
-            <option value="allowed">{t('assistant.access.enabled')}</option>
-            <option value="denied">{t('assistant.access.hidden')}</option>
-          </select>
+            items={[
+              { id: 'allowed', label: t('assistant.access.enabled') },
+              { id: 'denied', label: t('assistant.access.hidden') },
+            ]}
+          />
         </SettingsField>
 
         {scopesVisible ? (
@@ -503,7 +486,16 @@ export function SettingsAiAccessPage() {
         />
       </SettingsSection>
       </div>
-
-    </div>
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={busy}
+        error={err}
+        onCancel={() => {
+          if (baseline) setConfig(baseline)
+          setErr(null)
+        }}
+        onSave={() => void save()}
+      />
+    </SettingsHubPage>
   )
 }

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Plus, X } from 'lucide-react'
+import { X } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
@@ -8,11 +8,16 @@ import type { TenantConfirmationSettings } from '@/lib/confirmation-api'
 import { cn } from '@/lib/utils'
 import { useConfirmationSettings } from '@/pages/settings/confirmation/use-confirmation-settings'
 import {
+  SettingsAddButton,
   SettingsDirtyBar,
+  SettingsEmptyList,
   SettingsField,
+  SettingsFieldGrid,
+  SettingsHelper,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSegmented,
   SettingsToast,
   SettingsToggleRow,
   sx,
@@ -44,7 +49,7 @@ export function SettingsConfirmationFilePage() {
     return <SettingsReadonlyBanner />
   }
   if (loading || !settings) {
-    return <SettingsPageSkeleton variant="form" />
+    return <SettingsPageSkeleton variant="form" withHeader={false} sections={3} />
   }
 
   const routing = settings.assignmentRouting ?? []
@@ -56,62 +61,51 @@ export function SettingsConfirmationFilePage() {
 
   return (
     <>
-      <SettingsDirtyBar
-        dirty={dirty}
-        saving={saving}
-        error={error}
-        onCancel={cancel}
-        onSave={() => void save()}
-      />
-      <div className="space-y-6">
+      <div className="flex flex-col">
         <SettingsSection
           title={t('settings.confirmationGroup.tab.file')}
           tip={t('settings.confirmation.file.desc')}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
+          <SettingsFieldGrid>
             <SettingsField label={t('settings.confirmation.file.assignmentMode')}>
-              <select
-                className={sx.control}
+              <SettingsSegmented
+                ariaLabel={t('settings.confirmation.file.assignmentMode')}
                 disabled={!canManage}
                 value={settings.assignmentMode ?? 'SHARED_POOL'}
-                onChange={(e) =>
+                onChange={(id) =>
                   setSettings((s) =>
-                    s
-                      ? {
-                          ...s,
-                          assignmentMode: e.target.value === 'PUSH' ? 'PUSH' : 'SHARED_POOL',
-                        }
-                      : s,
+                    s ? { ...s, assignmentMode: id === 'PUSH' ? 'PUSH' : 'SHARED_POOL' } : s,
                   )
                 }
-              >
-                <option value="SHARED_POOL">{t('settings.confirmation.file.modeShared')}</option>
-                <option value="PUSH">{t('settings.confirmation.file.modePush')}</option>
-              </select>
+                items={[
+                  { id: 'SHARED_POOL', label: t('settings.confirmation.file.modeShared') },
+                  { id: 'PUSH', label: t('settings.confirmation.file.modePush') },
+                ]}
+              />
             </SettingsField>
             <SettingsField label={t('settings.confirmation.file.split')}>
-              <select
-                className={sx.control}
+              <SettingsSegmented
+                ariaLabel={t('settings.confirmation.file.split')}
                 disabled={!canManage || !push}
                 value={settings.assignmentSplit ?? 'round_robin'}
-                onChange={(e) =>
+                onChange={(id) =>
                   setSettings((s) =>
                     s
                       ? {
                           ...s,
-                          assignmentSplit: e.target
-                            .value as TenantConfirmationSettings['assignmentSplit'],
+                          assignmentSplit: id as TenantConfirmationSettings['assignmentSplit'],
                         }
                       : s,
                   )
                 }
-              >
-                <option value="round_robin">{t('settings.confirmation.file.splitFair')}</option>
-                <option value="weighted">{t('settings.confirmation.file.splitWeighted')}</option>
-                <option value="confirm_rate">{t('settings.confirmation.file.splitRate')}</option>
-              </select>
+                items={[
+                  { id: 'round_robin', label: t('settings.confirmation.file.splitFair') },
+                  { id: 'weighted', label: t('settings.confirmation.file.splitWeighted') },
+                  { id: 'confirm_rate', label: t('settings.confirmation.file.splitRate') },
+                ]}
+              />
             </SettingsField>
-            <SettingsField label={t('settings.confirmation.file.maxOpen')}>
+            <SettingsField label={t('settings.confirmation.file.maxOpen')} kind="number">
               <input
                 type="number"
                 min={1}
@@ -125,7 +119,7 @@ export function SettingsConfirmationFilePage() {
                 }
               />
             </SettingsField>
-            <SettingsField label={t('settings.confirmation.file.offlineMin')}>
+            <SettingsField label={t('settings.confirmation.file.offlineMin')} kind="number">
               <input
                 type="number"
                 min={1}
@@ -139,7 +133,7 @@ export function SettingsConfirmationFilePage() {
                 }
               />
             </SettingsField>
-            <SettingsField label={t('settings.confirmation.file.capacity')}>
+            <SettingsField label={t('settings.confirmation.file.capacity')} kind="number">
               <input
                 type="number"
                 min={1}
@@ -163,7 +157,7 @@ export function SettingsConfirmationFilePage() {
             <SettingsField
               label={t('settings.confirmation.file.sla')}
               tip={t('settings.confirmation.file.slaHelp')}
-            >
+             kind="number">
               <input
                 type="number"
                 min={1}
@@ -178,7 +172,7 @@ export function SettingsConfirmationFilePage() {
                 className={sx.control}
               />
             </SettingsField>
-          </div>
+          </SettingsFieldGrid>
 
           <div className="mt-5 space-y-2">
             <div>
@@ -189,13 +183,13 @@ export function SettingsConfirmationFilePage() {
                 {t('settings.confirmation.file.statusSlaHelp')}
               </p>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <SettingsFieldGrid>
               {Object.entries(settings.statusSlaHours ?? {})
                 .sort(([a], [b]) => a.localeCompare(b))
                 .map(([status, hours]) => {
                   const labelKey = `workflow.status.${status}` as Parameters<typeof t>[0]
                   return (
-                    <SettingsField key={status} label={t(labelKey)}>
+                    <SettingsField key={status} label={t(labelKey)} kind="number">
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
@@ -223,7 +217,7 @@ export function SettingsConfirmationFilePage() {
                     </SettingsField>
                   )
                 })}
-            </div>
+            </SettingsFieldGrid>
           </div>
 
           <div className="mt-4 space-y-3">
@@ -263,23 +257,17 @@ export function SettingsConfirmationFilePage() {
             />
           </div>
 
-          <p className={cn(sx.help, 'mt-3')}>
+          <SettingsHelper>
             {t('settings.confirmation.file.workflowHint')}{' '}
-            <Link
-              to="/app/settings/workflow"
-              className="font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-            >
+            <Link to="/app/settings/workflow" className={sx.helpLink}>
               {t('settings.nav.workflow')}
             </Link>
             . {t('settings.confirmation.file.priorityHint')}{' '}
-            <Link
-              to="/app/settings/confirmation/priorisation"
-              className="font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-            >
+            <Link to="/app/settings/confirmation/priorisation" className={sx.helpLink}>
               {t('settings.confirmationGroup.tab.priorisation')}
             </Link>
             .
-          </p>
+          </SettingsHelper>
 
           {assignmentCounts.length > 0 ? (
             <ul className="mt-3 divide-y divide-[var(--settings-border,#e5e5e5)] text-body-md">
@@ -299,6 +287,25 @@ export function SettingsConfirmationFilePage() {
           title={t('settings.confirmation.file.routingTitle')}
           tip={t('settings.confirmation.file.routingDesc')}
         >
+          {routing.length === 0 ? (
+            <SettingsEmptyList
+              action={
+                <SettingsAddButton
+                  disabled={!canManage || !push || teams.length === 0}
+                  onClick={() =>
+                    updateRouting([
+                      ...routing,
+                      { kind: 'governorate', value: '', teamId: teams[0]?.id ?? '' },
+                    ])
+                  }
+                >
+                  {t('settings.confirmation.file.routingAdd')}
+                </SettingsAddButton>
+              }
+            >
+              {t('settings.confirmation.file.routingEmpty')}
+            </SettingsEmptyList>
+          ) : (
           <ul className="space-y-2">
             {routing.map((rule, i) => (
               <li
@@ -413,30 +420,37 @@ export function SettingsConfirmationFilePage() {
               </li>
             ))}
           </ul>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="mt-3"
-            disabled={!canManage || !push || teams.length === 0}
-            onClick={() =>
-              updateRouting([
-                ...routing,
-                { kind: 'governorate', value: '', teamId: teams[0]?.id ?? '' },
-              ])
-            }
-          >
-            <Plus className="size-3.5" />
-            {t('settings.confirmation.file.routingAdd')}
-          </Button>
+          )}
+          {routing.length > 0 ? (
+            <div>
+              <SettingsAddButton
+                disabled={!canManage || !push || teams.length === 0}
+                onClick={() =>
+                  updateRouting([
+                    ...routing,
+                    { kind: 'governorate', value: '', teamId: teams[0]?.id ?? '' },
+                  ])
+                }
+              >
+                {t('settings.confirmation.file.routingAdd')}
+              </SettingsAddButton>
+            </div>
+          ) : null}
           {!push ? (
-            <p className={cn(sx.help, 'mt-2')}>{t('settings.confirmation.file.routingNeedPush')}</p>
+            <SettingsHelper>{t('settings.confirmation.file.routingNeedPush')}</SettingsHelper>
           ) : null}
         </SettingsSection>
       </div>
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={saving}
+        error={error}
+        onCancel={cancel}
+        onSave={() => void save()}
+      />
     </>
   )
 }

@@ -92,7 +92,7 @@ function NumberRow({
           <InfoTip text={help} />
         </div>
       </div>
-      <span className="relative block w-[150px] shrink-0">
+      <span className={cn('relative block shrink-0', sx.fieldNumber)}>
         <input
           type="number"
           min={min}

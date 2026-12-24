@@ -33,7 +33,7 @@ export function AnimatedTabs({
   items: AnimatedTabItem[]
   value: string
   onChange: (id: string) => void
-  variant?: 'pill' | 'underline'
+  variant?: 'pill' | 'underline' | 'track'
   ariaLabel?: string
   className?: string
   /** Taille/espacement des onglets (ex. onglets de page plus grands). */
@@ -45,6 +45,7 @@ export function AnimatedTabs({
   const layoutId = useId()
   const listRef = useRef<HTMLDivElement>(null)
   const underline = variant === 'underline'
+  const track = variant === 'track'
   const [fade, setFade] = useState({ start: false, end: false })
 
   const focusTab = useCallback((id: string) => {
@@ -114,7 +115,9 @@ export function AnimatedTabs({
       className={cn(
         underline
           ? 'flex w-full min-w-0 items-center gap-0.5 overflow-x-auto border-b border-neutral-200/90 dark:border-white/[0.08] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-          : 'inline-flex items-center gap-0.5 rounded-full bg-neutral-100 p-0.5 dark:bg-white/10',
+          : track
+            ? 'inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-[10px] bg-[#ececee] p-[3px] dark:bg-white/10 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+            : 'inline-flex items-center gap-0.5 rounded-full bg-neutral-100 p-0.5 dark:bg-white/10',
         !underline && className,
       )}
     >
@@ -149,7 +152,14 @@ export function AnimatedTabs({
                       ? 'text-neutral-950 dark:text-white'
                       : 'text-neutral-500 hover:bg-neutral-50 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-white/[0.04] dark:hover:text-neutral-100',
                   )
-                : cn(
+                : track
+                  ? cn(
+                      'text-button rounded-[8px] px-3 py-1.5',
+                      active
+                        ? 'text-neutral-950 dark:text-white'
+                        : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-white',
+                    )
+                  : cn(
                     'rounded-full px-2.5 py-1',
                     active
                       ? 'text-white dark:text-neutral-900'
@@ -166,7 +176,9 @@ export function AnimatedTabs({
                   'absolute',
                   underline
                     ? 'inset-x-2 -bottom-px h-[2px] rounded-full bg-primary'
-                    : 'inset-0 rounded-full bg-neutral-900 dark:bg-neutral-100',
+                    : track
+                      ? 'inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] dark:bg-neutral-100'
+                      : 'inset-0 rounded-full bg-neutral-900 dark:bg-neutral-100',
                   indicatorClassName,
                 )}
                 transition={
@@ -190,7 +202,9 @@ export function AnimatedTabs({
                     ? active
                       ? 'bg-primary/12 text-primary'
                       : 'bg-neutral-100 text-neutral-500 dark:bg-white/10 dark:text-neutral-400'
-                    : 'bg-black/10 dark:bg-white/15',
+                    : track
+                      ? 'bg-black/10 dark:bg-white/15'
+                      : 'bg-black/10 dark:bg-white/15',
                 )}
               >
                 {badge}

@@ -51,7 +51,15 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path === '/app/analytics') return <AnalyticsRouteSkeleton />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
   if (path === '/app/hr' || path.startsWith('/app/hr/')) return <HrRouteSkeleton />
-  if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
+  if (path.startsWith('/app/settings')) {
+    return (
+      <div className="px-10 py-7">
+        <div className="mx-auto w-full max-w-[1040px]">
+          <SettingsPageSkeleton variant="form" withTabs />
+        </div>
+      </div>
+    )
+  }
   if (path === '/app/wms/preparation') {
     return <PreparationRouteSkeleton />
   }

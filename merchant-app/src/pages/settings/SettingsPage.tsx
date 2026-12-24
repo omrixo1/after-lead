@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 
 import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
-import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
+import { SETTINGS_CONTENT_MAX_W, SETTINGS_SCROLL_PAD } from '@/lib/page-layout'
 import { prefetchAllSettingsChunks } from '@/lib/route-prefetch'
 import { cn } from '@/lib/utils'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
@@ -46,10 +46,10 @@ export function SettingsLayout() {
     <SettingsDirtyProvider>
       <div
         data-page-scroll=""
-        className={cn('h-full min-h-0 overflow-y-auto overflow-x-hidden', PAGE_SCROLL_PAD)}
+        className={cn('h-full min-h-0 overflow-y-auto overflow-x-hidden', SETTINGS_SCROLL_PAD)}
       >
-        <div className="mx-auto w-full max-w-[960px]">
-          <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="form" />} />
+        <div className={cn('mx-auto flex min-h-full w-full flex-col', SETTINGS_CONTENT_MAX_W)}>
+          <LayoutContentOutlet fade="settings" fallback={<SettingsPageSkeleton variant="form" withTabs />} />
         </div>
       </div>
     </SettingsDirtyProvider>

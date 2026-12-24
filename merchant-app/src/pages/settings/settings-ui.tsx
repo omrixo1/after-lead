@@ -7,10 +7,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { AlertTriangle, Check } from 'lucide-react'
+import { Check, Plus, X } from 'lucide-react'
 import { useBlocker } from 'react-router-dom'
 
 import {
+  AnimatedTabs,
   Banner,
   Button,
   InfoTip,
@@ -31,28 +32,34 @@ export { SettingsPageSkeleton } from './settings-page-skeleton'
 export { settingsNavSx } from './settings-nav-sx'
 
 /**
- * Shared settings visual system.
- * Neutral scale chosen for WCAG AA on both light cards and dark surfaces.
+ * Shared settings visual system (docs/design/settings-v2.html).
+ * Spacing tokens: 4 / 8 / 12 / 16 / 22 / 32.
  */
 export const sx = {
-  // Settings forms: Shopify-admin measure, 960 px, centered.
-  page: 'mx-auto w-full max-w-[960px] pb-8',
-  title: 'text-chart-value leading-7 text-neutral-900 dark:text-neutral-50',
-  pageDesc: 'mt-1 text-heading-md text-neutral-600 dark:text-neutral-300',
-  sectionTitle: 'text-heading-lg leading-5 text-neutral-900 dark:text-neutral-50',
-  sectionDesc: 'mt-1 text-label-sm leading-4 text-neutral-600 dark:text-neutral-300',
-  label: 'text-label text-neutral-800 dark:text-neutral-100',
-  help: 'mt-1.5 text-label-sm font-normal leading-4 text-neutral-600 dark:text-neutral-300',
-  card: 'rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card',
-  helperLine: 'mt-1 text-label-sm text-neutral-500 dark:text-neutral-400',
-  fieldGrid: 'grid grid-cols-1 gap-4 lg:grid-cols-2',
-  fieldPhone: 'max-w-[240px]',
-  fieldPostal: 'max-w-[120px]',
-  fieldSelect: 'max-w-[240px]',
-  fieldPassword: 'max-w-[360px]',
-  sections: 'space-y-6',
+  page: 'w-full pb-8',
+  title: 'text-settings-title text-neutral-900 dark:text-neutral-50',
+  pageDesc: 'mt-1 truncate text-settings-desc text-[#6b6b6b] dark:text-neutral-300',
+  sectionTitle: 'text-settings-section text-neutral-900 dark:text-neutral-50',
+  sectionDesc: 'mt-1 text-settings-desc text-[#6b6b6b] dark:text-neutral-300',
+  label: 'text-settings-label text-[#444] dark:text-neutral-100',
+  help: 'text-settings-help text-[#777] dark:text-neutral-300',
+  helpLink:
+    'font-semibold text-neutral-900 underline underline-offset-2 dark:text-neutral-50',
+  card: 'rounded-[12px] border border-[#e6e6e8] bg-white p-[18px] dark:border-neutral-700 dark:bg-neutral-950',
+  helperLine: 'mt-2.5 text-settings-help text-[#777] dark:text-neutral-400',
+  fieldGrid: 'grid grid-cols-1 gap-4 min-[1024px]:grid-cols-2',
+  fieldPhone: 'w-full',
+  fieldPostal: 'w-[120px] max-w-full',
+  fieldSelect: 'w-full',
+  fieldPassword: 'w-full',
+  fieldNumber: 'w-[120px] max-w-full',
+  fieldTime: 'w-[120px] max-w-full',
+  fieldDate: 'w-[160px] max-w-full',
+  sections: 'flex flex-col',
+  section:
+    'grid grid-cols-1 gap-4 border-t border-[#e7e7e9] py-[22px] first:border-t-0 first:pt-1 min-[1024px]:grid-cols-[300px_minmax(0,1fr)] min-[1024px]:gap-8 dark:border-neutral-800',
   control: cn(
-    'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-body-md text-neutral-900 outline-none',
+    'h-9 w-full rounded-[9px] border border-[#dcdcde] bg-white px-3 text-body-md text-neutral-900 outline-none',
     'placeholder:text-neutral-400',
     'focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15',
     'disabled:cursor-not-allowed disabled:bg-neutral-50 disabled:text-neutral-400',
@@ -61,12 +68,20 @@ export const sx = {
     'dark:disabled:bg-neutral-900 dark:disabled:text-neutral-500',
   ),
   btnSecondary: cn(
-    'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5',
-    'border border-neutral-200 bg-white text-body-md text-neutral-800',
+    'inline-flex h-8 items-center justify-center gap-1.5 rounded-[8px] px-3',
+    'border border-[#dcdcde] bg-white text-button font-semibold text-neutral-900',
     'hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100',
     'dark:hover:bg-neutral-800',
   ),
 } as const
+
+export type SettingsFieldKind = 'text' | 'select' | 'number' | 'time' | 'date' | 'full'
+
+function fieldWidthClass(kind: SettingsFieldKind | undefined): string {
+  if (kind === 'number' || kind === 'time') return sx.fieldNumber
+  if (kind === 'date') return sx.fieldDate
+  return 'w-full'
+}
 
 export function SettingsSoonPill({ label }: { label?: string }) {
   const { t } = useI18n()
@@ -80,36 +95,106 @@ export function SettingsSoonPill({ label }: { label?: string }) {
 
 export function SettingsReadonlyBanner() {
   const { t } = useI18n()
-  return <Banner tone="warning" title={t('settings.common.readonly')} className="mb-5" />
+  return <Banner tone="warning" title={t('settings.common.readonly')} className="mb-4" />
 }
 
 export function SettingsPageHeader({
   title,
   tip,
+  description,
+  subtitle,
   action,
 }: {
   title: string
   tip?: string
-  /** @deprecated Prefer `tip`. Non affiché. */
   description?: string
+  subtitle?: string
   action?: ReactNode
 }) {
+  const line = subtitle ?? description ?? tip
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+    <div className="mb-0 flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
         <h1 className={sx.title}>{title}</h1>
-        {tip ? <InfoTip text={tip} /> : null}
+        {line ? <p className={sx.pageDesc}>{line}</p> : null}
       </div>
       {action}
     </div>
   )
 }
 
-/** Settings section: title + one-line help on the left, field card on the right. */
+/** Page-level sub-tabs: grey track, white active pill. */
+export function SettingsPageTabs({
+  items,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  items: { id: string; label: string; count?: number }[]
+  value: string
+  onChange: (id: string) => void
+  ariaLabel?: string
+}) {
+  return (
+    <div className="mt-[18px] mb-[22px]" data-skeleton-block="tabs">
+      <AnimatedTabs
+        variant="track"
+        ariaLabel={ariaLabel}
+        items={items}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  )
+}
+
+/** Hub chrome: title + one-line subtitle, then optional segmented tabs. */
+export function SettingsHubPage({
+  title,
+  subtitle,
+  tabs,
+  tabValue,
+  onTabChange,
+  tabAria,
+  action,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  tabs?: { id: string; label: string; count?: number }[]
+  tabValue?: string
+  onTabChange?: (id: string) => void
+  tabAria?: string
+  action?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className={sx.page}>
+      <SettingsPageHeader title={title} subtitle={subtitle} action={action} />
+      {tabs && tabValue && onTabChange ? (
+        <SettingsPageTabs items={tabs} value={tabValue} onChange={onTabChange} ariaLabel={tabAria ?? title} />
+      ) : (
+        <div className="mb-[22px]" />
+      )}
+      {children}
+    </div>
+  )
+}
+
+export function SettingsSections({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return <div className={cn(sx.sections, className)}>{children}</div>
+}
+
+/** Settings section: title + description on the left, field card on the right. */
 export function SettingsSection({
   title,
   tip,
-  /** @deprecated Prefer `tip` (InfoTip). Kept for gradual migration. */
   description,
   helper,
   children,
@@ -119,7 +204,6 @@ export function SettingsSection({
   title: string
   tip?: string
   description?: string
-  /** Optional ≤8-word helper under the title (only when it prevents a mistake). */
   helper?: string
   children: ReactNode
   className?: string
@@ -127,15 +211,12 @@ export function SettingsSection({
 }) {
   const help = helper ?? description ?? tip
   return (
-    <section id={id} className={cn('flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6', className)}>
-      <div className="w-full shrink-0 lg:w-[280px]">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <h2 className={sx.sectionTitle}>{title}</h2>
-          {tip && help !== tip ? <InfoTip text={tip} /> : null}
-        </div>
+    <section id={id} className={cn(sx.section, className)}>
+      <div className="min-w-0">
+        <h2 className={sx.sectionTitle}>{title}</h2>
         {help ? <p className={sx.sectionDesc}>{help}</p> : null}
       </div>
-      <div className={cn(sx.card, 'min-w-0 flex-1')}>
+      <div className={cn(sx.card, 'min-w-0')}>
         <div className="flex min-w-0 flex-col gap-4">{children}</div>
       </div>
     </section>
@@ -183,26 +264,214 @@ export function SettingsField({
   children,
   className,
   span,
+  kind = 'text',
 }: {
   label: string
-  /** @deprecated Prefer `tip`. */
   help?: string
   tip?: string
   children: ReactNode
   className?: string
   /** Span both columns of `SettingsFieldGrid` (address, description). */
   span?: 1 | 2
+  kind?: SettingsFieldKind
 }) {
   return (
-    <div className={cn(span === 2 && 'lg:col-span-2', className)}>
+    <div className={cn(span === 2 && 'min-[1024px]:col-span-2', className)}>
       <label className="block">
         <span className="inline-flex flex-wrap items-center gap-1.5">
           <span className={sx.label}>{label}</span>
           {tip ? <InfoTip text={tip} /> : null}
         </span>
-        <div className="mt-1.5">{children}</div>
-        {!tip && help ? <p className={sx.help}>{help}</p> : null}
+        <div className={cn('mt-1.5', fieldWidthClass(kind))}>{children}</div>
+        {!tip && help ? <p className={cn(sx.help, 'mt-1.5')}>{help}</p> : null}
       </label>
+    </div>
+  )
+}
+
+export function SettingsHelper({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return <p className={cn(sx.helperLine, className)}>{children}</p>
+}
+
+/** Exclusive 2–4 options inside a card. */
+export function SettingsSegmented({
+  items,
+  value,
+  onChange,
+  ariaLabel,
+  disabled,
+}: {
+  items: { id: string; label: string }[]
+  value: string
+  onChange: (id: string) => void
+  ariaLabel?: string
+  disabled?: boolean
+}) {
+  return (
+    <div className={cn(disabled && 'pointer-events-none opacity-60')}>
+      <AnimatedTabs
+        variant="track"
+        ariaLabel={ariaLabel}
+        items={items}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  )
+}
+
+export function SettingsToggleChip({
+  active,
+  onClick,
+  disabled,
+  children,
+  className,
+}: {
+  active: boolean
+  onClick: () => void
+  disabled?: boolean
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'inline-flex h-[34px] min-w-[46px] items-center justify-center rounded-[9px] px-2.5 text-button font-semibold',
+        active
+          ? 'border border-[#FDD3B8] bg-[#FFF1E8] text-[#C2410C]'
+          : 'border border-dashed border-[#d6d6d6] bg-white text-[#999] dark:border-neutral-600 dark:bg-transparent dark:text-neutral-400',
+        disabled && 'opacity-60',
+        className,
+      )}
+    >
+      {children}
+    </button>
+  )
+}
+
+export function SettingsToggleChipGroup({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  return <div className={cn('flex flex-wrap gap-1.5', className)}>{children}</div>
+}
+
+export function SettingsListChip({
+  children,
+  onRemove,
+  removeLabel,
+  disabled,
+}: {
+  children: ReactNode
+  onRemove?: () => void
+  removeLabel?: string
+  disabled?: boolean
+}) {
+  return (
+    <span className="mb-1.5 me-1.5 inline-flex h-7 items-center gap-1.5 rounded-full bg-[#f1f1f3] px-2.5 text-button font-medium dark:bg-neutral-800">
+      {children}
+      {onRemove ? (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onRemove}
+          aria-label={removeLabel}
+          className="text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+        >
+          <X className="size-3.5" />
+        </button>
+      ) : null}
+    </span>
+  )
+}
+
+export function SettingsListRow({
+  children,
+  onEdit,
+  onRemove,
+  editLabel,
+  removeLabel,
+  disabled,
+}: {
+  children: ReactNode
+  onEdit?: () => void
+  onRemove?: () => void
+  editLabel?: string
+  removeLabel?: string
+  disabled?: boolean
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[#e6e6e8] px-3 py-2 dark:border-neutral-700">
+      <div className="min-w-0 text-body-md">{children}</div>
+      <div className="flex shrink-0 items-center gap-2">
+        {onEdit ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onEdit}
+            className="text-button font-semibold text-neutral-900 underline-offset-2 hover:underline dark:text-neutral-50"
+          >
+            {editLabel ?? t('settings.common.edit')}
+          </button>
+        ) : null}
+        {onRemove ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onRemove}
+            aria-label={removeLabel ?? t('common.remove')}
+            className="text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+          >
+            <X className="size-3.5" />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+export function SettingsAddButton({
+  onClick,
+  disabled,
+  children,
+}: {
+  onClick: () => void
+  disabled?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} className={sx.btnSecondary}>
+      <Plus className="size-3.5" />
+      {children}
+    </button>
+  )
+}
+
+export function SettingsEmptyList({
+  children,
+  action,
+}: {
+  children: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-dashed border-[#dcdcde] px-3.5 py-3 text-settings-help text-[#777] dark:border-neutral-600">
+      <span className="min-w-0">{children}</span>
+      {action}
     </div>
   )
 }
@@ -227,7 +496,7 @@ export function SettingsToggleRow({
   disabled?: boolean
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3 last:border-b-0 dark:border-neutral-700">
+    <div className="flex items-center justify-between gap-4 border-b border-[#e7e7e9] py-3 last:border-b-0 dark:border-neutral-700">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={sx.label}>{label}</span>
@@ -263,8 +532,6 @@ export function SettingsToast(_props: {
   return null
 }
 
-const DIRTY_BAR_MS = 320
-
 export function SettingsDirtyBar({
   dirty,
   saving,
@@ -278,110 +545,73 @@ export function SettingsDirtyBar({
   onCancel: () => void
   onSave: () => void
   error?: string | null
-  /** Remplace le sous-texte par défaut quand dirty (ex. résumé des changements). */
   summary?: string | null
 }) {
   const { t } = useI18n()
   const open = dirty || Boolean(error)
   const isError = Boolean(error) && !dirty
-  const [mounted, setMounted] = useState(open)
-  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
-    if (open) {
-      setMounted(true)
-      const id = window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => setVisible(true))
-      })
-      return () => window.cancelAnimationFrame(id)
+    if (!dirty || saving) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault()
+        onSave()
+      }
     }
-    setVisible(false)
-    const t = window.setTimeout(() => setMounted(false), DIRTY_BAR_MS)
-    return () => window.clearTimeout(t)
-  }, [open])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dirty, saving, onSave])
 
-  if (!mounted) return null
+  if (!open) return null
 
-  // Sticky en tête de page (pas en bas) : top-0 dans le scroll de <main>.
   return (
     <div
       className={cn(
-        'sticky top-0 z-50 -mx-4 -mt-5 grid md:-mx-6 md:-mt-6 lg:-mx-8',
-        'transition-[grid-template-rows,margin] ease-[var(--motion-ease-enter)]',
-        'motion-reduce:transition-none',
-        visible ? 'mb-5 grid-rows-[1fr]' : 'mb-0 grid-rows-[0fr]',
+        'sticky bottom-0 z-40 mt-8 flex h-14 items-center justify-between gap-3',
+        'border-t bg-white px-0 shadow-[0_-6px_18px_-12px_rgba(0,0,0,0.2)]',
+        isError
+          ? 'border-red-200 dark:border-red-500/25 dark:bg-red-950'
+          : 'border-[#e7e7e9] dark:border-neutral-800 dark:bg-neutral-950',
       )}
-      style={{ transitionDuration: `${DIRTY_BAR_MS}ms` }}
       role="status"
       aria-live="polite"
-      aria-hidden={!visible}
     >
-      <div className="min-h-0 overflow-hidden">
-        <div
+      <div className="flex min-w-0 items-center gap-2">
+        <span
           className={cn(
-            'border-b px-4 py-3 backdrop-blur-xl md:px-8',
-            'transition-[opacity,transform] ease-[var(--motion-ease-enter)]',
-            'motion-reduce:transition-none',
-            visible ? 'translate-y-0 opacity-100' : '-translate-y-1.5 opacity-0',
-            isError
-              ? 'border-red-200/80 bg-red-50/90 dark:border-red-500/25 dark:bg-red-950/80'
-              : 'border-surface-border bg-surface-2/90 shadow-pop',
+            'size-2 shrink-0 rounded-full',
+            isError ? 'bg-red-500' : 'bg-[#F59E0B]',
           )}
-          style={{ transitionDuration: `${DIRTY_BAR_MS}ms` }}
-        >
-          <div className="flex w-full flex-wrap items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span
-                className={cn(
-                  'inline-flex size-7 shrink-0 items-center justify-center rounded-full',
-                  isError
-                    ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-200',
-                )}
-              >
-                <AlertTriangle className="size-3.5" strokeWidth={2} />
-              </span>
-              <div className="min-w-0">
-                <p
-                  className={cn(
-                    'text-body-md leading-5 tracking-tight',
-                    isError
-                      ? 'text-red-950 dark:text-red-50'
-                      : 'text-neutral-900 dark:text-neutral-100',
-                  )}
-                >
-                  {dirty ? t('settings.common.unsavedChanges') : t('common.error')}
-                </p>
-                {error || summary?.trim() ? (
-                  <p
-                    className={cn(
-                      'text-label-sm',
-                      isError
-                        ? 'text-red-700/90 dark:text-red-200/80'
-                        : 'text-neutral-500 dark:text-neutral-400',
-                    )}
-                  >
-                    {error ? error : summary}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" disabled={saving} onClick={onCancel}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                loading={saving}
-                disabled={!dirty}
-                onClick={onSave}
-              >
-                {t('common.save')}
-              </Button>
-            </div>
-          </div>
+        />
+        <div className="min-w-0">
+          <p
+            className={cn(
+              'truncate text-body-md',
+              isError ? 'text-red-950 dark:text-red-50' : 'text-neutral-900 dark:text-neutral-100',
+            )}
+          >
+            {dirty ? t('settings.common.unsavedChanges') : t('common.error')}
+          </p>
+          {error || summary?.trim() ? (
+            <p
+              className={cn(
+                'truncate text-settings-help',
+                isError ? 'text-red-700/90 dark:text-red-200/80' : 'text-neutral-500 dark:text-neutral-400',
+              )}
+            >
+              {error ? error : summary}
+            </p>
+          ) : null}
         </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button variant="secondary" size="sm" disabled={saving} onClick={onCancel}>
+          {t('common.cancel')}
+        </Button>
+        <Button variant="primary" size="sm" loading={saving} disabled={!dirty} onClick={onSave}>
+          {t('common.save')}
+        </Button>
       </div>
     </div>
   )

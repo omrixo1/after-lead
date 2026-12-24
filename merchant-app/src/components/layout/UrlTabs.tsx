@@ -44,6 +44,7 @@ export function UrlTabs({
   ariaLabel,
   /** Always-visible actions at the end of the tab bar row (every tab). */
   actions,
+  variant = 'underline',
   children,
 }: {
   tabs: readonly UrlTabDef[]
@@ -54,6 +55,8 @@ export function UrlTabs({
   barClassName?: string
   ariaLabel?: string
   actions?: ReactNode
+  /** Settings v2 uses the grey-track segmented control. */
+  variant?: 'underline' | 'track'
   children: (tab: string) => ReactNode
 }) {
   const [params, setParams] = useSearchParams()
@@ -79,12 +82,19 @@ export function UrlTabs({
   }
 
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col gap-4', className)}>
-      <div data-skeleton-block="tabs" className={cn('flex shrink-0 items-stretch', barClassName)}>
+    <div className={cn('flex min-h-0 flex-1 flex-col', variant === 'track' ? 'gap-0' : 'gap-4', className)}>
+      <div
+        data-skeleton-block="tabs"
+        className={cn(
+          'flex shrink-0 items-stretch',
+          variant === 'track' ? 'mt-[18px] mb-[22px] items-center' : null,
+          barClassName,
+        )}
+      >
         <AnimatedTabs
-          variant="underline"
+          variant={variant}
           ariaLabel={ariaLabel}
-          className={cn('mb-0 min-w-0 flex-1', listClassName)}
+          className={cn('mb-0 min-w-0', variant === 'underline' ? 'flex-1' : null, listClassName)}
           items={tabs.map((t) => ({ id: t.id, label: t.label, count: t.count }))}
           value={tabBarValue}
           onChange={setTab}
@@ -92,7 +102,12 @@ export function UrlTabs({
         {/* Hidden while empty so the tab bar keeps the full width. */}
         <div
           ref={setSlot}
-          className="flex shrink-0 items-center gap-1.5 border-b border-neutral-200/90 ps-2 empty:hidden dark:border-white/[0.08]"
+          className={cn(
+            'flex shrink-0 items-center gap-1.5 ps-2 empty:hidden',
+            variant === 'underline'
+              ? 'border-b border-neutral-200/90 dark:border-white/[0.08]'
+              : 'ms-auto',
+          )}
         >
           {actions}
         </div>

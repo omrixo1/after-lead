@@ -23,7 +23,6 @@ import {
 } from '@/lib/sidebar-modules'
 import {
   SettingsDirtyBar,
-  SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
@@ -125,14 +124,10 @@ export function SettingsModulesPage() {
     }
   }
 
-  if (!modules) return <SettingsPageSkeleton />
+  if (!modules) return <SettingsPageSkeleton withHeader={false} />
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader
-        title={t('settings.modules.title')}
-        tip={t('settings.modules.desc')}
-      />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 

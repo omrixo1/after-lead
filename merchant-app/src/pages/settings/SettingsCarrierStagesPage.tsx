@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Truck } from 'lucide-react'
 
-import { Button, InfoTip } from '@afterlead/ui'
+import { Button } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -13,7 +13,7 @@ import {
   CarrierStageMappingSection,
   type CarrierMappingAccount,
 } from '@/pages/apps/CarrierStageMappingSection'
-import { SettingsPageSkeleton, SettingsReadonlyBanner, sx } from '@/pages/settings/settings-ui'
+import { SettingsPageSkeleton, SettingsReadonlyBanner, SettingsSection } from '@/pages/settings/settings-ui'
 
 /**
  * « Étapes transporteurs » : correspondance statut transporteur → étape
@@ -66,11 +66,11 @@ export function SettingsCarrierStagesPage() {
     }
   }, [token, t])
 
-  if (loading) return <SettingsPageSkeleton variant="form" />
+  if (loading) return <SettingsPageSkeleton variant="form" withHeader={false} />
   if (!token) return null
 
   return (
-    <div>
+    <div className="flex flex-col">
       {!canManage ? <SettingsReadonlyBanner /> : null}
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
@@ -79,29 +79,24 @@ export function SettingsCarrierStagesPage() {
       ) : null}
 
       {accounts.length === 0 ? (
-        <div className={sx.card}>
+        <SettingsSection title={t('settings.carrierStages.noCarrier')} tip={t('settings.carrierStages.noCarrierHelp')}>
           <div className="flex items-start gap-3">
             <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300">
               <Truck className="size-4.5" />
             </span>
-            <div>
-              <h2 className="flex flex-wrap items-center gap-1.5 text-heading-lg text-neutral-900 dark:text-neutral-50">
-                {t('settings.carrierStages.noCarrier')}
-                <InfoTip text={t('settings.carrierStages.noCarrierHelp')} />
-              </h2>
-              <Button
-                type="button"
-                size="sm"
-                className="mt-3"
-                onClick={() => navigate('/app/settings/integrations')}
-              >
-                {t('settings.carrierStages.viewIntegrations')}
-              </Button>
-            </div>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => navigate('/app/settings/integrations')}
+            >
+              {t('settings.carrierStages.viewIntegrations')}
+            </Button>
           </div>
-        </div>
+        </SettingsSection>
       ) : (
-        <CarrierStageMappingSection token={token} accounts={accounts} canManage={canManage} />
+        <SettingsSection title={t('settings.workflowGroup.tab.carrierStages')} tip={t('settings.workflowGroup.desc')}>
+          <CarrierStageMappingSection token={token} accounts={accounts} canManage={canManage} />
+        </SettingsSection>
       )}
     </div>
   )

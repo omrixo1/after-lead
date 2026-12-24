@@ -39,9 +39,10 @@ import {
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
-  SettingsPageHeader,
+  SettingsAddButton,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
+  SettingsSection,
   sx,
 } from '@/pages/settings/settings-ui'
 import { Avatar } from '@/pages/settings/SettingsUsersPage'
@@ -225,30 +226,23 @@ export function SettingsTeamsPage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title={t('settings.teams.title')} tip={t('settings.teams.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
   }
-  if (loading) return <SettingsPageSkeleton variant="team" />
+  if (loading) return <SettingsPageSkeleton variant="team" withHeader={false} />
 
   return (
-    <div className={sx.page}>
-      <SettingsPageHeader
-        title={t('settings.teams.title')}
-        tip={t('settings.teams.desc')}
-        action={
-          <Button variant="primary" type="button" onClick={() => setDraft(emptyDraft())}>
-            <Plus className="size-4" />
-            {t('settings.teams.create')}
-          </Button>
-        }
-      />
+    <div className="flex flex-col">
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
       ) : null}
 
-      <div className="relative mb-4 max-w-sm">
+      <SettingsSection title={t('settings.teams.title')} tip={t('settings.teams.desc')}>
+      <div>
+        <SettingsAddButton onClick={() => setDraft(emptyDraft())}>{t('settings.teams.create')}</SettingsAddButton>
+      </div>
+      <div className="relative max-w-sm">
         <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
         <input
           type="search"
@@ -299,6 +293,7 @@ export function SettingsTeamsPage() {
           ),
         }}
       />
+      </SettingsSection>
 
       <TeamDrawer
         draft={draft}
@@ -386,14 +381,6 @@ function TeamDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.id])
 
-  if (!draft) {
-    return (
-      <Sheet open={false} onOpenChange={() => undefined}>
-        <SheetContent className="w-full sm:max-w-[480px]" />
-      </Sheet>
-    )
-  }
-
   const allOpen = Object.values(openSections).every(Boolean)
   const toggleAll = () => {
     const next = !allOpen
@@ -401,7 +388,7 @@ function TeamDrawer({
   }
 
   const grantedView = stages.filter((stage) => {
-    const row = draft.stageAccess[stage.id]
+    const row = draft?.stageAccess[stage.id]
     return row?.canView || row?.canManage
   }).length
 
@@ -453,18 +440,18 @@ function TeamDrawer({
               checked={
                 stages.length > 0 &&
                 stages.every(
-                  (stage) => draft.stageAccess[stage.id]?.canView || draft.stageAccess[stage.id]?.canManage,
+                  (stage) => draft?.stageAccess[stage.id]?.canView || draft?.stageAccess[stage.id]?.canManage,
                 )
               }
               onCheckedChange={(checked) =>
-                setAllStages(checked, stages.every((stage) => draft.stageAccess[stage.id]?.canManage) && checked)
+                setAllStages(checked, stages.every((stage) => draft?.stageAccess[stage.id]?.canManage) && checked)
               }
               aria-label={t('settings.teams.viewAll')}
             />
           ) : (
             <Switch
               size="sm"
-              checked={row.stage.id in draft.stageAccess && (draft.stageAccess[row.stage.id]?.canView || draft.stageAccess[row.stage.id]?.canManage)}
+              checked={Boolean(draft && row.stage.id in draft.stageAccess && (draft.stageAccess[row.stage.id]?.canView || draft.stageAccess[row.stage.id]?.canManage))}
               onCheckedChange={(checked) => setStage(row.stage.id, { canView: checked })}
               aria-label={t('settings.teams.viewStage', { name: stageLabel(row.stage) })}
             />
@@ -478,16 +465,16 @@ function TeamDrawer({
         cell: (row) =>
           row.rowKind === 'all' ? (
             <Switch
-              checked={stages.length > 0 && stages.every((stage) => draft.stageAccess[stage.id]?.canManage)}
+              checked={stages.length > 0 && stages.every((stage) => draft?.stageAccess[stage.id]?.canManage)}
               onCheckedChange={(checked) =>
-                setAllStages(checked || stages.every((stage) => draft.stageAccess[stage.id]?.canView), checked)
+                setAllStages(checked || stages.every((stage) => draft?.stageAccess[stage.id]?.canView), checked)
               }
               aria-label={t('settings.teams.manageAll')}
             />
           ) : (
             <Switch
               size="sm"
-              checked={draft.stageAccess[row.stage.id]?.canManage ?? false}
+              checked={draft?.stageAccess[row.stage.id]?.canManage ?? false}
               onCheckedChange={(checked) => setStage(row.stage.id, { canManage: checked })}
               aria-label={t('settings.teams.manageStage', { name: stageLabel(row.stage) })}
             />
@@ -495,6 +482,14 @@ function TeamDrawer({
       },
     ]
   }, [t, draft, stages, stageLabel])
+
+  if (!draft) {
+    return (
+      <Sheet open={false} onOpenChange={() => undefined}>
+        <SheetContent className="w-full sm:max-w-[480px]" />
+      </Sheet>
+    )
+  }
 
   async function save() {
     if (!token || !draft) return

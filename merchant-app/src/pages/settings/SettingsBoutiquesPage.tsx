@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Store } from 'lucide-react'
+import { Store } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -23,8 +23,11 @@ import {
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
+  SettingsAddButton,
+  SettingsEmptyList,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
+  SettingsSection,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -279,7 +282,7 @@ export function SettingsBoutiquesPage() {
     return cols
   }, [t, companyLabel, busyId])
 
-  if (loading) return <SettingsPageSkeleton />
+  if (loading) return <SettingsPageSkeleton withHeader={false} />
   if (!canManage) {
     return (
       <div className={sx.card}>
@@ -291,29 +294,30 @@ export function SettingsBoutiquesPage() {
   }
 
   return (
-    <div>
+    <div className="flex flex-col">
       {!canManage ? <SettingsReadonlyBanner /> : null}
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-body-md text-neutral-500 dark:text-neutral-400">
-          {t('channelsUi.shops.intro')}
-        </p>
-        <Button
-          type="button"
-          onClick={() => setDraft(EMPTY)}
-          variant="primary"
-          className="shrink-0"
-        >
-          <Plus /> {t('channelsUi.shops.new')}
-        </Button>
-      </div>
-
-      <DataTable
-        rows={items}
-        columns={columns}
-        rowKey={(b) => b.id}
-        emptyHint={t('channelsUi.shops.empty')}
-        aria-label={t('channelsUi.shops.col.shop')}
-      />
+      <SettingsSection title={t('channelsUi.tab.shops')} tip={t('channelsUi.shops.intro')}>
+        {items.length === 0 ? (
+          <SettingsEmptyList
+            action={<SettingsAddButton onClick={() => setDraft(EMPTY)}>{t('channelsUi.shops.new')}</SettingsAddButton>}
+          >
+            {t('channelsUi.shops.empty')}
+          </SettingsEmptyList>
+        ) : (
+          <>
+            <div>
+              <SettingsAddButton onClick={() => setDraft(EMPTY)}>{t('channelsUi.shops.new')}</SettingsAddButton>
+            </div>
+            <DataTable
+              rows={items}
+              columns={columns}
+              rowKey={(b) => b.id}
+              emptyHint={t('channelsUi.shops.empty')}
+              aria-label={t('channelsUi.shops.col.shop')}
+            />
+          </>
+        )}
+      </SettingsSection>
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">

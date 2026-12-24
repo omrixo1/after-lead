@@ -27,7 +27,6 @@ import {
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
-  SettingsPageHeader,
   SettingsPageSkeleton,
   SettingsSection,
   SettingsToast,
@@ -311,7 +310,7 @@ export function SettingsProfilePage() {
         <p className="text-body-md text-red-600 dark:text-red-400">{loadError}</p>
       </div>
     ) : (
-      <SettingsPageSkeleton />
+      <SettingsPageSkeleton withHeader={false} />
     )
   }
 
@@ -326,10 +325,9 @@ export function SettingsProfilePage() {
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.account.title')} />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
-      <div className={cn(sx.sections, 'mb-6')}>
+      <div className="flex flex-col">
         <SettingsSection title={t('settings.account.profileTitle')} tip={t('settings.account.profileDesc')}>
           <div className="flex flex-wrap items-center gap-3">
             {account.avatarDataUrl ? (

@@ -34,6 +34,8 @@ export function InventorySettingsShell({
 
   return (
     <>
+      {!canManage ? <SettingsReadonlyBanner /> : null}
+      <div className="flex flex-col">{children({ settings, draft, baseline })}</div>
       {canManage ? (
         <SettingsDirtyBar
           dirty={form.dirty}
@@ -42,10 +44,7 @@ export function InventorySettingsShell({
           onSave={() => void form.save()}
           error={form.error}
         />
-      ) : (
-        <SettingsReadonlyBanner />
-      )}
-      <div className="space-y-6">{children({ settings, draft, baseline })}</div>
+      ) : null}
     </>
   )
 }

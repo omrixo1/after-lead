@@ -13,10 +13,12 @@ import { RelancePlanCard } from '@/pages/settings/confirmation/relance-plan-card
 import { useConfirmationSettings } from '@/pages/settings/confirmation/use-confirmation-settings'
 import {
   SettingsDirtyBar,
+  SettingsHelper,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
   SettingsToast,
+  sx,
 } from '@/pages/settings/settings-ui'
 
 export function SettingsConfirmationResultatsPage() {
@@ -53,19 +55,12 @@ export function SettingsConfirmationResultatsPage() {
     return <SettingsReadonlyBanner />
   }
   if (loading || !settings) {
-    return <SettingsPageSkeleton variant="form" />
+    return <SettingsPageSkeleton variant="form" withHeader={false} sections={2} />
   }
 
   return (
     <>
-      <SettingsDirtyBar
-        dirty={dirty}
-        saving={saving}
-        error={error}
-        onCancel={cancel}
-        onSave={() => void save()}
-      />
-      <div id="resultats-appel" className="space-y-6">
+      <div id="resultats-appel" className="flex flex-col">
         <SettingsSection title={t('settings.relance.title')} tip={t('settings.relance.desc')}>
           <RelancePlanCard
             plan={normalizeRelancePlan(settings.relancePlan ?? defaultRelancePlan())}
@@ -88,16 +83,13 @@ export function SettingsConfirmationResultatsPage() {
           title={t('settings.outcomes.title')}
           tip={t('settings.outcomes.description')}
         >
-          <p className="mb-3 text-body-md text-neutral-500 dark:text-neutral-400">
+          <SettingsHelper>
             {t('settings.outcomes.horairesHintPrefix')}{' '}
-            <Link
-              to="/app/settings/confirmation/horaires"
-              className="font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-            >
+            <Link to="/app/settings/confirmation/horaires" className={sx.helpLink}>
               {t('settings.confirmationGroup.tab.horaires')}
             </Link>
             .
-          </p>
+          </SettingsHelper>
           <OutcomesList
             rules={settings.callOutcomeRules ?? []}
             defaults={settings.callOutcomeDefaults}
@@ -173,6 +165,13 @@ export function SettingsConfirmationResultatsPage() {
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={saving}
+        error={error}
+        onCancel={cancel}
+        onSave={() => void save()}
+      />
     </>
   )
 }

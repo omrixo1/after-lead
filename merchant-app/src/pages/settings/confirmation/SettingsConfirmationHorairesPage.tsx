@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import { Button } from '@/components/ui/button'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Time24Input } from '@/components/ui/time-24-input'
 import type { ExceptionOpening, WeekdayKey } from '@/lib/confirmation-api'
@@ -16,12 +15,20 @@ import {
 } from '@/pages/settings/confirmation/confirmation-shared'
 import { useConfirmationSettings } from '@/pages/settings/confirmation/use-confirmation-settings'
 import {
+  SettingsAddButton,
   SettingsDirtyBar,
+  SettingsEmptyList,
   SettingsField,
+  SettingsFieldGrid,
+  SettingsHelper,
+  SettingsListChip,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
   SettingsSection,
+  SettingsSegmented,
   SettingsToast,
+  SettingsToggleChip,
+  SettingsToggleChipGroup,
   sx,
 } from '@/pages/settings/settings-ui'
 
@@ -44,18 +51,21 @@ export function SettingsConfirmationHorairesPage() {
   } = useConfirmationSettings()
 
   const [closedDraft, setClosedDraft] = useState('')
+  const [closedAdding, setClosedAdding] = useState(false)
   const [excDraft, setExcDraft] = useState({ date: '', start: '', end: '' })
+  const [excAdding, setExcAdding] = useState(false)
 
   if (!canManage) {
     return <SettingsReadonlyBanner />
   }
   if (loading || !settings) {
-    return <SettingsPageSkeleton variant="form" />
+    return <SettingsPageSkeleton variant="form" withHeader={false} sections={4} />
   }
 
   const workDays = settings.workDays?.length ? settings.workDays : WEEKDAYS
   const closedDates = settings.closedDates ?? []
   const exceptionOpenings = settings.exceptionOpenings ?? []
+  const allDay = isWorkdayAllDay(settings.workdayStart, settings.workdayEnd)
 
   function toggleDay(day: WeekdayKey) {
     setSettings((s) => {
@@ -78,6 +88,7 @@ export function SettingsConfirmationHorairesPage() {
       return { ...s, closedDates: [...set].sort() }
     })
     setClosedDraft('')
+    setClosedAdding(false)
   }
 
   function removeClosed(date: string) {
@@ -101,6 +112,7 @@ export function SettingsConfirmationHorairesPage() {
       }
     })
     setExcDraft({ date: '', start: '', end: '' })
+    setExcAdding(false)
   }
 
   function removeException(date: string) {
@@ -113,98 +125,40 @@ export function SettingsConfirmationHorairesPage() {
 
   return (
     <>
-      <SettingsDirtyBar
-        dirty={dirty}
-        saving={saving}
-        error={error}
-        onCancel={cancel}
-        onSave={() => void save()}
-      />
-      <div className="space-y-6">
+      <div className="flex flex-col">
         <SettingsSection
           title={t('settings.confirmationGroup.tab.horaires')}
           tip={t('settings.confirmation.horaires.desc')}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
-            <SettingsField label={t('settings.confirmation.horaires.mode')} className="py-0 sm:col-span-2">
-              <div
-                className="inline-flex rounded-lg border border-neutral-200 bg-neutral-50 p-0.5 dark:border-neutral-700 dark:bg-neutral-950"
-                role="group"
-                aria-label={t('settings.confirmation.horaires.mode')}
-              >
-                {(
-                  [
-                    { id: 'all' as const, labelKey: 'settings.confirmation.horaires.modeAll' as const },
-                    { id: 'range' as const, labelKey: 'settings.confirmation.horaires.modeRange' as const },
-                  ] as const
-                ).map((opt) => {
-                  const allDay = isWorkdayAllDay(settings.workdayStart, settings.workdayEnd)
-                  const selected = opt.id === 'all' ? allDay : !allDay
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={!canManage}
-                      onClick={() => {
-                        setSettings((s) => {
-                          if (!s) return s
-                          if (opt.id === 'all') {
-                            return { ...s, workdayStart: ALL_DAY_START, workdayEnd: ALL_DAY_END }
-                          }
-                          const start = isWorkdayAllDay(s.workdayStart, s.workdayEnd)
-                            ? DEFAULT_RANGE_START
-                            : s.workdayStart
-                          const end =
-                            isWorkdayAllDay(s.workdayStart, s.workdayEnd) ||
-                            s.workdayEnd === ALL_DAY_END
-                              ? DEFAULT_RANGE_END
-                              : s.workdayEnd
-                          return { ...s, workdayStart: start, workdayEnd: end }
-                        })
-                      }}
-                      className={cn(
-                        'rounded-md px-3 py-1.5 text-body-sm transition-colors',
-                        selected
-                          ? 'bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-neutral-50'
-                          : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
-                        !canManage && 'opacity-60',
-                      )}
-                    >
-                      {t(opt.labelKey)}
-                    </button>
-                  )
-                })}
-              </div>
-            </SettingsField>
-            {!isWorkdayAllDay(settings.workdayStart, settings.workdayEnd) ? (
-              <>
-                <SettingsField
-                  label={t('settings.confirmation.horaires.start')}
-                  tip={t('settings.confirmation.horaires.timeHelp')}
-                  className="py-0"
-                >
-                  <Time24Input
-                    value={settings.workdayStart}
-                    disabled={!canManage}
-                    onChange={(v) => setSettings((s) => (s ? { ...s, workdayStart: v } : s))}
-                  />
-                </SettingsField>
-                <SettingsField
-                  label={t('settings.confirmation.horaires.end')}
-                  tip={t('settings.confirmation.horaires.timeHelp')}
-                  className="py-0"
-                >
-                  <Time24Input
-                    value={
-                      settings.workdayEnd === ALL_DAY_END ? DEFAULT_RANGE_END : settings.workdayEnd
+          <SettingsFieldGrid>
+            <SettingsField label={t('settings.confirmation.horaires.mode')}>
+              <SettingsSegmented
+                ariaLabel={t('settings.confirmation.horaires.mode')}
+                disabled={!canManage}
+                value={allDay ? 'all' : 'range'}
+                onChange={(id) => {
+                  setSettings((s) => {
+                    if (!s) return s
+                    if (id === 'all') {
+                      return { ...s, workdayStart: ALL_DAY_START, workdayEnd: ALL_DAY_END }
                     }
-                    disabled={!canManage}
-                    onChange={(v) => setSettings((s) => (s ? { ...s, workdayEnd: v } : s))}
-                  />
-                </SettingsField>
-              </>
-            ) : null}
-            <SettingsField label={t('settings.confirmation.horaires.timezone')} className="py-0">
+                    const start = isWorkdayAllDay(s.workdayStart, s.workdayEnd)
+                      ? DEFAULT_RANGE_START
+                      : s.workdayStart
+                    const end =
+                      isWorkdayAllDay(s.workdayStart, s.workdayEnd) || s.workdayEnd === ALL_DAY_END
+                        ? DEFAULT_RANGE_END
+                        : s.workdayEnd
+                    return { ...s, workdayStart: start, workdayEnd: end }
+                  })
+                }}
+                items={[
+                  { id: 'all', label: t('settings.confirmation.horaires.modeAll') },
+                  { id: 'range', label: t('settings.confirmation.horaires.modeRange') },
+                ]}
+              />
+            </SettingsField>
+            <SettingsField label={t('settings.confirmation.horaires.timezone')} kind="select">
               <select
                 value={settings.timezone}
                 disabled={!canManage}
@@ -224,150 +178,204 @@ export function SettingsConfirmationHorairesPage() {
                 ) : null}
               </select>
             </SettingsField>
-          </div>
-          <p className={cn(sx.help, 'mt-2')}>
-            {isWorkdayAllDay(settings.workdayStart, settings.workdayEnd)
+            {!allDay ? (
+              <>
+                <SettingsField
+                  label={t('settings.confirmation.horaires.start')}
+                  tip={t('settings.confirmation.horaires.timeHelp')}
+                  kind="time"
+                >
+                  <Time24Input
+                    value={settings.workdayStart}
+                    disabled={!canManage}
+                    onChange={(v) => setSettings((s) => (s ? { ...s, workdayStart: v } : s))}
+                    className={sx.control}
+                  />
+                </SettingsField>
+                <SettingsField
+                  label={t('settings.confirmation.horaires.end')}
+                  tip={t('settings.confirmation.horaires.timeHelp')}
+                  kind="time"
+                >
+                  <Time24Input
+                    value={
+                      settings.workdayEnd === ALL_DAY_END ? DEFAULT_RANGE_END : settings.workdayEnd
+                    }
+                    disabled={!canManage}
+                    onChange={(v) => setSettings((s) => (s ? { ...s, workdayEnd: v } : s))}
+                    className={sx.control}
+                  />
+                </SettingsField>
+              </>
+            ) : null}
+          </SettingsFieldGrid>
+          <SettingsHelper>
+            {allDay
               ? t('settings.confirmation.horaires.helpAllDay')
               : t('settings.confirmation.horaires.helpRange')}
-          </p>
-          <p className={cn(sx.help, 'mt-1')}>
+            {' · '}
             {t('settings.confirmation.horaires.linkFilePrefix')}{' '}
-            <Link
-              to="/app/settings/confirmation/file"
-              className="font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-            >
+            <Link to="/app/settings/confirmation/file" className={sx.helpLink}>
               {t('settings.confirmationGroup.tab.file')}
             </Link>
-            .
-          </p>
+          </SettingsHelper>
         </SettingsSection>
 
         <SettingsSection
           title={t('settings.confirmation.horaires.daysTitle')}
           tip={t('settings.confirmation.horaires.daysDesc')}
         >
-          <div className="flex flex-wrap gap-2">
-            {WEEKDAYS.map((day) => {
-              const on = workDays.includes(day)
-              return (
-                <button
-                  key={day}
-                  type="button"
-                  disabled={!canManage}
-                  onClick={() => toggleDay(day)}
-                  className={cn(
-                    'rounded-md border px-2.5 py-1.5 text-body-sm transition-colors',
-                    on
-                      ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
-                      : 'border-neutral-200 text-neutral-500 dark:border-neutral-700 dark:text-neutral-400',
-                  )}
-                >
-                  {t(`settings.confirmation.horaires.day.${day}`)}
-                </button>
-              )
-            })}
-          </div>
+          <SettingsToggleChipGroup>
+            {WEEKDAYS.map((day) => (
+              <SettingsToggleChip
+                key={day}
+                active={workDays.includes(day)}
+                disabled={!canManage}
+                onClick={() => toggleDay(day)}
+              >
+                {t(`settings.confirmation.horaires.day.${day}`)}
+              </SettingsToggleChip>
+            ))}
+          </SettingsToggleChipGroup>
+          <SettingsHelper>
+            {t('settings.confirmation.horaires.daysActive', { n: workDays.length })}
+          </SettingsHelper>
         </SettingsSection>
 
         <SettingsSection
           title={t('settings.confirmation.horaires.closedTitle')}
           tip={t('settings.confirmation.horaires.closedDesc')}
         >
-          <div className="flex flex-wrap items-end gap-2">
-            <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
-              <DatePicker
-                value={closedDraft}
-                disabled={!canManage}
-                onChange={setClosedDraft}
-                className={cn(sx.control, 'h-10 w-full justify-start text-start')}
-              />
-            </SettingsField>
-            <Button type="button" size="sm" disabled={!canManage || !closedDraft} onClick={addClosed}>
-              {t('settings.confirmation.horaires.addClosed')}
-            </Button>
-          </div>
           {closedDates.length ? (
-            <ul className="mt-3 space-y-1">
+            <div>
               {closedDates.map((d) => (
-                <li
+                <SettingsListChip
                   key={d}
-                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-body-md dark:border-neutral-700"
+                  disabled={!canManage}
+                  removeLabel={t('common.remove')}
+                  onRemove={canManage ? () => removeClosed(d) : undefined}
                 >
-                  <span className="tabular-nums">{d}</span>
-                  <button
-                    type="button"
-                    className="text-button text-red-600 underline"
-                    onClick={() => removeClosed(d)}
-                  >
-                    {t('common.remove')}
-                  </button>
-                </li>
+                  {d}
+                </SettingsListChip>
               ))}
-            </ul>
+            </div>
           ) : (
-            <p className={cn(sx.help, 'mt-2')}>{t('settings.confirmation.horaires.closedEmpty')}</p>
+            <SettingsEmptyList
+              action={
+                canManage ? (
+                  <SettingsAddButton onClick={() => setClosedAdding(true)}>
+                    {t('settings.common.addDate')}
+                  </SettingsAddButton>
+                ) : null
+              }
+            >
+              {t('settings.confirmation.horaires.closedEmpty')}
+            </SettingsEmptyList>
           )}
+          {closedDates.length && canManage && !closedAdding ? (
+            <div>
+              <SettingsAddButton onClick={() => setClosedAdding(true)}>
+                {t('settings.common.addDate')}
+              </SettingsAddButton>
+            </div>
+          ) : null}
+          {closedAdding ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <SettingsField label={t('settings.confirmation.horaires.closedDate')} kind="date">
+                <DatePicker
+                  value={closedDraft}
+                  disabled={!canManage}
+                  onChange={setClosedDraft}
+                  className={cn(sx.control, 'justify-start text-start')}
+                />
+              </SettingsField>
+              <SettingsAddButton disabled={!closedDraft} onClick={addClosed}>
+                {t('settings.common.add')}
+              </SettingsAddButton>
+            </div>
+          ) : null}
         </SettingsSection>
 
         <SettingsSection
           title={t('settings.confirmation.horaires.exceptionTitle')}
           tip={t('settings.confirmation.horaires.exceptionDesc')}
         >
-          <div className="grid gap-2 sm:grid-cols-4 sm:items-end">
-            <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
-              <DatePicker
-                value={excDraft.date}
-                disabled={!canManage}
-                onChange={(date) => setExcDraft((x) => ({ ...x, date }))}
-                className={cn(sx.control, 'h-10 w-full justify-start text-start')}
-              />
-            </SettingsField>
-            <SettingsField label={t('settings.confirmation.horaires.start')} className="py-0">
-              <Time24Input
-                value={excDraft.start || DEFAULT_RANGE_START}
-                disabled={!canManage}
-                onChange={(v) => setExcDraft((x) => ({ ...x, start: v }))}
-              />
-            </SettingsField>
-            <SettingsField label={t('settings.confirmation.horaires.end')} className="py-0">
-              <Time24Input
-                value={excDraft.end || DEFAULT_RANGE_END}
-                disabled={!canManage}
-                onChange={(v) => setExcDraft((x) => ({ ...x, end: v }))}
-              />
-            </SettingsField>
-            <Button type="button" size="sm" disabled={!canManage || !excDraft.date} onClick={addException}>
-              {t('settings.confirmation.horaires.addException')}
-            </Button>
-          </div>
           {exceptionOpenings.length ? (
-            <ul className="mt-3 space-y-1">
+            <div className="flex flex-col gap-2">
               {exceptionOpenings.map((e) => (
-                <li
+                <SettingsListChip
                   key={e.date}
-                  className="flex items-center justify-between rounded-md border border-neutral-200 px-2.5 py-1.5 text-body-md dark:border-neutral-700"
+                  disabled={!canManage}
+                  removeLabel={t('common.remove')}
+                  onRemove={canManage ? () => removeException(e.date) : undefined}
                 >
-                  <span className="tabular-nums">
-                    {e.date}
-                    {e.start || e.end
-                      ? ` · ${e.start ?? settings.workdayStart}–${e.end ?? settings.workdayEnd}`
-                      : ''}
-                  </span>
-                  <button
-                    type="button"
-                    className="text-button text-red-600 underline"
-                    onClick={() => removeException(e.date)}
-                  >
-                    {t('common.remove')}
-                  </button>
-                </li>
+                  {e.date}
+                  {e.start || e.end
+                    ? ` · ${e.start ?? settings.workdayStart}–${e.end ?? settings.workdayEnd}`
+                    : ''}
+                </SettingsListChip>
               ))}
-            </ul>
+            </div>
           ) : (
-            <p className={cn(sx.help, 'mt-2')}>{t('settings.confirmation.horaires.exceptionEmpty')}</p>
+            <SettingsEmptyList
+              action={
+                canManage ? (
+                  <SettingsAddButton onClick={() => setExcAdding(true)}>
+                    {t('settings.common.add')}
+                  </SettingsAddButton>
+                ) : null
+              }
+            >
+              {t('settings.confirmation.horaires.exceptionEmpty')}
+            </SettingsEmptyList>
           )}
+          {exceptionOpenings.length && canManage && !excAdding ? (
+            <div>
+              <SettingsAddButton onClick={() => setExcAdding(true)}>
+                {t('settings.common.add')}
+              </SettingsAddButton>
+            </div>
+          ) : null}
+          {excAdding ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <SettingsField label={t('settings.confirmation.horaires.closedDate')} kind="date">
+                <DatePicker
+                  value={excDraft.date}
+                  disabled={!canManage}
+                  onChange={(date) => setExcDraft((x) => ({ ...x, date }))}
+                  className={cn(sx.control, 'justify-start text-start')}
+                />
+              </SettingsField>
+              <SettingsField label={t('settings.confirmation.horaires.start')} kind="time">
+                <Time24Input
+                  value={excDraft.start || DEFAULT_RANGE_START}
+                  disabled={!canManage}
+                  onChange={(v) => setExcDraft((x) => ({ ...x, start: v }))}
+                  className={sx.control}
+                />
+              </SettingsField>
+              <SettingsField label={t('settings.confirmation.horaires.end')} kind="time">
+                <Time24Input
+                  value={excDraft.end || DEFAULT_RANGE_END}
+                  disabled={!canManage}
+                  onChange={(v) => setExcDraft((x) => ({ ...x, end: v }))}
+                  className={sx.control}
+                />
+              </SettingsField>
+              <SettingsAddButton disabled={!excDraft.date} onClick={addException}>
+                {t('settings.common.add')}
+              </SettingsAddButton>
+            </div>
+          ) : null}
         </SettingsSection>
       </div>
+      <SettingsDirtyBar
+        dirty={dirty}
+        saving={saving}
+        error={error}
+        onCancel={cancel}
+        onSave={() => void save()}
+      />
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />
       ) : null}

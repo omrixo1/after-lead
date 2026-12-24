@@ -38,6 +38,7 @@ import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-quer
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog, toast } from '@afterlead/ui'
+import { SettingsSection } from '@/pages/settings/settings-ui'
 import { isApiDown } from '@/lib/api-reachability'
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
@@ -703,15 +704,7 @@ export function ShippingCarriersTab() {
         </div>
       ) : null}
 
-      <section className="space-y-6">
-        <div>
-          <h2 className="text-heading-lg tracking-tight text-neutral-900 dark:text-neutral-100">
-            {t('livreur.settings.title')}
-          </h2>
-          <p className="mt-1 max-w-2xl text-[12.5px] leading-[18px] text-neutral-500 dark:text-neutral-400">
-            {t('livreur.settings.hint')}
-          </p>
-        </div>
+      <SettingsSection title={t('livreur.settings.title')} tip={t('livreur.settings.hint')}>
         {loading ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label={t('common.loading')}>
             {Array.from({ length: 3 }, (_, i) => (
@@ -823,7 +816,7 @@ export function ShippingCarriersTab() {
             </>
           )}
         </div>
-      </section>
+      </SettingsSection>
 
       {!loading && (centers.length > 0 || internal.length > 0) ? (
         <div className="space-y-8">

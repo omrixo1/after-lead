@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button, IconButton } from '@/components/ui/button'
@@ -10,7 +10,10 @@ import {
   type TariffZone,
 } from '@/lib/shipping-tariff-api'
 import {
+  SettingsAddButton,
+  SettingsEmptyList,
   SettingsField,
+  SettingsFieldGrid,
   SettingsSection,
   SettingsToggleRow,
   sx,
@@ -166,6 +169,7 @@ export function ShippingTariffPanel({
       <SettingsField
         label={t('settings.shipping.tariff.baseFee')}
         tip={t('settings.shipping.tariff.baseFeeHelp')}
+        kind="number"
       >
         <input
           className={sx.control}
@@ -181,12 +185,8 @@ export function ShippingTariffPanel({
           <p className="text-body-md text-neutral-800 dark:text-neutral-100">
             {t('settings.shipping.tariff.zones')}
           </p>
-          {canManage ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 gap-1 text-body-sm"
+          {canManage && draft.zones.length > 0 ? (
+            <SettingsAddButton
               onClick={() =>
                 setDraft((d) => ({
                   ...d,
@@ -194,13 +194,29 @@ export function ShippingTariffPanel({
                 }))
               }
             >
-              <Plus className="size-3.5" />
               {t('settings.shipping.tariff.addZone')}
-            </Button>
+            </SettingsAddButton>
           ) : null}
         </div>
         {draft.zones.length === 0 ? (
-          <p className="text-body-sm text-neutral-500">{t('settings.shipping.tariff.noZones')}</p>
+          <SettingsEmptyList
+            action={
+              canManage ? (
+                <SettingsAddButton
+                  onClick={() =>
+                    setDraft((d) => ({
+                      ...d,
+                      zones: [...d.zones, { governorate: '', delegation: '', deliveryFee: d.baseDeliveryFee }],
+                    }))
+                  }
+                >
+                  {t('settings.shipping.tariff.addZone')}
+                </SettingsAddButton>
+              ) : null
+            }
+          >
+            {t('settings.shipping.tariff.noZones')}
+          </SettingsEmptyList>
         ) : (
           <ul className="space-y-2">
             {draft.zones.map((z, i) => (
@@ -270,7 +286,7 @@ export function ShippingTariffPanel({
         onCheckedChange={(v) => setDraft((d) => ({ ...d, returnFeeSameAsDelivery: v }))}
       />
       {!draft.returnFeeSameAsDelivery ? (
-        <SettingsField label={t('settings.shipping.tariff.returnFee')}>
+        <SettingsField label={t('settings.shipping.tariff.returnFee')} kind="number">
           <input
             className={sx.control}
             disabled={!canManage}
@@ -281,10 +297,11 @@ export function ShippingTariffPanel({
         </SettingsField>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3">
+      <SettingsFieldGrid>
         <SettingsField
           label={t('settings.shipping.tariff.relanceFree')}
           tip={t('settings.shipping.tariff.relanceFreeHelp')}
+          kind="number"
         >
           <input
             className={sx.control}
@@ -294,7 +311,7 @@ export function ShippingTariffPanel({
             onChange={(e) => setDraft((d) => ({ ...d, relanceFreeCount: e.target.value }))}
           />
         </SettingsField>
-        <SettingsField label={t('settings.shipping.tariff.relanceFee')}>
+        <SettingsField label={t('settings.shipping.tariff.relanceFee')} kind="number">
           <input
             className={sx.control}
             disabled={!canManage}
@@ -303,11 +320,12 @@ export function ShippingTariffPanel({
             onChange={(e) => setDraft((d) => ({ ...d, relanceFee: e.target.value }))}
           />
         </SettingsField>
-      </div>
+      </SettingsFieldGrid>
 
       <SettingsField
         label={t('settings.shipping.tariff.validFrom')}
         tip={t('settings.shipping.tariff.validFromHelp')}
+        kind="date"
       >
         <input
           type="datetime-local"

@@ -53,9 +53,10 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import {
-  SettingsPageHeader,
+  SettingsAddButton,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
+  SettingsSection,
   sx,
 } from '@/pages/settings/settings-ui'
 import { canManageTeam } from '@/auth/access'
@@ -303,35 +304,21 @@ export function SettingsUsersPage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title={t('settings.users.title')} tip={t('settings.users.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
   }
-  if (loading) return <SettingsPageSkeleton variant="team" />
+  if (loading) return <SettingsPageSkeleton variant="team" withHeader={false} />
 
   return (
-    <div className={sx.page}>
-      <SettingsPageHeader
-        title={t('settings.users.title')}
-        tip={t('settings.users.desc')}
-        action={
-          <Button variant="primary" type="button" onClick={() => setDrawer({ mode: 'add' })}>
-            <Plus className="size-4" />
-            {t('settings.employee.add')}
-          </Button>
-        }
-      />
-
+    <div className="flex flex-col">
       <div className="mb-4 empty:hidden">
         <UnassignedStaffBanner inline />
       </div>
 
       {isOwner && teamAiUsage ? (
-        <section className="mb-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
-          <h3 className="text-sm font-medium">{t('assistant.teamUsage')}</h3>
-          <p className="mt-0.5 text-details text-neutral-500">{t('assistant.teamUsageHint')}</p>
-          <ul className="mt-3 divide-y divide-neutral-100 dark:divide-neutral-800">
+        <SettingsSection title={t('assistant.teamUsage')} tip={t('assistant.teamUsageHint')}>
+          <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {teamAiUsage.users.map((u) => (
               <li
                 key={u.userId}
@@ -356,7 +343,7 @@ export function SettingsUsersPage() {
               </li>
             ))}
           </ul>
-        </section>
+        </SettingsSection>
       ) : null}
       {error ? (
         <p className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-body-md text-red-800">{error}</p>
@@ -404,27 +391,36 @@ export function SettingsUsersPage() {
           })}
         </p>
       ) : null}
-      <SettingsUsersDataTable
-        rows={rows}
-        pageSize={PAGE_SIZE}
-        scores={scores}
-        storeOptions={storeOptions}
-        token={token}
-        isOwner={isOwner}
-        aiConfig={aiConfig}
-        menuFor={menuFor}
-        setMenuFor={setMenuFor}
-        setBackupsFor={setBackupsFor}
-        setDrawer={setDrawer}
-        setResetFor={setResetFor}
-        setGrantFor={setGrantFor}
-        setConfirmDeactivate={setConfirmDeactivate}
-        setInviteToRevoke={setInviteToRevoke}
-        pinTier={pinTier}
-        reload={reload}
-        setError={setError}
-        RowMenu={RowMenu}
-      />
+      <SettingsSection title={t('settings.users.title')} tip={t('settings.users.desc')}>
+        {manage ? (
+          <div>
+            <SettingsAddButton onClick={() => setDrawer({ mode: 'add' })}>
+              {t('settings.employee.add')}
+            </SettingsAddButton>
+          </div>
+        ) : null}
+        <SettingsUsersDataTable
+          rows={rows}
+          pageSize={PAGE_SIZE}
+          scores={scores}
+          storeOptions={storeOptions}
+          token={token}
+          isOwner={isOwner}
+          aiConfig={aiConfig}
+          menuFor={menuFor}
+          setMenuFor={setMenuFor}
+          setBackupsFor={setBackupsFor}
+          setDrawer={setDrawer}
+          setResetFor={setResetFor}
+          setGrantFor={setGrantFor}
+          setConfirmDeactivate={setConfirmDeactivate}
+          setInviteToRevoke={setInviteToRevoke}
+          pinTier={pinTier}
+          reload={reload}
+          setError={setError}
+          RowMenu={RowMenu}
+        />
+      </SettingsSection>
       <Dialog open={Boolean(backupsFor)} onOpenChange={(open) => !open && setBackupsFor(null)}>
         <ModalContent size="sm">
           {(() => {
