@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
+import { ConfirmProvider } from '@afterlead/ui'
 import { createBrowserRouter, Navigate, Outlet, RouterProvider } from 'react-router-dom'
 
 import { homePathForUser, isPlatformUser } from '@/auth/access'
@@ -222,5 +223,9 @@ const router = createBrowserRouter([
 ])
 
 export default function App() {
-  return <RouterProvider router={router} />
+  return (
+    <ConfirmProvider>
+      <RouterProvider router={router} />
+    </ConfirmProvider>
+  )
 }

@@ -33,8 +33,8 @@
   "pages/MerchantsPage.tsx": 76,
   "pages/MonitoringPage.tsx": 40,
   "pages/platform/AiIntentsSection.tsx": 20,
-  "pages/platform/AiPage.tsx": 61,
-  "pages/platform/ConnectionRequestsPage.tsx": 41,
-  "pages/platform/MerchantAiQuotaTab.tsx": 21,
+  "pages/platform/AiPage.tsx": 59,
+  "pages/platform/ConnectionRequestsPage.tsx": 40,
+  "pages/platform/MerchantAiQuotaTab.tsx": 19,
   "pages/platform/PlatformAdminsPage.tsx": 6
 }

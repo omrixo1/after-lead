@@ -8,6 +8,7 @@ import {
   useLocation,
   type RouteObject,
 } from 'react-router-dom'
+import { ConfirmProvider } from '@afterlead/ui'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -74,11 +75,13 @@ function Providers({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider>
       <AuthContext.Provider value={authStub}>
-        <BugReportProvider>
-          <SidebarStateProvider value={{ collapsed: false, toggle: () => undefined }}>
-            {children}
-          </SidebarStateProvider>
-        </BugReportProvider>
+        <ConfirmProvider>
+          <BugReportProvider>
+            <SidebarStateProvider value={{ collapsed: false, toggle: () => undefined }}>
+              {children}
+            </SidebarStateProvider>
+          </BugReportProvider>
+        </ConfirmProvider>
       </AuthContext.Provider>
     </TooltipProvider>
   )

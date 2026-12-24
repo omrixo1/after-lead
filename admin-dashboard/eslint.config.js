@@ -26,6 +26,9 @@ const RAW_PRIMITIVES_GUARD = [
 const ERP_BUTTON_GUARD_MSG =
   'Raw <button> is forbidden: use the universal Button / IconButton from @/components/ui/button (@afterlead/ui). See docs/UI_AUDIT.md.'
 
+const ERP_NATIVE_DIALOG_MSG =
+  'Native confirm / prompt / alert are forbidden. Use ConfirmDialog, PromptDialog, useConfirm, usePrompt or useAlert from @afterlead/ui.'
+
 const BUTTON_GUARD_SELECTOR = {
   selector: 'JSXOpeningElement[name.name="button"]',
   message: ERP_BUTTON_GUARD_MSG,
@@ -105,6 +108,18 @@ export default defineConfig([
     rules: {
       'no-restricted-imports': RAW_PRIMITIVES_GUARD,
       'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS, BUTTON_GUARD_SELECTOR],
+      'no-restricted-globals': [
+        'error',
+        { name: 'confirm', message: ERP_NATIVE_DIALOG_MSG },
+        { name: 'prompt', message: ERP_NATIVE_DIALOG_MSG },
+        { name: 'alert', message: ERP_NATIVE_DIALOG_MSG },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'confirm', message: ERP_NATIVE_DIALOG_MSG },
+        { object: 'window', property: 'prompt', message: ERP_NATIVE_DIALOG_MSG },
+        { object: 'window', property: 'alert', message: ERP_NATIVE_DIALOG_MSG },
+      ],
     },
   },
   {

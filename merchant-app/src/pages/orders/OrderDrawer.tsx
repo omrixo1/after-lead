@@ -111,6 +111,7 @@ export type OrderDrawerRow = {
   trackingNumber?: string | null
   shipmentLastError?: string | null
   shipmentSyncedAt?: string | null
+  confirmedAt?: string | null
   shortages?: Array<{
     title: string
     need: number
@@ -545,6 +546,7 @@ export function OrderDrawer({
         source: order.sourceRaw ?? order.source,
         phone: order.phone,
         shipmentSyncedAt: order.shipmentSyncedAt ?? detail?.shipmentSyncedAt,
+        confirmedAt: order.confirmedAt,
         printCount: order.printCount ?? detail?.printCount,
         fulfillmentProvider: order.fulfillmentProvider,
         packStation,
@@ -1482,9 +1484,7 @@ export function OrderDrawer({
                           variant="destructive"
                           disabled={shipBusy}
                           onSelect={() => {
-                            if (a.needsDialog || window.confirm(t('orderDrawer.destructiveConfirm'))) {
-                              onAction(a, order.internalId)
-                            }
+                            onAction(a, order.internalId)
                           }}
                         >
                           {a.label}

@@ -415,6 +415,7 @@ export class OrdersController {
       }>
       /** Status the user saw: 409 STATUS_CHANGED if the order moved since. */
       expectedStatus?: OrderStatus
+      paymentMethod?: string
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -433,6 +434,7 @@ export class OrdersController {
       source: body.source ?? 'table',
       returnDecisions: body.returnDecisions,
       callbackAt: body.callbackAt,
+      paymentMethod: body.paymentMethod,
     })
   }
 

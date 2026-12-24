@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Sparkles } from 'lucide-react'
-import { SkeletonForm } from '@afterlead/ui'
+import { SkeletonForm, usePrompt } from '@afterlead/ui'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -83,6 +84,8 @@ function ToggleRow({
 
 export function AiPage() {
   const { token } = useAuth()
+  const { t: tr } = useI18n()
+  const prompt = usePrompt()
   const qc = useQueryClient()
   const settingsQ = useQuery({
     queryKey: ['platform-ai-settings', token],
@@ -807,16 +810,23 @@ export function AiPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        const raw = window.prompt(
-                          'Quota messages mensuel (vide = plan)',
-                          String(t.override?.monthlyMessageQuota ?? ''),
-                        )
-                        if (raw === null) return
-                        tenantMut.mutate({
-                          tenantId: t.tenantId,
-                          body: {
-                            monthlyMessageQuota: raw.trim() ? Number(raw) : null,
-                          },
+                        void prompt({
+                          title: tr('dialog.quotaMessages'),
+                          label: tr('dialog.quotaMessages'),
+                          placeholder: tr('dialog.quotaMonthlyHint'),
+                          defaultValue: String(t.override?.monthlyMessageQuota ?? ''),
+                          required: false,
+                          inputType: 'number',
+                          confirmLabel: tr('common.confirm'),
+                          cancelLabel: tr('common.cancel'),
+                        }).then((raw) => {
+                          if (raw === null) return
+                          tenantMut.mutate({
+                            tenantId: t.tenantId,
+                            body: {
+                              monthlyMessageQuota: raw.trim() ? Number(raw) : null,
+                            },
+                          })
                         })
                       }}
                     >
@@ -827,16 +837,23 @@ export function AiPage() {
                       size="sm"
                       variant="outline"
                       onClick={() => {
-                        const raw = window.prompt(
-                          'Tokens / jour / utilisateur (vide = plan)',
-                          String(t.override?.dailyTokensPerUser ?? ''),
-                        )
-                        if (raw === null) return
-                        tenantMut.mutate({
-                          tenantId: t.tenantId,
-                          body: {
-                            dailyTokensPerUser: raw.trim() ? Number(raw) : null,
-                          },
+                        void prompt({
+                          title: tr('dialog.quotaTokensUser'),
+                          label: tr('dialog.quotaTokensUser'),
+                          placeholder: tr('dialog.quotaMonthlyHint'),
+                          defaultValue: String(t.override?.dailyTokensPerUser ?? ''),
+                          required: false,
+                          inputType: 'number',
+                          confirmLabel: tr('common.confirm'),
+                          cancelLabel: tr('common.cancel'),
+                        }).then((raw) => {
+                          if (raw === null) return
+                          tenantMut.mutate({
+                            tenantId: t.tenantId,
+                            body: {
+                              dailyTokensPerUser: raw.trim() ? Number(raw) : null,
+                            },
+                          })
                         })
                       }}
                     >

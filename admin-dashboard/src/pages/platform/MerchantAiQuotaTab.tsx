@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { SkeletonForm } from '@afterlead/ui'
+import { SkeletonForm, usePrompt } from '@afterlead/ui'
 import { useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -16,6 +17,8 @@ import {
 
 export function MerchantAiQuotaTab({ tenantId }: { tenantId: string }) {
   const { token } = useAuth()
+  const { t } = useI18n()
+  const prompt = usePrompt()
   const qc = useQueryClient()
   const [err, setErr] = useState<string | null>(null)
   const [bulkDaily, setBulkDaily] = useState('')
@@ -122,12 +125,19 @@ export function MerchantAiQuotaTab({ tenantId }: { tenantId: string }) {
             variant="outline"
             disabled={monthlyMut.isPending}
             onClick={() => {
-              const raw = window.prompt(
-                'Quota tokens mensuel espace (vide = plan)',
-                String(detail.override?.monthlyTokenQuota ?? ''),
-              )
-              if (raw === null) return
-              monthlyMut.mutate(raw.trim() ? Number(raw) : null)
+              void prompt({
+                title: t('dialog.quotaMonthly'),
+                label: t('dialog.quotaMonthly'),
+                placeholder: t('dialog.quotaMonthlyHint'),
+                defaultValue: String(detail.override?.monthlyTokenQuota ?? ''),
+                required: false,
+                inputType: 'number',
+                confirmLabel: t('common.confirm'),
+                cancelLabel: t('common.cancel'),
+              }).then((raw) => {
+                if (raw === null) return
+                monthlyMut.mutate(raw.trim() ? Number(raw) : null)
+              })
             }}
           >
             Override mensuel…
@@ -214,14 +224,21 @@ export function MerchantAiQuotaTab({ tenantId }: { tenantId: string }) {
                     variant="outline"
                     disabled={userMut.isPending}
                     onClick={() => {
-                      const raw = window.prompt(
-                        'Override tokens/jour (vide = hérite)',
-                        u.hasUserOverride ? String(u.dailyTokensLimit) : '',
-                      )
-                      if (raw === null) return
-                      userMut.mutate({
-                        userId: u.userId,
-                        dailyTokenQuota: raw.trim() ? Number(raw) : null,
+                      void prompt({
+                        title: t('dialog.quotaDaily'),
+                        label: t('dialog.quotaDaily'),
+                        placeholder: t('dialog.quotaDailyHint'),
+                        defaultValue: u.hasUserOverride ? String(u.dailyTokensLimit) : '',
+                        required: false,
+                        inputType: 'number',
+                        confirmLabel: t('common.confirm'),
+                        cancelLabel: t('common.cancel'),
+                      }).then((raw) => {
+                        if (raw === null) return
+                        userMut.mutate({
+                          userId: u.userId,
+                          dailyTokenQuota: raw.trim() ? Number(raw) : null,
+                        })
                       })
                     }}
                   >

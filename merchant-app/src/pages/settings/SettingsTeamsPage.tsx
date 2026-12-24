@@ -14,7 +14,7 @@ import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
+import { IndexTable as DataTable, type DataTableColumn, useConfirm } from '@afterlead/ui'
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
@@ -93,6 +93,7 @@ export function SettingsTeamsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [draft, setDraft] = useState<TeamDraft | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const confirm = useConfirm()
 
   async function reload() {
     if (!token) return
@@ -208,7 +209,16 @@ export function SettingsTeamsPage() {
                   onSelect={async () => {
                     setMenuFor(null)
                     if (!token) return
-                    if (!window.confirm(t('settings.teams.deleteConfirm', { name: team.name }))) return
+                    if (
+                      !(await confirm({
+                        title: t('settings.teams.deleteTitle', { name: team.name }),
+                        description: t('settings.teams.deleteConfirm', { name: team.name }),
+                        tone: 'danger',
+                        confirmLabel: t('common.delete'),
+                        cancelLabel: t('common.cancel'),
+                      }))
+                    )
+                      return
                     await deleteWorkTeam(token, team.id)
                     await reload()
                   }}
@@ -221,7 +231,7 @@ export function SettingsTeamsPage() {
         ),
       },
     ]
-  }, [t, menuFor, token])
+  }, [t, menuFor, token, confirm])
 
   if (!manage) {
     return (
@@ -277,7 +287,17 @@ export function SettingsTeamsPage() {
                 className="text-red-700 hover:text-red-800 dark:text-red-300"
                 onClick={async () => {
                   if (!token) return
-                  if (!window.confirm(t('settings.teams.deleteSelectedConfirm', { count: selectedTeams.length })))
+                  if (
+                    !(await confirm({
+                      title: t('settings.teams.deleteManyTitle', { count: selectedTeams.length }),
+                      description: t('settings.teams.deleteSelectedConfirm', {
+                        count: selectedTeams.length,
+                      }),
+                      tone: 'danger',
+                      confirmLabel: t('common.delete'),
+                      cancelLabel: t('common.cancel'),
+                    }))
+                  )
                     return
                   for (const team of selectedTeams) await deleteWorkTeam(token, team.id)
                   clear()
@@ -365,6 +385,7 @@ function TeamDrawer({
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
+  const confirm = useConfirm()
   const stageLabel = useStageLabel()
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ name: true, members: true, permissions: true, stages: true })
   const [memberQuery, setMemberQuery] = useState('')
@@ -512,13 +533,25 @@ function TeamDrawer({
     }
   }
 
+  async function requestClose() {
+    if (dirty) {
+      const ok = await confirm({
+        title: t('dialog.unsavedTitle'),
+        description: t('dialog.unsavedBody'),
+        confirmLabel: t('dialog.leave'),
+        cancelLabel: t('dialog.stay'),
+      })
+      if (!ok) return
+    }
+    onClose()
+  }
+
   return (
     <Sheet
       open={Boolean(draft)}
       onOpenChange={(open) => {
         if (open) return
-        if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
-        onClose()
+        void requestClose()
       }}
     >
       <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
@@ -526,8 +559,7 @@ function TeamDrawer({
           title={draft.id ? t('settings.teams.editTeam') : t('settings.teams.create')}
           description={t('settings.teams.drawerSubtitle')}
           onClose={() => {
-            if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
-            onClose()
+            void requestClose()
           }}
         />
 
@@ -759,8 +791,7 @@ function TeamDrawer({
         <ModalFooter
           cancelLabel={t('common.cancel')}
           onCancel={() => {
-            if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
-            onClose()
+            void requestClose()
           }}
           confirmLabel={t('common.save')}
           confirmDisabled={busy || !draft.name.trim()}

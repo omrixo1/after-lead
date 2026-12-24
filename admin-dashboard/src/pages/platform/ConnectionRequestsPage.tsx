@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { SkeletonTable, SkeletonCard, FilterSelect, FilterSelectItem, Checkbox } from '@afterlead/ui'
+import { SkeletonTable, SkeletonCard, FilterSelect, FilterSelectItem, Checkbox, usePrompt } from '@afterlead/ui'
 import { Check, ClipboardCopy } from 'lucide-react'
 import { shopifyUserFacingError } from '@afterlead/shared'
 
@@ -148,6 +148,7 @@ export function ConnectionRequestDetailPage() {
   const { requestId = '' } = useParams()
   const { token } = useAuth()
   const { t } = useI18n()
+  const prompt = usePrompt()
   const navigate = useNavigate()
   const [row, setRow] = useState<ConnectionRequestRow | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -231,12 +232,21 @@ export function ConnectionRequestDetailPage() {
               variant="destructive"
               disabled={busy}
               onClick={() => {
-                const reason = window.prompt('Motif du refus (optionnel)') ?? undefined
-                setBusy(true)
-                rejectConnectionRequest(token!, row.id, reason)
-                  .then(() => navigate('/requests'))
-                  .catch((err: Error) => setError(err.message))
-                  .finally(() => setBusy(false))
+                void prompt({
+                  title: t('dialog.rejectReason'),
+                  label: t('dialog.rejectReason'),
+                  placeholder: t('dialog.rejectReasonHint'),
+                  required: false,
+                  confirmLabel: t('common.confirm'),
+                  cancelLabel: t('common.cancel'),
+                }).then((reason) => {
+                  if (reason == null) return
+                  setBusy(true)
+                  rejectConnectionRequest(token!, row.id, reason.trim() || undefined)
+                    .then(() => navigate('/requests'))
+                    .catch((err: Error) => setError(err.message))
+                    .finally(() => setBusy(false))
+                })
               }}
             >
               Refuser

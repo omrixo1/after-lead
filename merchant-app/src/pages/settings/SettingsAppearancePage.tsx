@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { SegmentedControl } from '@afterlead/ui'
+import { SegmentedControl, useConfirm } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -201,6 +201,7 @@ export function SettingsAppearancePage() {
   const { t, locale: appliedLocale } = useI18n()
   const { token, user } = useAuth()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
+  const confirm = useConfirm()
   const isAdmin =
     user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
 
@@ -373,8 +374,15 @@ export function SettingsAppearancePage() {
     }
   }
 
-  function resetPersonal() {
-    if (!window.confirm(t('settings.appearance.resetConfirm'))) return
+  async function resetPersonal() {
+    if (
+      !(await confirm({
+        title: t('settings.appearance.resetConfirm'),
+        confirmLabel: t('dialog.confirm'),
+        cancelLabel: t('common.cancel'),
+      }))
+    )
+      return
     const next: PartialAppearance = { locale: appliedLocale }
     setUserDraft(next)
     applyAppearance(mergeAppearance(savedWorkspace, next))

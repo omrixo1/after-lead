@@ -1,4 +1,4 @@
-import { useMotionEnabled } from '@afterlead/ui'
+import { useConfirm, useMotionEnabled } from '@afterlead/ui'
 import {
   ChevronDown,
   FoldHorizontal,
@@ -61,6 +61,7 @@ export function AskAiPanel() {
   const session = useAskAiSession()
   const { user } = useAuth()
   const { t, locale } = useI18n()
+  const confirm = useConfirm()
   const location = useLocation()
   const motionEnabled = useMotionEnabled()
   const reduceMotion = useReducedMotion()
@@ -150,7 +151,16 @@ export function AskAiPanel() {
                           className="me-1 hidden size-7 items-center justify-center rounded-md text-red-500 hover:bg-red-50 group-hover:flex dark:hover:bg-red-950/40"
                           title={t('assistant.delete')}
                           onClick={async () => {
-                            if (!window.confirm(t('assistant.delete'))) return
+                            if (
+                              !(await confirm({
+                                title: t('assistant.deleteTitle'),
+                                description: t('assistant.delete'),
+                                tone: 'danger',
+                                confirmLabel: t('common.delete'),
+                                cancelLabel: t('common.cancel'),
+                              }))
+                            )
+                              return
                             await session.remove(h.id)
                           }}
                         >

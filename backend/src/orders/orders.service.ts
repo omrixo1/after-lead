@@ -23,7 +23,7 @@ import {
   sanitizeStageNameI18n,
 } from '@afterlead/shared'
 import { ModuleRef } from '@nestjs/core'
-import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
+import { MembershipRole, OrderCancelReason, OrderStatus, Prisma } from '@prisma/client'
 
 import {
   cleanCustomerName,
@@ -1742,6 +1742,7 @@ export class OrdersService {
     returnDecisions?: ReturnLineDecision[]
     /** ISO callback when postponing (Reporter sheet). */
     callbackAt?: string | null
+    paymentMethod?: string
   }) {
     const result = await perfStep('status.transition', () => this.transitions.transition(args.id, args.toStatus, {
       tenantId: args.tenantId,
@@ -1755,7 +1756,14 @@ export class OrdersService {
       source: args.source ?? 'table',
       returnDecisions: args.returnDecisions,
       callbackAt: args.callbackAt,
+      cancelReason: parseCancelReason(args.reason),
     }))
+    if (args.toStatus === OrderStatus.PAID && args.paymentMethod?.trim()) {
+      await this.prisma.order.updateMany({
+        where: { id: args.id, tenantId: args.tenantId },
+        data: { paymentMethod: args.paymentMethod.trim() },
+      })
+    }
     const updated = await perfStep('status.reload', () => this.prisma.order.findFirstOrThrow({
       where: { id: result.orderId, tenantId: args.tenantId },
       select: LIST_SELECT,
@@ -1799,6 +1807,7 @@ export class OrdersService {
           source: 'bulk',
           stockSettings,
           callbackAt: args.callbackAt,
+          cancelReason: parseCancelReason(args.reason),
         })
         return {
           id,
@@ -2072,9 +2081,19 @@ export class OrdersService {
     }
     const order = await this.prisma.order.findFirst({
       where: { id, tenantId },
-      select: { id: true },
+      select: { id: true, source: true, confirmedAt: true, shipmentSyncedAt: true, status: true },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
+    const source = (order.source ?? '').toLowerCase().trim()
+    const manual = source === 'manual' || source === 'test' || source === 'manual_cod'
+    const neverConfirmed =
+      order.status === OrderStatus.PENDING ||
+      order.status === OrderStatus.POSTPONED ||
+      order.status === OrderStatus.UNREACHABLE ||
+      order.status === OrderStatus.CANCELLED
+    if (!manual || order.confirmedAt || order.shipmentSyncedAt || !neverConfirmed) {
+      throw new BadRequestException('Seules les commandes manuelles jamais confirmées peuvent être supprimées')
+    }
     await this.prisma.order.delete({ where: { id } })
     return { ok: true }
   }
@@ -2806,4 +2825,14 @@ export class OrdersService {
         })),
       }
   }
+}
+
+const CANCEL_REASON_CODES = new Set<string>(Object.values(OrderCancelReason))
+
+function parseCancelReason(reason?: string): OrderCancelReason | undefined {
+  const raw = reason?.trim()
+  if (!raw) return undefined
+  const code = raw.split(':')[0]!.trim().toUpperCase()
+  if (CANCEL_REASON_CODES.has(code)) return code as OrderCancelReason
+  return OrderCancelReason.OTHER
 }

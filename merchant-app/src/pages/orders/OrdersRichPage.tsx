@@ -31,6 +31,8 @@ import {
   RollingNumber,
   Skeleton,
   toast,
+  useAlert,
+  useConfirm,
   FIRST_PAINT_ROWS,
   useAfterFirstPaint,
 } from '@afterlead/ui'
@@ -92,9 +94,12 @@ import { ChangeLivreurDialog } from '@/components/livreur/ChangeLivreurDialog'
 import { LivreurChip } from '@/components/livreur/LivreurChip'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
-import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view'
+import { scanLockText } from '@/pages/orders/label-scan-view'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
+import { CancelOrderDialog, type CancelOrderTarget } from '@/pages/orders/CancelOrderDialog'
+import { CodCollectDialog } from '@/pages/orders/CodCollectDialog'
+import { DeleteOrderDialog } from '@/pages/orders/DeleteOrderDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
 import { PostponeSheet } from '@/pages/orders/PostponeSheet'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
@@ -1821,6 +1826,18 @@ export function OrdersRichPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [reloading, setReloading] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null)
+  const [cancelDraft, setCancelDraft] = useState<{
+    ids: string[]
+    source: 'table' | 'drawer' | 'bulk'
+  } | null>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const [codDraft, setCodDraft] = useState<{
+    internalId: string
+    source: 'table' | 'drawer' | 'bulk'
+  } | null>(null)
+  const [codBusy, setCodBusy] = useState(false)
+  const confirm = useConfirm()
+  const alert = useAlert()
   /** Reporter sheet: one or many order ids + list/drawer/bulk source. */
   const [postponeDraft, setPostponeDraft] = useState<{
     ids: string[]
@@ -2843,6 +2860,7 @@ export function OrdersRichPage() {
       packStation,
       reservationMode,
       scheduleHeld: order.scheduleHeld,
+      confirmedAt: order.confirmedAt,
     }
   }
 
@@ -3193,7 +3211,12 @@ export function OrdersRichPage() {
   }
 
   /** Bulk status: rows leave the tab at once, one request, one list refresh; rollback + toast on error. */
-  async function runBulkStatus(ids: string[], apiStatus: OrderStatusApi, callbackAt?: string | null) {
+  async function runBulkStatus(
+    ids: string[],
+    apiStatus: OrderStatusApi,
+    callbackAt?: string | null,
+    reason?: string,
+  ) {
     if (!token || ids.length === 0) return
     if (apiStatus === 'POSTPONED' && !callbackAt) {
       setPostponeDraft({ ids, source: 'bulk' })
@@ -3207,7 +3230,7 @@ export function OrdersRichPage() {
     const snapshot = moveRowsOptimistic(ids.map((id) => ({ id, from: previous.get(id) ?? null, to: apiStatus })))
     const toastId = toast.loading(t('ordersUi.bulkStatusRunning', { count: ids.length }))
     try {
-      const res = await bulkPatchOrderStatus(token, ids, apiStatus, undefined, {
+      const res = await bulkPatchOrderStatus(token, ids, apiStatus, reason, {
         callbackAt: callbackAt ?? undefined,
       })
       const applied = new Map<string, Status>()
@@ -3277,6 +3300,7 @@ export function OrdersRichPage() {
     source: 'table' | 'drawer' | 'bulk' = 'table',
     reason?: string,
     callbackAt?: string | null,
+    cod?: { codAmount: number; codReference: string; paymentMethod?: string },
   ) {
     if (!token) return
     const apiStatus = UI_TO_API_STATUS[status] as OrderStatusApi | undefined
@@ -3306,14 +3330,13 @@ export function OrdersRichPage() {
         return
       }
     }
-    let cod: { codAmount?: number; codReference?: string } = {}
-    if (apiStatus === 'PAID') {
-      // Encaissement COD manuel : montant reversé + référence (responsables uniquement côté API).
-      const amountRaw = window.prompt(t('ordersUi.codAmountPrompt'))
-      if (amountRaw == null) return
-      const reference = window.prompt(t('ordersUi.codReferencePrompt'))
-      if (reference == null || !reference.trim()) return
-      cod = { codAmount: Number(amountRaw.replace(',', '.')), codReference: reference.trim() }
+    if (apiStatus === 'PAID' && !cod) {
+      setCodDraft({ internalId, source })
+      return
+    }
+    if (apiStatus === 'CANCELLED' && !reason) {
+      setCancelDraft({ ids: [internalId], source })
+      return
     }
     // The row leaves its tab and the counts move at once; a refusal puts everything back.
     const snapshot = moveRowsOptimistic([{ id: internalId, from: fromStatus, to: apiStatus }])
@@ -3401,11 +3424,7 @@ export function OrdersRichPage() {
         return
       }
       case 'cancel': {
-        if (!window.confirm(t('ordersUi.cancelOrderConfirm'))) return
-        if (order.scanLock && !window.confirm(scanLockCancelText(t, order.scanLock))) return
-        const reason = window.prompt(t('ordersUi.cancelReasonPrompt')) ?? undefined
-        void applyApiStatus(orderId, 'CANCELLED', source, reason || undefined)
-        if (source !== 'bulk' && autoAdvance) advancePending(orderId)
+        setCancelDraft({ ids: [orderId], source })
         return
       }
       case 'mark_unreachable':
@@ -3438,8 +3457,14 @@ export function OrdersRichPage() {
         void shipPrintSelected([orderId])
         return
       case 'cancel_shipment':
-        if (!window.confirm(t('ordersUi.cancelShipmentConfirm'))) return
-        void shipCancelSelected([orderId])
+        void confirm({
+          title: t('ordersUi.cancelShipmentConfirm'),
+          tone: 'danger',
+          confirmLabel: t('orderActions.cancelShipment'),
+          cancelLabel: t('common.cancel'),
+        }).then((ok) => {
+          if (ok) void shipCancelSelected([orderId])
+        })
         return
       case 'add_manifest':
         void addOrderToManifest(orderId)
@@ -3494,14 +3519,19 @@ export function OrdersRichPage() {
       setPendingDelete(ids)
       return
     }
-    if (action.destructive && action.id === 'cancel') {
-      if (!window.confirm(t('ordersUi.cancelOrdersConfirm', { count: ids.length }))) return
-      const locked = orders.filter((o) => selected.has(o.internalId) && o.scanLock)
-      if (locked.length > 0 && !window.confirm(scanLockCancelText(t, locked[0].scanLock!))) return
+    if (action.id === 'cancel') {
+      setCancelDraft({ ids, source: 'bulk' })
+      return
     }
     if (action.id === 'cancel_shipment') {
-      if (!window.confirm(t('ordersUi.cancelShipmentsConfirm', { count: ids.length }))) return
-      void shipCancelSelected()
+      void confirm({
+        title: t('ordersUi.cancelShipmentsConfirm', { count: ids.length }),
+        tone: 'danger',
+        confirmLabel: t('orderActions.cancelShipment'),
+        cancelLabel: t('common.cancel'),
+      }).then((ok) => {
+        if (ok) void shipCancelSelected()
+      })
       return
     }
     if (action.id === 'send_packing') {
@@ -4837,7 +4867,7 @@ export function OrdersRichPage() {
         ? selectedOrders
         : pageRows.filter((o) => o.status === 'confirmed' || o.status === 'stock' || o.status === 'parcel')
       if (!targets.length) {
-        window.alert(t('orders.primary.needOrders'))
+        void alert({ title: t('orders.primary.needOrders'), confirmLabel: t('dialog.ok') })
         return
       }
       setSelected(new Set(targets.map((o) => o.internalId)))
@@ -4861,7 +4891,7 @@ export function OrdersRichPage() {
         ? selectedOrders
         : pageRows.filter((o) => o.status === 'confirmed' || o.status === 'stock')
       if (!targets.length) {
-        window.alert(t('orders.primary.needOrders'))
+        void alert({ title: t('orders.primary.needOrders'), confirmLabel: t('dialog.ok') })
         return
       }
       setSelected(new Set(targets.map((o) => o.internalId)))
@@ -4887,7 +4917,7 @@ export function OrdersRichPage() {
     }
     if (stage === 'deliveryFailed') {
       navigate('/app/orders?status=deliveryFailed')
-      window.alert(t('orders.primary.relanceHint'))
+      void alert({ title: t('orders.primary.relanceHint'), confirmLabel: t('dialog.ok') })
       return
     }
     if (stage === 'returns') {
@@ -5014,8 +5044,7 @@ export function OrdersRichPage() {
         if (autoAdvance) advancePending(current.internalId)
       } else if (event.key === 'a' || event.key === 'A') {
         event.preventDefault()
-        void setStatus(current.internalId, 'cancelled')
-        if (autoAdvance) advancePending(current.internalId)
+        setCancelDraft({ ids: [current.internalId], source: 'drawer' })
       } else if (event.key === 'r' || event.key === 'R') {
         event.preventDefault()
         setPostponeDraft({ ids: [current.internalId], source: 'drawer' })
@@ -6871,24 +6900,82 @@ export function OrdersRichPage() {
         }}
       />
 
-      <ConfirmModal
+      <DeleteOrderDialog
         open={pendingDelete != null}
-        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
-        title={
-          pendingDelete && pendingDelete.length > 1
-            ? t('orders.deleteManyTitle', { count: pendingDelete.length })
-            : t('orders.deleteTitle')
-        }
-        description={
-          pendingDelete && pendingDelete.length > 1
-            ? t('orders.deleteManyBody')
-            : t('orders.deleteBody', {
-                id: orders.find((o) => o.internalId === pendingDelete?.[0])?.id ?? pendingDelete?.[0] ?? '',
-              })
-        }
-        cancelLabel={t('common.cancel')}
-        confirmLabel={t('orders.deleteConfirm')}
+        orders={(pendingDelete ?? []).map((internalId) => ({
+          id: orders.find((o) => o.internalId === internalId)?.id ?? internalId,
+        }))}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null)
+        }}
         onConfirm={() => pendingDelete && void removeIds(pendingDelete)}
+      />
+
+      <CancelOrderDialog
+        open={cancelDraft != null}
+        orders={(cancelDraft?.ids ?? [])
+          .map((internalId) => orders.find((o) => o.internalId === internalId))
+          .filter((o): o is OrderRow => Boolean(o))
+          .map(
+            (o): CancelOrderTarget => ({
+              id: o.id,
+              internalId: o.internalId,
+              customer: o.customer,
+              status: o.status,
+              scanLock: o.scanLock,
+              trackingNumber: o.trackingNumber,
+              shipmentSyncedAt: o.shipmentSyncedAt,
+              products: o.products,
+            }),
+          )}
+        busy={cancelBusy}
+        onOpenChange={(open) => {
+          if (!open && !cancelBusy) setCancelDraft(null)
+        }}
+        onConfirm={(result) => {
+          if (!cancelDraft) return
+          const { ids, source } = cancelDraft
+          setCancelBusy(true)
+          void (async () => {
+            try {
+              if (ids.length === 1) {
+                await setStatus(ids[0]!, 'cancelled', source, result.reason)
+                if (source !== 'bulk' && autoAdvance) advancePending(ids[0]!)
+              } else {
+                await runBulkStatus(ids, 'CANCELLED', undefined, result.reason)
+              }
+              if (result.cancelShipmentIds.length) await shipCancelSelected(result.cancelShipmentIds)
+              setCancelDraft(null)
+            } finally {
+              setCancelBusy(false)
+            }
+          })()
+        }}
+      />
+
+      <CodCollectDialog
+        open={codDraft != null}
+        defaultAmount={
+          orders.find((o) => o.internalId === codDraft?.internalId)?.codValue ?? 0
+        }
+        busy={codBusy}
+        onOpenChange={(open) => {
+          if (!open && !codBusy) setCodDraft(null)
+        }}
+        onConfirm={(result) => {
+          if (!codDraft) return
+          const method =
+            result.method === 'cash' ? 'CASH' : result.method === 'transfer' ? 'BANK_TRANSFER' : 'OTHER'
+          setCodBusy(true)
+          void setStatus(codDraft.internalId, 'paid', codDraft.source, undefined, undefined, {
+            codAmount: result.amount,
+            codReference: result.reference,
+            paymentMethod: method,
+          }).finally(() => {
+            setCodBusy(false)
+            setCodDraft(null)
+          })
+        }}
       />
 
       {/* Mounted from its first use (then kept, for the close animation): it renders even when closed. */}
@@ -7115,6 +7202,7 @@ export function OrdersRichPage() {
                 trackingNumber: openOrder.trackingNumber,
                 shipmentLastError: openOrder.shipmentLastError,
                 shipmentSyncedAt: openOrder.shipmentSyncedAt,
+                confirmedAt: openOrder.confirmedAt,
                 shortages: openOrder.shortages,
                 stockHoldReason: openOrder.stockHoldReason,
                 parcelWait: openOrder.parcelWait,

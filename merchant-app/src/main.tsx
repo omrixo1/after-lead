@@ -1,4 +1,4 @@
-import { MotionRoot, installColdBootEnd } from '@afterlead/ui'
+import { ConfirmProvider, MotionRoot, installColdBootEnd } from '@afterlead/ui'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -58,7 +58,9 @@ createRoot(document.getElementById('root')!).render(
         <ErrorBoundary>
           <MotionRoot>
             <AppMenuStrings>
-              <App />
+              <ConfirmProvider>
+                <App />
+              </ConfirmProvider>
             </AppMenuStrings>
           </MotionRoot>
         </ErrorBoundary>

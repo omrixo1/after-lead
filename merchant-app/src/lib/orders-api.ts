@@ -542,6 +542,7 @@ export function patchOrderStatus(
     expectedStatus?: OrderStatusApi
     /** ISO callback when status is POSTPONED (Reporter sheet). */
     callbackAt?: string | null
+    paymentMethod?: string
   },
 ) {
   return apiFetch<
@@ -562,6 +563,7 @@ export function patchOrderStatus(
       returnDecisions: extra?.returnDecisions,
       expectedStatus: extra?.expectedStatus,
       callbackAt: extra?.callbackAt,
+      paymentMethod: extra?.paymentMethod,
     }),
   })
 }

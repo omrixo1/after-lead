@@ -1,4 +1,5 @@
 import { lazy, Suspense, useLayoutEffect, type ReactNode } from 'react'
+import { ConfirmProvider } from '@afterlead/ui'
 import {
   createBrowserRouter,
   Navigate,
@@ -1518,5 +1519,9 @@ export default function App() {
     // it by now (a live workspace switch removes it from its overlay host instead).
     if (!readWorkspaceSwitching()) removeBootWorkspaceSwitchOverlay()
   }, [])
-  return <RouterProvider router={router} />
+  return (
+    <ConfirmProvider>
+      <RouterProvider router={router} />
+    </ConfirmProvider>
+  )
 }

@@ -10,6 +10,9 @@ import tseslint from 'typescript-eslint'
 const NATIVE_DATE_INPUT_MSG =
   'Native <input type="date"> is forbidden. Use DatePicker from @/components/ui/date-picker (@afterlead/ui).'
 
+const NATIVE_DIALOG_MSG =
+  'Native confirm / prompt / alert are forbidden. Use ConfirmDialog, PromptDialog, useConfirm, usePrompt or useAlert from @afterlead/ui.'
+
 export default [
   {
     files: ['**/*.{ts,tsx}'],
@@ -45,6 +48,18 @@ export default [
             'JSXOpeningElement[name.name="input"] > JSXAttribute[name.name="type"][value.value="date"]',
           message: NATIVE_DATE_INPUT_MSG,
         },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'confirm', message: NATIVE_DIALOG_MSG },
+        { name: 'prompt', message: NATIVE_DIALOG_MSG },
+        { name: 'alert', message: NATIVE_DIALOG_MSG },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'confirm', message: NATIVE_DIALOG_MSG },
+        { object: 'window', property: 'prompt', message: NATIVE_DIALOG_MSG },
+        { object: 'window', property: 'alert', message: NATIVE_DIALOG_MSG },
       ],
     },
   },

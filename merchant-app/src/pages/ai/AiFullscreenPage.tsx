@@ -1,4 +1,4 @@
-import { useMotionEnabled } from '@afterlead/ui'
+import { useConfirm, useMotionEnabled, usePrompt } from '@afterlead/ui'
 import {
   Dices,
   Minimize2,
@@ -60,6 +60,8 @@ export function AiFullscreenPage() {
     useAskAiHost()
   const session = useAskAiSession()
   const motionEnabled = useMotionEnabled()
+  const confirm = useConfirm()
+  const prompt = usePrompt()
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -332,10 +334,13 @@ export function AiFullscreenPage() {
                               className="size-7 rounded-md text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card)]"
                               title={t('assistant.rename')}
                               onClick={async () => {
-                                const next = window.prompt(
-                                  t('assistant.rename'),
-                                  h.title,
-                                )
+                                const next = await prompt({
+                                  title: t('assistant.renameTitle'),
+                                  label: t('assistant.rename'),
+                                  defaultValue: h.title,
+                                  confirmLabel: t('common.save'),
+                                  cancelLabel: t('common.cancel'),
+                                })
                                 if (!next?.trim()) return
                                 await session.rename(h.id, next.trim())
                               }}
@@ -347,7 +352,16 @@ export function AiFullscreenPage() {
                               className="size-7 rounded-md text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40"
                               title={t('assistant.delete')}
                               onClick={async () => {
-                                if (!window.confirm(t('assistant.delete'))) return
+                                if (
+                                  !(await confirm({
+                                    title: t('assistant.deleteTitle'),
+                                    description: t('assistant.delete'),
+                                    tone: 'danger',
+                                    confirmLabel: t('common.delete'),
+                                    cancelLabel: t('common.cancel'),
+                                  }))
+                                )
+                                  return
                                 await session.remove(h.id)
                                 if (h.id === routeId) navigate('/app/ai')
                               }}

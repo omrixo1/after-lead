@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
-import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
+import { IndexTable as DataTable, type DataTableColumn, useConfirm } from '@afterlead/ui'
 import { Button } from '@/components/ui/button'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -194,6 +194,7 @@ export function PosSalesPage() {
 export function PosSaleDetailPage() {
   const { id = '' } = useParams()
   const { t } = useI18n()
+  const confirm = useConfirm()
   const { token } = useAuth()
   const { can } = useMyAccess(token)
   const deviceKey = usePosDeviceKey()
@@ -242,8 +243,15 @@ export function PosSaleDetailPage() {
               type="button"
               variant="secondary"
               onClick={() => {
-                if (!token || !window.confirm(t('pos.sales.cancelConfirm'))) return
-                void cancelPosSale(token, sale.id).then((next) => setSale(next))
+                if (!token) return
+                void confirm({
+                  title: t('pos.sales.cancelConfirm'),
+                  tone: 'danger',
+                  confirmLabel: t('pos.sales.cancel'),
+                  cancelLabel: t('common.cancel'),
+                }).then((ok) => {
+                  if (ok) void cancelPosSale(token, sale.id).then((next) => setSale(next))
+                })
               }}
             >
               {t('pos.sales.cancel')}

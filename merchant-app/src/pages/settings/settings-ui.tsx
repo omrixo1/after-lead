@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -20,6 +21,7 @@ import {
   ModalFooter,
   ModalHeader,
   toast as toastApi,
+  useConfirm,
   type ModalSize,
 } from '@afterlead/ui'
 import { ChevronDown } from 'lucide-react'
@@ -634,16 +636,27 @@ export function useSettingsDirty() {
   return useContext(SettingsDirtyContext)
 }
 
-/** Warn on in-app navigation when dirty. */
+/** Warn on in-app navigation when dirty. Tab close still uses the browser beforeunload prompt. */
 export function useUnsavedGuard(dirty: boolean) {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const blocker = useBlocker(dirty)
+  const asking = useRef(false)
   useEffect(() => {
     if (blocker.state !== 'blocked') return
-    const ok = window.confirm(t('settings.common.unsavedConfirm'))
-    if (ok) blocker.proceed()
-    else blocker.reset()
-  }, [blocker, t])
+    if (asking.current) return
+    asking.current = true
+    void confirm({
+      title: t('dialog.unsavedTitle'),
+      description: t('dialog.unsavedBody'),
+      confirmLabel: t('dialog.leave'),
+      cancelLabel: t('dialog.stay'),
+    }).then((ok) => {
+      asking.current = false
+      if (ok) blocker.proceed()
+      else blocker.reset()
+    })
+  }, [blocker, confirm, t])
 
   useEffect(() => {
     if (!dirty) return

@@ -19,6 +19,7 @@ export {
   ModalFieldHelp,
   ConfirmModal,
   ConfirmDialog,
+  PromptDialog,
   Dropzone,
 } from '@afterlead/ui'
 export type { DropzoneValue } from '@afterlead/ui'

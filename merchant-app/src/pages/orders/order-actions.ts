@@ -119,6 +119,8 @@ export type OrderActionContext = {
   openManifestId?: string | null
   /** « Livrer plus tard » order held until its release day: nothing to print or prepare yet. */
   scheduleHeld?: boolean
+  /** Set once the order was confirmed. Hard delete is only for never-confirmed manual/test orders. */
+  confirmedAt?: string | null
 }
 
 const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
@@ -205,9 +207,13 @@ function isManualSource(source?: string | null): boolean {
   return s === 'manual' || s === 'test' || s === 'manual_cod'
 }
 
+const NEVER_CONFIRMED_STATUSES: OrderUiStatus[] = ['pending', 'rescheduled', 'unreachable', 'cancelled']
+
 function canDelete(order: OrderActionContext, role: MembershipRole | null | undefined): boolean {
   if (!isManager(role)) return false
   if (!isManualSource(order.source)) return false
+  if (order.confirmedAt) return false
+  if (!NEVER_CONFIRMED_STATUSES.includes(order.status)) return false
   if (POST_SHIP.includes(order.status)) return false
   if (order.shipmentSyncedAt) return false
   return true

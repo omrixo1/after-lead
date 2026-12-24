@@ -47,6 +47,7 @@ import { SHIP_I18N } from '@/lib/ship-messages'
 import { ADDRESS_I18N } from '@/lib/address-messages'
 import { ORDER_FORM_I18N } from '@/lib/order-form-messages'
 import { AUDIT_FIX_I18N } from '@/lib/audit-fix-messages'
+import { DIALOG_I18N } from '@/lib/dialog-messages'
 import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { SCAN_UI_I18N } from '@/lib/scan-messages'
 import { API_MESSAGES_I18N, STORED_REASONS_I18N } from '@/lib/api-message-dict'
@@ -778,6 +779,7 @@ const messages = {
     ...ADDRESS_I18N.fr,
     ...ORDER_FORM_I18N.fr,
     ...AUDIT_FIX_I18N.fr,
+    ...DIALOG_I18N.fr,
     ...SCAN_UI_I18N.fr,
     ...API_MESSAGES_I18N.fr,
     ...STORED_REASONS_I18N.fr,
@@ -1585,10 +1587,10 @@ const messages = {
     'orders.remove': 'Supprimer la commande',
     'orders.resetFilters': 'Réinitialiser les filtres',
     'orders.deleteTitle': 'Supprimer cette commande ?',
-    'orders.deleteBody': 'La commande #{id} quitte cette liste. Recharger la restaure.',
+    'orders.deleteBody': 'La commande #{id} sera définitivement supprimée.',
     'orders.deleteConfirm': 'Supprimer',
     'orders.deleteManyTitle': 'Supprimer {count} commandes ?',
-    'orders.deleteManyBody': 'Ces commandes quittent la liste. Recharger les restaure.',
+    'orders.deleteManyBody': 'Ces commandes seront définitivement supprimées.',
     'orders.bulkRemove': 'Supprimer la sélection',
     'orders.duplicate': 'Dupliquer',
     'orders.call': 'Appeler',
@@ -4170,6 +4172,7 @@ const messages = {
     ...ADDRESS_I18N.en,
     ...ORDER_FORM_I18N.en,
     ...AUDIT_FIX_I18N.en,
+    ...DIALOG_I18N.en,
     ...SCAN_UI_I18N.en,
     ...API_MESSAGES_I18N.en,
     ...STORED_REASONS_I18N.en,
@@ -4977,10 +4980,10 @@ const messages = {
     'orders.remove': 'Remove',
     'orders.resetFilters': 'Reset filters',
     'orders.deleteTitle': 'Remove this order?',
-    'orders.deleteBody': 'Order #{id} leaves this list. Reload brings it back.',
+    'orders.deleteBody': 'Order #{id} will be permanently deleted.',
     'orders.deleteConfirm': 'Remove',
     'orders.deleteManyTitle': 'Remove {count} orders?',
-    'orders.deleteManyBody': 'These orders leave the list. Reload brings them back.',
+    'orders.deleteManyBody': 'These orders will be permanently deleted.',
     'orders.bulkRemove': 'Remove selection',
     'orders.duplicate': 'Duplicate',
     'orders.call': 'Call',
@@ -7559,6 +7562,7 @@ const messages = {
     ...ADDRESS_I18N.ar,
     ...ORDER_FORM_I18N.ar,
     ...AUDIT_FIX_I18N.ar,
+    ...DIALOG_I18N.ar,
     ...SCAN_UI_I18N.ar,
     ...API_MESSAGES_I18N.ar,
     ...STORED_REASONS_I18N.ar,
@@ -8365,10 +8369,10 @@ const messages = {
     'orders.remove': 'إزالة',
     'orders.resetFilters': 'إعادة ضبط التصفية',
     'orders.deleteTitle': 'إزالة هذا الطلب؟',
-    'orders.deleteBody': 'الطلب #{id} يغادر هذه القائمة. إعادة التحميل تسترجعه.',
+    'orders.deleteBody': 'سيُحذف الطلب #{id} نهائياً.',
     'orders.deleteConfirm': 'إزالة',
     'orders.deleteManyTitle': 'إزالة {count} طلبات؟',
-    'orders.deleteManyBody': 'هذه الطلبات تغادر القائمة. إعادة التحميل تسترجعها.',
+    'orders.deleteManyBody': 'ستُحذف هذه الطلبات نهائياً.',
     'orders.bulkRemove': 'إزالة التحديد',
     'orders.duplicate': 'تكرار',
     'orders.call': 'اتصال',

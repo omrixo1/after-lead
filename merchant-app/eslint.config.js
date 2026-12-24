@@ -20,6 +20,9 @@ const ERP_PX_GUARD_MSG =
 const ERP_STORAGE_GUARD_MSG =
   'Use @/lib/storage (storageGet/storageSet/storageRemove) instead of touching localStorage/sessionStorage directly.'
 
+const ERP_NATIVE_DIALOG_MSG =
+  'Native confirm / prompt / alert are forbidden. Use ConfirmDialog, PromptDialog, useConfirm, usePrompt or useAlert from @afterlead/ui.'
+
 const RAW_PRIMITIVES_GUARD = [
   'error',
   {
@@ -269,11 +272,17 @@ export default defineConfig([
         'error',
         { name: 'localStorage', message: ERP_STORAGE_GUARD_MSG },
         { name: 'sessionStorage', message: ERP_STORAGE_GUARD_MSG },
+        { name: 'confirm', message: ERP_NATIVE_DIALOG_MSG },
+        { name: 'prompt', message: ERP_NATIVE_DIALOG_MSG },
+        { name: 'alert', message: ERP_NATIVE_DIALOG_MSG },
       ],
       'no-restricted-properties': [
         'error',
         { object: 'window', property: 'localStorage', message: ERP_STORAGE_GUARD_MSG },
         { object: 'window', property: 'sessionStorage', message: ERP_STORAGE_GUARD_MSG },
+        { object: 'window', property: 'confirm', message: ERP_NATIVE_DIALOG_MSG },
+        { object: 'window', property: 'prompt', message: ERP_NATIVE_DIALOG_MSG },
+        { object: 'window', property: 'alert', message: ERP_NATIVE_DIALOG_MSG },
       ],
     },
   },

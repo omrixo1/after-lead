@@ -21,6 +21,7 @@ import {
   useRetainedValue,
   FilterSelect,
   FilterSelectItem,
+  useConfirm,
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
@@ -142,6 +143,7 @@ export function WarehouseLayoutPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
   const { t } = useI18n()
+  const confirm = useConfirm()
   const { can } = useMyAccess(token)
   const canEdit = can('wms.layout') || can('inventory.adjust')
 
@@ -1646,11 +1648,18 @@ export function WarehouseLayoutPage() {
                             variant="outline"
                             disabled={!canEdit}
                             onClick={() => {
-                              if (!window.confirm(t('wms.layout.redrawConfirm'))) return
-                              setDrawPoints([])
-                              setTool('room')
-                              setSelectedWallEdge(null)
-                              setSelectedCorner(null)
+                              void confirm({
+                                title: t('wms.layout.redrawBuilding'),
+                                description: t('wms.layout.redrawConfirm'),
+                                confirmLabel: t('dialog.confirm'),
+                                cancelLabel: t('common.cancel'),
+                              }).then((ok) => {
+                                if (!ok) return
+                                setDrawPoints([])
+                                setTool('room')
+                                setSelectedWallEdge(null)
+                                setSelectedCorner(null)
+                              })
                             }}
                           >
                             {t('wms.layout.redrawBuilding')}

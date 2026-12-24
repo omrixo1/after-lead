@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 
 import { Link } from 'react-router-dom'
-import { AsyncBoundary, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { AsyncBoundary, FilterSelect, FilterSelectItem, usePrompt } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import {
   exportActivityCsv,
@@ -126,6 +126,7 @@ type SavedView = { id: string; name: string; filters: Filters }
 
 export function SettingsActivityPage() {
   const { t, locale } = useI18n()
+  const prompt = usePrompt()
   const { token, user } = useAuth()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const isOwner = user?.membershipRole === 'OWNER'
@@ -280,8 +281,13 @@ export function SettingsActivityPage() {
     }
   }
 
-  function saveView() {
-    const name = window.prompt(t('activity.saveViewPrompt'))
+  async function saveView() {
+    const name = await prompt({
+      title: t('activity.saveViewPrompt'),
+      label: t('activity.saveViewPrompt'),
+      confirmLabel: t('common.save'),
+      cancelLabel: t('common.cancel'),
+    })
     if (!name?.trim()) return
     const next = [
       ...savedViews,

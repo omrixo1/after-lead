@@ -11,6 +11,7 @@ import {
   UserRound,
 } from 'lucide-react'
 
+import { useConfirm } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { SearchResults } from '@/components/ui/search-results'
@@ -101,6 +102,7 @@ function groupCatalog(items: PosCatalogItem[]): ProductGroup[] {
 
 export function PosSellPage() {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const { token, user } = useAuth()
   const queryScope = useQueryScope()
   const { can } = useMyAccess(token)
@@ -327,8 +329,16 @@ export function PosSellPage() {
     setLines((prev) => prev.filter((l) => l.key !== key))
   }
 
-  function clearCart() {
-    if (!window.confirm(t('pos.cart.clearConfirm'))) return
+  async function clearCart() {
+    if (
+      !(await confirm({
+        title: t('pos.cart.clearConfirm'),
+        tone: 'danger',
+        confirmLabel: t('dialog.confirm'),
+        cancelLabel: t('common.cancel'),
+      }))
+    )
+      return
     setLines([])
     setDiscountKind(null)
     setDiscountValue(null)

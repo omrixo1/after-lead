@@ -83,7 +83,6 @@ describe('getOrderActions', () => {
   it('parcel mode: stock is view-only; confirmed/packing open Expédier (never pack an order)', () => {
     expect(ids('stock', 'OWNER', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
       'view',
-      'delete',
     ])
     expect(ids('confirmed', 'AGENT', { reservationMode: 'PARCEL_ONLY' })).toEqual([
       'open_ship',
@@ -200,9 +199,13 @@ describe('getOrderActions', () => {
     expect(ids('unreachable', 'AGENT')).toEqual(['view'])
   })
 
-  it('delete only for manual pre-ship manage', () => {
+  it('delete only for manual never-confirmed manage', () => {
     expect(ids('pending', 'OWNER', { source: 'shopify' })).not.toContain('delete')
     expect(ids('pending', 'OWNER', { source: 'manual' })).toContain('delete')
+    expect(ids('pending', 'OWNER', { source: 'manual', confirmedAt: '2026-01-01' })).not.toContain(
+      'delete',
+    )
+    expect(ids('confirmed', 'OWNER', { source: 'manual' })).not.toContain('delete')
     expect(
       ids('shipped', 'OWNER', { source: 'manual', shipmentSyncedAt: '2026-01-01' }),
     ).not.toContain('delete')
