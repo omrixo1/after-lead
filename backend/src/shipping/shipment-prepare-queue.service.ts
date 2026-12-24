@@ -370,7 +370,9 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
         this.kickSoon()
         return
       }
-      const tenantIds = isProductionRuntime() ? null : [...this.kickTenants]
+      // Jest shares one DB across workers: never claim every tenant, even if a spec flipped NODE_ENV.
+      const tenantIds =
+        isProductionRuntime() && !process.env.JEST_WORKER_ID ? null : [...this.kickTenants]
       this.kickTenants.clear()
       void withJobSlot('shipping.prepare.kick', () => this.drain(2, tenantIds))
         .catch((err) =>
@@ -386,7 +388,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
    * Process up to `passes` claim/process cycles. Exposed for tests
    * (call with background jobs disabled via processOnce).
    */
-  async drain(passes = 4, tenantIds: string[] | null = null): Promise<number> {
+  async drain(passes = 4, tenantIds: string[] | null = null, jobId: string | null = null): Promise<number> {
     if (tenantIds && !tenantIds.length) return 0
     if (this.busy) return 0
     this.busy = true
@@ -394,7 +396,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     try {
       await this.reclaimStuck(tenantIds)
       for (let i = 0; i < passes; i += 1) {
-        const n = await this.processOneChunk(tenantIds)
+        const n = await this.processOneChunk(tenantIds, jobId)
         if (!n) break
         processed += n
       }
@@ -404,7 +406,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     return processed
   }
 
-  /** Test helper: run until the job is terminal (or maxRounds). */
+  /** Test helper: run until the job is terminal (or maxRounds). Claims only this job's tenant so parallel e2e suites cannot steal each other's items. */
   async processUntilIdle(jobId: string, maxRounds = 500): Promise<void> {
     for (let i = 0; i < maxRounds; i += 1) {
       const job = await this.prisma.shipmentPrepareJob.findUnique({ where: { id: jobId } })
@@ -415,7 +417,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
       ) {
         return
       }
-      const n = await this.drain(4)
+      const n = await this.drain(4, [job.tenantId], jobId)
       if (!n) {
         await this.maybeCompleteJob(jobId)
         const again = await this.prisma.shipmentPrepareJob.findUnique({ where: { id: jobId } })
@@ -465,8 +467,8 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     })
   }
 
-  private async processOneChunk(tenantIds: string[] | null = null): Promise<number> {
-    const claimed = await this.claimItems(PREPARE_JOB_CHUNK, tenantIds)
+  private async processOneChunk(tenantIds: string[] | null = null, jobId: string | null = null): Promise<number> {
+    const claimed = await this.claimItems(PREPARE_JOB_CHUNK, tenantIds, jobId)
     if (!claimed.length) return 0
 
     const byJob = new Map<string, typeof claimed>()
@@ -685,7 +687,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     await this.maybeCompleteJob(job.id)
   }
 
-  private async claimItems(limit: number, tenantIds: string[] | null = null): Promise<
+  private async claimItems(limit: number, tenantIds: string[] | null = null, jobId: string | null = null): Promise<
     Array<{
       id: string
       jobId: string
@@ -719,6 +721,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
         WHERE status = 'PENDING'::"ShipmentPrepareItemStatus"
           AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= ${now})
           ${jobTenantIdSql(tenantIds, '"tenantId"')}
+          ${jobId ? Prisma.sql`AND "jobId" = ${jobId}` : Prisma.empty}
         ORDER BY "updatedAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT ${limit}
