@@ -194,7 +194,7 @@ export function AddProductPopover({
       .filter((c) => !listedAbove.has(c.variantId))
       .map((c) => rowFromCatalog(c, false))
       .filter((r) => matchesQuery(r, words))
-  }, [catalog.items, orderProducts, allSuggestionRows, words])
+  }, [catalog.items, orderProducts, suggestions.items, words])
 
   const rows: Row[] = useMemo(() => [...orderRows, ...suggestionRows, ...catalogRows], [orderRows, suggestionRows, catalogRows])
 
