@@ -14,6 +14,7 @@ import { WmsWaveBoard } from '@/pages/wms/WmsWaveBoard'
 import { PrepackStockPanel } from '@/pages/wms/handouts/PrepackStockPanel'
 import { WmsHandoutsPage } from '@/pages/wms/handouts/WmsHandoutsPage'
 import { WmsPreparationSkeleton } from '@/components/skeletons/page-skeletons'
+import { UnreleasedOrdersPanel } from '@/pages/wms/UnreleasedOrdersPanel'
 
 const CLASSIC_TABS = PREP_CLASSIC_TABS
 const PARCEL_TABS = PREP_PARCEL_TABS
@@ -49,6 +50,7 @@ export function WmsPreparationPage() {
       ) : (
         <>
           {showOverdueBanner ? <OverdueHandoutsBanner warehouseId={warehouseId} inline /> : null}
+          <UnreleasedOrdersPanel />
           <UrlTabs tabs={tabs}>
             {(active) => {
               if (parcelOnly) {

@@ -66,6 +66,7 @@ import {
 import { px, useProductsToast } from '@/pages/products/products-shared'
 import { WMS_VISUAL_DESIGNER } from '@/lib/wms-features'
 import { WmsLocationsPanel } from '@/pages/wms/WmsLocationsPanel'
+import { DelegationCombobox } from '@/components/address/DelegationCombobox'
 
 /** Warehouse list. `embedded` hides Products chrome when shown under Stock & entrepôts tabs. */
 export function LocationsPage({ embedded = false }: { embedded?: boolean } = {}) {
@@ -174,7 +175,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
   async function submitEditor() {
     if (!token || !editor) return
     const channelLocked = Boolean(boutiqueMode && editor.externalLocationId)
-    if (!channelLocked && (!editor.name?.trim() || !editor.governorate?.trim())) return
+    if (!channelLocked && (!editor.name?.trim() || !editor.governorate?.trim() || !editor.city?.trim() || !editor.address?.trim())) return
     setEdBusy(true)
     setEdError(null)
     try {
@@ -802,12 +803,13 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                     </Select>
                   </div>
                   <div>
-                    <ModalFieldLabel htmlFor="loc-city">{t('products.locations.form.city')}</ModalFieldLabel>
-                    <input
+                    <ModalFieldLabel htmlFor="loc-city">{t('address.delegation')}</ModalFieldLabel>
+                    <DelegationCombobox
                       id="loc-city"
+                      overlay
+                      governorate={editor?.governorate ?? ''}
                       value={editor?.city ?? ''}
-                      onChange={(e) => setEditor((p) => (p ? { ...p, city: e.target.value } : p))}
-                      className={px.input}
+                      onChange={(name) => setEditor((p) => (p ? { ...p, city: name } : p))}
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -883,7 +885,12 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
             confirmLabel={editor?.id ? t('products.locations.saveLocation') : t('products.locations.createLocation')}
             confirmDisabled={
               edBusy ||
-              (channelLockedEditor ? false : !editor?.name?.trim() || !editor?.governorate?.trim())
+              (channelLockedEditor
+                ? false
+                : !editor?.name?.trim() ||
+                  !editor?.governorate?.trim() ||
+                  !editor?.city?.trim() ||
+                  !editor?.address?.trim())
             }
             confirmLoading={edBusy}
             onConfirm={() => void submitEditor()}

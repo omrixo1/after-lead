@@ -28,6 +28,7 @@ export const STOCK_MOVEMENT_I18N = {
     'stock.movementKind.ADJUST': 'Ajustement inventaire',
     'stock.movementKind.DAMAGE_LOSS': 'Perte / casse',
     'stock.movementKind.INTERNAL_TRANSFER': 'Transfert interne',
+    'stock.movementKind.ORDER_RESERVATION': 'Réservation commande',
     'stock.movementKind.OTHER': 'Autre',
 
     'products.movements.exportCsv': 'Exporter CSV',
@@ -103,6 +104,7 @@ export const STOCK_MOVEMENT_I18N = {
     'stock.movementKind.ADJUST': 'Inventory adjustment',
     'stock.movementKind.DAMAGE_LOSS': 'Loss / damage',
     'stock.movementKind.INTERNAL_TRANSFER': 'Internal transfer',
+    'stock.movementKind.ORDER_RESERVATION': 'Order reservation',
     'stock.movementKind.OTHER': 'Other',
 
     'products.movements.exportCsv': 'Export CSV',
@@ -178,6 +180,7 @@ export const STOCK_MOVEMENT_I18N = {
     'stock.movementKind.ADJUST': 'تعديل جرد',
     'stock.movementKind.DAMAGE_LOSS': 'خسارة / تلف',
     'stock.movementKind.INTERNAL_TRANSFER': 'نقل داخلي',
+    'stock.movementKind.ORDER_RESERVATION': 'حجز الطلب',
     'stock.movementKind.OTHER': 'أخرى',
 
     'products.movements.exportCsv': 'تصدير CSV',

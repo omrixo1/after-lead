@@ -85,6 +85,8 @@ export type CatalogRow = {
   availability: VariantAvailability
   /** Null for a pack: sold as one unit. */
   offers: VariantOffers | null
+  isBundle?: boolean
+  kitComponentCount?: number
 }
 
 /** The whole active catalogue, in stock first (the picker filters it locally). */

@@ -51,6 +51,8 @@ type Row = {
   /** Catalogue rows come with their own offers and stock (one request); the other sections ask for them. */
   offers?: VariantOffers | null
   availability?: VariantAvailability
+  isBundle?: boolean
+  kitComponentCount?: number
 }
 
 /** Products of the current order, offered first (empty search). */
@@ -79,6 +81,8 @@ function rowFromCatalog(c: CatalogRow, upsell: boolean): Row {
     section: 'catalog',
     offers: c.offers,
     availability: c.availability,
+    isBundle: c.isBundle,
+    kitComponentCount: c.kitComponentCount,
   }
 }
 
@@ -182,7 +186,10 @@ export function AddProductPopover({
   // The whole catalogue, fetched once per opening and filtered here. What the sections above already list is not repeated.
   const catalog = useOfferCatalog(token, open)
   const catalogRows: Row[] = useMemo(() => {
-    const listedAbove = new Set([...orderProducts.map((p) => p.variantId), ...allSuggestionRows.map((r) => r.variantId)])
+    const listedAbove = new Set([
+      ...orderProducts.map((p) => p.variantId),
+      ...suggestions.items.map((p) => p.variantId),
+    ])
     return catalog.items
       .filter((c) => !listedAbove.has(c.variantId))
       .map((c) => rowFromCatalog(c, false))
@@ -377,7 +384,13 @@ export function AddProductPopover({
                         </p>
                         {row.subtitle || free != null ? (
                           <p className="truncate text-body-xs text-content-secondary" data-testid="add-product-meta">
-                            {[row.subtitle, free != null ? t('confirmationQueue.add.available', { count: free }) : null]
+                            {[
+                              row.subtitle,
+                              row.isBundle && row.kitComponentCount
+                                ? t('addProduct.kit', { n: row.kitComponentCount })
+                                : null,
+                              free != null ? t('confirmationQueue.add.available', { count: free }) : null,
+                            ]
                               .filter(Boolean)
                               .join(' · ')}
                           </p>

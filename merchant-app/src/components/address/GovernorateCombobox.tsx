@@ -1,4 +1,4 @@
-import { forwardRef, useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { forwardRef, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { canonicalGovernorate, foldGeoName, governorateLabel } from '@afterlead/shared'
 
@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { cn } from '@/lib/utils'
+
+import { AddressSearchOverlay } from './AddressSearchOverlay'
 
 /**
  * Gouvernorat picker (same combobox pattern as Délégation). Value must come from the list.
@@ -22,10 +24,12 @@ export const GovernorateCombobox = forwardRef<
     disabled?: boolean
     /** Empty-state placeholder (defaults to address.choose « Choisir… »). */
     placeholder?: string
+    overlay?: boolean
   }
->(function GovernorateCombobox({ id, value, onChange, invalid, autoFocus, disabled, placeholder }, ref) {
+>(function GovernorateCombobox({ id, value, onChange, invalid, autoFocus, disabled, placeholder, overlay = false }, ref) {
   const { t, locale } = useI18n()
   const listId = useId()
+  const innerRef = useRef<HTMLInputElement | null>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState<string | null>(null)
   const [active, setActive] = useState(0)
@@ -82,7 +86,11 @@ export const GovernorateCombobox = forwardRef<
   return (
     <div className="relative">
       <Input
-        ref={ref}
+        ref={(el) => {
+          innerRef.current = el
+          if (typeof ref === 'function') ref(el)
+          else if (ref) ref.current = el
+        }}
         id={id}
         role="combobox"
         aria-expanded={open && options.length > 0}
@@ -125,39 +133,53 @@ export const GovernorateCombobox = forwardRef<
         aria-hidden
         className="pointer-events-none absolute end-2.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400"
       />
-      {open ? (
-        <div
-          id={listId}
-          role="listbox"
-          className="absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-surface-border bg-surface-2 p-1 shadow-lg"
-        >
-          {options.length === 0 ? (
-            <p className="px-2.5 py-2 text-field text-neutral-500 dark:text-neutral-400">
-              {t('address.noDelegation')}
-            </p>
-          ) : (
-            options.map((g, i) => (
-              <Button
-                key={g}
-                type="button"
-                variant="ghost"
-                role="option"
-                aria-selected={i === current}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActive(i)}
-                onClick={() => choose(g)}
-                className={cn(
-                  'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-field font-normal text-content hover:bg-fill-hover active:bg-fill-active',
-                  i === current && 'bg-fill-hover',
-                )}
-              >
-                <Check className={cn('size-3.5 shrink-0', picked !== g && 'invisible')} />
-                <span className="truncate">{labelOf(g)}</span>
-              </Button>
-            ))
-          )}
-        </div>
-      ) : null}
+      {(() => {
+        const list = (
+          <>
+            {options.length === 0 ? (
+              <p className="px-2.5 py-2 text-field text-neutral-500 dark:text-neutral-400">
+                {t('address.noDelegation')}
+              </p>
+            ) : (
+              options.map((g, i) => (
+                <Button
+                  key={g}
+                  type="button"
+                  variant="ghost"
+                  role="option"
+                  aria-selected={i === current}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => choose(g)}
+                  className={cn(
+                    'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-start text-field font-normal text-content hover:bg-fill-hover active:bg-fill-active',
+                    i === current && 'bg-fill-hover',
+                  )}
+                >
+                  <Check className={cn('size-3.5 shrink-0', picked !== g && 'invisible')} />
+                  <span className="min-w-0 flex-1 truncate text-start">{labelOf(g)}</span>
+                </Button>
+              ))
+            )}
+          </>
+        )
+        if (overlay) {
+          return (
+            <AddressSearchOverlay open={open} anchorRef={innerRef} id={listId}>
+              <div role="listbox">{list}</div>
+            </AddressSearchOverlay>
+          )
+        }
+        return open ? (
+          <div
+            id={listId}
+            role="listbox"
+            className="absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-xl border border-surface-border bg-surface-2 p-1 shadow-lg"
+          >
+            {list}
+          </div>
+        ) : null
+      })()}
     </div>
   )
 })

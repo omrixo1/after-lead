@@ -638,8 +638,21 @@ export function endConfirmationSession(token: string) {
   return apiFetch<ConfirmationSessionState>('/confirmation/session/end', { method: 'POST', token })
 }
 
-export function fetchConfirmationNext(token: string) {
-  return apiFetch<ConfirmationNextResponse>('/confirmation/next', { token })
+export function fetchConfirmationNext(token: string, orderId?: string | null) {
+  const q = orderId?.trim() ? `?order=${encodeURIComponent(orderId.trim())}` : ''
+  return apiFetch<ConfirmationNextResponse>(`/confirmation/next${q}`, { token })
+}
+
+export type ConfirmationBootResponse = {
+  session: ConfirmationSessionState
+  next: ConfirmationNextResponse | null
+  elapsedMs: number
+}
+
+/** Session + first (or requested) card in one round trip. */
+export function fetchConfirmationBoot(token: string, orderId?: string | null) {
+  const q = orderId?.trim() ? `?order=${encodeURIComponent(orderId.trim())}` : ''
+  return apiFetch<ConfirmationBootResponse>(`/confirmation/boot${q}`, { token })
 }
 
 /** The order after the current one (N+1), reserved and fully loaded: shown the instant the current one is done. */

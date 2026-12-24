@@ -661,6 +661,9 @@ const messages = {
     'merchants.access.inviteHint':
       'Lien valable 7 jours pour choisir son mot de passe (comportement actuel).',
     'merchants.create.description': 'Crée le tenant, la boutique et le compte propriétaire.',
+    'merchants.create.gov': 'Gouvernorat de l’entrepôt',
+    'merchants.create.city': 'Délégation de l’entrepôt',
+    'merchants.create.address': 'Adresse de l’entrepôt',
     'merchants.credentials.title': 'Identifiants à transmettre',
     'merchants.credentials.loginUrl': 'URL de connexion',
     'merchants.credentials.email': 'E-mail',
@@ -1344,6 +1347,9 @@ const messages = {
     'merchants.access.inviteHint':
       'Link valid for 7 days so they can choose their password (current flow).',
     'merchants.create.description': 'Creates the tenant, storefront, and owner account.',
+    'merchants.create.gov': 'Warehouse governorate',
+    'merchants.create.city': 'Warehouse delegation',
+    'merchants.create.address': 'Warehouse address',
     'merchants.credentials.title': 'Credentials to share',
     'merchants.credentials.loginUrl': 'Login URL',
     'merchants.credentials.email': 'Email',
@@ -2027,6 +2033,9 @@ const messages = {
     'merchants.access.inviteHint':
       'رابط صالح 7 أيام لاختيار كلمة المرور (السلوك الحالي).',
     'merchants.create.description': 'ينشئ المستأجر والمتجر وحساب المالك.',
+    'merchants.create.gov': 'ولاية المستودع',
+    'merchants.create.city': 'معتمدية المستودع',
+    'merchants.create.address': 'عنوان المستودع',
     'merchants.credentials.title': 'بيانات للاشتراك',
     'merchants.credentials.loginUrl': 'رابط الدخول',
     'merchants.credentials.email': 'البريد',

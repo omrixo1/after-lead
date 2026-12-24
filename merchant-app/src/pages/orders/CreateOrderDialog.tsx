@@ -78,7 +78,6 @@ export function CreateOrderDialog({
     governorate: address.shippingGov || null,
     delegation: address.shippingCity || null,
   })
-  // Regressed in 3e2fe301 (?? 0 while feeQ loads / returns 0). Always fall back to DEFAULT_DELIVERY_FEE_TND.
   const shownFee = manualCreateOrderDeliveryFee({ typedFee: fee, apiFee: feeQ.data?.fee })
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0)
   const discount = lines.reduce((s, l) => s + (l.discountAmount ?? 0), 0)
@@ -191,9 +190,9 @@ export function CreateOrderDialog({
           onClose={() => onOpenChange(false)}
         />
         <ModalBody>
-          {stores.length > 1 ? (
+          {stores.length >= 1 ? (
             <div className="max-w-xs">
-              <ModalFieldLabel>{t('orderForm.store')}</ModalFieldLabel>
+              <ModalFieldLabel>{t('orderForm.channel')}</ModalFieldLabel>
               <Select
                 value={storeId || defaultStoreId || stores[0]?.id || ''}
                 onValueChange={setStoreId}

@@ -64,7 +64,7 @@ describe('moveCounts', () => {
 })
 
 describe('applyStatusMoves', () => {
-  it('removes the row from the tab it no longer belongs to and moves the counts at once', () => {
+  it('removes the row from the tab it no longer belongs to and leaves counts for the server', () => {
     const { qc, pendingKey, allKey, countsKey, filteredCountsKey } = setup()
     applyStatusMoves(qc, scope, [{ id: 'a', from: 'PENDING', to: 'CONFIRMED' }], {
       countsMatch: (f) => Object.keys(f).length === 0,
@@ -74,12 +74,11 @@ describe('applyStatusMoves', () => {
     expect(pending.total).toBe(1)
     // « Toutes » keeps the row and shows its new status in place.
     expect(qc.getQueryData<OrdersListResponse>(allKey)!.items.find((r) => r.id === 'a')?.status).toBe('CONFIRMED')
-    expect(qc.getQueryData<OrdersCountsResponse>(countsKey)!.byStatus).toMatchObject({ PENDING: 1, CONFIRMED: 2 })
-    // Another view's counts are left to the server recount.
+    expect(qc.getQueryData<OrdersCountsResponse>(countsKey)!.byStatus).toMatchObject({ PENDING: 2, CONFIRMED: 1 })
     expect(qc.getQueryData<OrdersCountsResponse>(filteredCountsKey)!.byStatus.PENDING).toBe(1)
   })
 
-  it('rolls everything back on error', () => {
+  it('rolls the row back on error without having moved counts', () => {
     const { qc, pendingKey, countsKey } = setup()
     const snapshot = applyStatusMoves(qc, scope, [{ id: 'a', from: 'PENDING', to: 'CANCELLED' }], {
       countsMatch: () => true,
@@ -100,10 +99,10 @@ describe('applyStatusMoves', () => {
 })
 
 describe('applyRemoteCountsMove', () => {
-  it('moves only the unfiltered counts', () => {
+  it('does not optimistic-shift counts; the server recount is the source of truth', () => {
     const { qc, countsKey, filteredCountsKey } = setup()
     applyRemoteCountsMove(qc, scope, 'PENDING', 'CANCELLED')
-    expect(qc.getQueryData<OrdersCountsResponse>(countsKey)!.byStatus).toMatchObject({ PENDING: 1, CANCELLED: 1 })
+    expect(qc.getQueryData<OrdersCountsResponse>(countsKey)!.byStatus).toMatchObject({ PENDING: 2, CONFIRMED: 1 })
     expect(qc.getQueryData<OrdersCountsResponse>(filteredCountsKey)!.byStatus.PENDING).toBe(1)
   })
 })

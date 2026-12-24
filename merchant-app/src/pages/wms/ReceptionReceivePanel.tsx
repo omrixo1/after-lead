@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { History, PackagePlus } from 'lucide-react'
-import { Button, PageHeader, SegmentedControl, toast } from '@afterlead/ui'
+import { Button, PageHeader, SegmentedControl, SkeletonBar, skeletonRootClass, toast } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -12,6 +13,8 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { ReceiptsPage } from '@/pages/products/ProcurementPages'
 import { StockActionsDialogs, type StockInitialLine } from '@/pages/products/StockActionsDialogs'
+import { fetchRecentReceipts } from '@/lib/inventory-api'
+import { queryKeys } from '@/lib/query-keys'
 
 type ReceiveMode = 'po' | 'libre'
 
@@ -107,6 +110,7 @@ export function ReceptionReceivePanel() {
               </Link>
             </Button>
           </div>
+          <RecentReceipts token={token} warehouseId={settingsQ.data?.defaultWarehouse?.id} />
         </section>
       )}
 
@@ -116,6 +120,7 @@ export function ReceptionReceivePanel() {
           open={freeOpen ? 'receive' : null}
           initialLines={freeLines}
           defaultWarehouseId={settingsQ.data?.defaultWarehouse?.id}
+          locationsOn={settingsQ.data?.wmsEnabled !== false}
           onClose={closeFree}
           onDone={() => {
             closeFree()
@@ -136,6 +141,46 @@ export function ReceptionReceivePanel() {
           }
         />
       ) : null}
+    </div>
+  )
+}
+
+function RecentReceipts({ token, warehouseId }: { token: string | null; warehouseId?: string }) {
+  const { t } = useI18n()
+  const scope = useQueryScope()
+  const q = useQuery({
+    queryKey: scope
+      ? [...queryKeys.orders.all(scope), 'receive-recent', warehouseId ?? 'all']
+      : ['receive-recent', 'off'],
+    queryFn: () => fetchRecentReceipts(token!, warehouseId),
+    enabled: Boolean(token && scope),
+    staleTime: 15_000,
+  })
+  const items = q.data?.items ?? []
+  const pending = q.isPending && !q.data
+  return (
+    <div className="mt-4">
+      <h3 className="text-heading-md text-content">{t('reception.libre.recent')}</h3>
+      {pending ? (
+        <div className={skeletonRootClass}>
+          <SkeletonBar className="mt-2 h-4 w-2/3" />
+          <SkeletonBar className="mt-2 h-4 w-1/2" />
+        </div>
+      ) : items.length === 0 ? (
+        <p className="mt-2 text-body-sm text-content-secondary">{t('reception.libre.recentEmpty')}</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-surface-border-subtle">
+          {items.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 py-2 text-body-sm">
+              <span className="truncate text-content">
+                {r.productTitle}
+                {r.variantTitle ? ` · ${r.variantTitle}` : ''}
+              </span>
+              <span className="tabular-nums text-content-secondary">+{r.qty}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

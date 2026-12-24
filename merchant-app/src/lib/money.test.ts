@@ -34,11 +34,9 @@ describe('manualCreateOrderDeliveryFee', () => {
     expect(manualCreateOrderDeliveryFee({ typedFee: 8.5, apiFee: 7 })).toBe(8.5)
   })
 
-  it('falls back to DEFAULT_DELIVERY_FEE_TND while the API fee is loading or 0', () => {
-    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: undefined })).toBe(
-      DEFAULT_DELIVERY_FEE_TND,
-    )
-    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: 0 })).toBe(DEFAULT_DELIVERY_FEE_TND)
+  it('uses the brand / workspace fee including 0, and 0 while the API fee is loading', () => {
+    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: undefined })).toBe(0)
+    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: 0 })).toBe(0)
     expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: 9 })).toBe(9)
   })
 })

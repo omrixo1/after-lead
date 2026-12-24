@@ -44,6 +44,7 @@ import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { useI18n } from '@/lib/i18n'
+import { kitCompositionLabel, kitReservationState } from '@/lib/kit-line'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import {
   fetchOrderTimeline,
@@ -754,6 +755,10 @@ export function OrderDrawer({
     return t('orderDrawer.unitsInStock', { count: counts.unitsInStock })
   }
 
+  function kitComposition(components: Array<{ title?: string; qty?: number; componentTitle?: string }>) {
+    return kitCompositionLabel(components)
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -1075,8 +1080,19 @@ export function OrderDrawer({
                               preparedRow.parcelReady >= preparedRow.parcelNeed &&
                               preparedRow.parcelNeed > 0,
                           )
-                          const shelfHint =
-                            showLinePreparedChip && !parcelOnly && !stockPreviewLoading
+                          const kitReserved = kitReservationState(order?.status) === 'reserved'
+                          const shelfHint = p.isBundle
+                            ? [
+                                kitComposition(p.bundleComponents ?? []),
+                                stockPreviewLoading
+                                  ? null
+                                  : kitReserved
+                                    ? t('orderDrawer.kitReserved')
+                                    : t('orderDrawer.kitAwaiting'),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : showLinePreparedChip && !parcelOnly && !stockPreviewLoading
                               ? preparedRow
                                 ? preparedStockLineLabel(preparedRow)
                                 : (p.stock?.label ?? null)

@@ -26,12 +26,14 @@ import {
 import {
   adjustStock,
   fetchWarehouses,
+  fetchWmsTree,
   importStockCsv,
   receiveStock,
   searchVariants,
   transferStock,
   type VariantSearchHit,
   type WarehouseRow,
+  type WmsTreeLocation,
 } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -68,6 +70,8 @@ type LineDraft = {
    * adjust : nouvelle quantité absolue (≥ 0).
    */
   qty: number
+  unitCost: string
+  locationId: string
 }
 
 export type StockInitialLine = {
@@ -92,6 +96,7 @@ type Props = {
   lockedReason?: string | null
   initialLines?: StockInitialLine[]
   defaultWarehouseId?: string | null
+  locationsOn?: boolean
 }
 
 function availIn(
@@ -111,6 +116,7 @@ export function StockActionsDialogs({
   lockedReason,
   initialLines,
   defaultWarehouseId,
+  locationsOn,
 }: Props) {
   const { t } = useI18n()
   const [lines, setLines] = useState<LineDraft[]>([])
@@ -124,12 +130,13 @@ export function StockActionsDialogs({
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
+  const [shelves, setShelves] = useState<WmsTreeLocation[]>([])
   const searchRef = useRef<HTMLInputElement>(null)
 
   const mode = useRetainedValue(open)
   const isDrawer = open === 'receive' || open === 'adjust' || open === 'transfer'
   const multiWh = warehouses.length > 1
-  const showWhSelect = open === 'receive' || open === 'adjust' ? multiWh : false
+  const showWhSelect = open === 'receive' || (open === 'adjust' && multiWh)
   const sourceWhId = open === 'transfer' ? fromId : fromId
 
   const variantSearch = useVariantSearch({
@@ -164,10 +171,24 @@ export function StockActionsDialogs({
     setNoteOpen(false)
     setAdjustReason(ADJUST_REASON_IDS.inventory)
     setError(null)
+    setShelves([])
     if (isDrawer) {
       window.setTimeout(() => searchRef.current?.focus(), 80)
     }
   }, [open, token, defaultWarehouseId, isDrawer])
+
+  useEffect(() => {
+    if (open !== 'receive' || !locationsOn || !fromId) {
+      setShelves([])
+      return
+    }
+    void fetchWmsTree(token, fromId)
+      .then((tree) => {
+        const locs = tree.zones.flatMap((z) => z.locations).filter((l) => l.pickable !== false)
+        setShelves(locs)
+      })
+      .catch(() => setShelves([]))
+  }, [open, locationsOn, fromId, token])
 
   // Préremplir lignes une fois l’entrepôt source connu.
   useEffect(() => {
@@ -197,6 +218,8 @@ export function StockActionsDialogs({
               open === 'adjust'
                 ? Math.max(0, Math.trunc(l.qty ?? src))
                 : Math.max(1, Math.trunc(l.qty ?? 1)),
+            unitCost: '',
+            locationId: '',
           }
         }),
     )
@@ -289,6 +312,8 @@ export function StockActionsDialogs({
           sourceAvailable: srcAvail,
           destAvailable: availIn(hit.byWarehouse, toId, 0),
           qty: open === 'adjust' ? srcAvail : 1,
+          unitCost: '',
+          locationId: '',
         },
       ]
     })
@@ -361,15 +386,22 @@ export function StockActionsDialogs({
         return
       }
       if (open === 'receive') {
+        const t0 = performance.now()
         const parsed = lines.map((l) => ({
           variantId: l.variantId,
           qty: Math.max(1, Math.trunc(l.qty)),
+          ...(l.unitCost.trim() && Number.isFinite(Number(l.unitCost))
+            ? { unitCost: Number(l.unitCost) }
+            : {}),
+          ...(l.locationId ? { locationId: l.locationId } : {}),
         }))
-        await receiveStock(token, {
+        const res = await receiveStock(token, {
           lines: parsed,
           reason: reason || undefined,
           warehouseId: fromId || undefined,
         })
+        const elapsed = Math.round(performance.now() - t0)
+        console.info(`[receive] client ${elapsed}ms server ${res.elapsedMs ?? '—'}ms`)
         onDone({ kind: 'receive', totalUnits: totals.units })
         onClose()
         return
@@ -577,7 +609,9 @@ export function StockActionsDialogs({
 
           {showWhSelect ? (
             <div>
-              <ModalFieldLabel>{t('productsUi.stock.warehouse')}</ModalFieldLabel>
+              <ModalFieldLabel>
+                {open === 'receive' ? t('reception.libre.warehouse') : t('productsUi.stock.warehouse')}
+              </ModalFieldLabel>
               <Select value={fromId || undefined} onValueChange={setFromId}>
                 <SelectTrigger className="h-10 w-full">
                   <SelectValue />
@@ -768,6 +802,43 @@ export function StockActionsDialogs({
                           )
                         }}
                       />
+                      {mode === 'receive' ? (
+                        <input
+                          className={cn(sx.control, 'h-8 w-24 px-2 tabular-nums')}
+                          inputMode="decimal"
+                          placeholder={t('reception.libre.unitCost')}
+                          aria-label={t('reception.libre.unitCost')}
+                          value={line.unitCost}
+                          onChange={(e) =>
+                            setLines((prev) =>
+                              prev.map((l) =>
+                                l.variantId === line.variantId ? { ...l, unitCost: e.target.value } : l,
+                              ),
+                            )
+                          }
+                        />
+                      ) : null}
+                      {mode === 'receive' && locationsOn && shelves.length ? (
+                        <Select
+                          value={line.locationId || undefined}
+                          onValueChange={(next) =>
+                            setLines((prev) =>
+                              prev.map((l) => (l.variantId === line.variantId ? { ...l, locationId: next } : l)),
+                            )
+                          }
+                        >
+                          <SelectTrigger className="h-8 w-32">
+                            <SelectValue placeholder={t('reception.libre.shelf')} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {shelves.map((s) => (
+                              <SelectItem key={s.id} value={s.id}>
+                                {s.code}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : null}
                       <button
                         type="button"
                         className={cn(btnSecondary, 'size-8 p-0')}

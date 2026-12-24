@@ -45,6 +45,7 @@ import { EXPEDITION_I18N } from '@/lib/expedition-messages'
 import { SHIP_I18N } from '@/lib/ship-messages'
 import { ADDRESS_I18N } from '@/lib/address-messages'
 import { ORDER_FORM_I18N } from '@/lib/order-form-messages'
+import { AUDIT_FIX_I18N } from '@/lib/audit-fix-messages'
 import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { SCAN_UI_I18N } from '@/lib/scan-messages'
 import { API_MESSAGES_I18N, STORED_REASONS_I18N } from '@/lib/api-message-dict'
@@ -774,6 +775,7 @@ const messages = {
     ...EXPEDITION_I18N.fr,
     ...ADDRESS_I18N.fr,
     ...ORDER_FORM_I18N.fr,
+    ...AUDIT_FIX_I18N.fr,
     ...SCAN_UI_I18N.fr,
     ...API_MESSAGES_I18N.fr,
     ...STORED_REASONS_I18N.fr,
@@ -4164,6 +4166,7 @@ const messages = {
     ...EXPEDITION_I18N.en,
     ...ADDRESS_I18N.en,
     ...ORDER_FORM_I18N.en,
+    ...AUDIT_FIX_I18N.en,
     ...SCAN_UI_I18N.en,
     ...API_MESSAGES_I18N.en,
     ...STORED_REASONS_I18N.en,
@@ -7551,6 +7554,7 @@ const messages = {
     ...EXPEDITION_I18N.ar,
     ...ADDRESS_I18N.ar,
     ...ORDER_FORM_I18N.ar,
+    ...AUDIT_FIX_I18N.ar,
     ...SCAN_UI_I18N.ar,
     ...API_MESSAGES_I18N.ar,
     ...STORED_REASONS_I18N.ar,

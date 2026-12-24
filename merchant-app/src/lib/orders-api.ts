@@ -65,6 +65,8 @@ export type OrderListItem = {
   probableDuplicate?: boolean
   /** Ligne catalogue signalée comme kit sans composition définie. */
   hasUndefinedKit?: boolean
+  releasedToWarehouseAt?: string | null
+  unreleasedReason?: 'address' | 'carrier' | 'stock' | null
   warehouseId?: string | null
   warehouse?: { id: string; name: string; code: string | null } | null
   carrierAccountId?: string | null

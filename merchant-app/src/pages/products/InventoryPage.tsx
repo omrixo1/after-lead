@@ -1310,6 +1310,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           open={stockOpen}
           initialLines={bulkLines}
           defaultWarehouseId={warehouseId || invSettings?.defaultWarehouse?.id}
+          locationsOn={invSettings?.wmsEnabled !== false}
           onClose={() => {
             setStockOpen(null)
             setBulkLines(undefined)

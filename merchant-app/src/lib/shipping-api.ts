@@ -352,7 +352,7 @@ export function syncShipments(
 }
 
 export type PreparePrerequisiteBlocker = {
-  code: 'company' | 'warehouse' | 'carrier'
+  code: 'company' | 'warehouse' | 'carrier' | 'sender'
   message: string
   messageCode?: string
   messageParams?: Record<string, string | number>

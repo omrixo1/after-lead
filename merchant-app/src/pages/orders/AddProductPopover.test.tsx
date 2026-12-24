@@ -339,6 +339,32 @@ describe('AddProductPopover', () => {
       expect(rowTexts()).toHaveLength(3)
     })
 
+    it('does not list a suggestion twice while suggestions are still loading', () => {
+      suggestionsLoading = true
+      suggestionItems = []
+      catalogItems = [
+        { ...board('grip', null), productId: 'p2', title: 'Grip' },
+        board('b-s', 'Small'),
+      ]
+      setup()
+      expect(rowTexts().filter((r) => r.includes('Grip'))).toHaveLength(1)
+    })
+
+    it('kit rows show availability and « Kit · N composants »', () => {
+      catalogItems = [
+        board('kit-1', null, {
+          title: 'Pack Duo',
+          isBundle: true,
+          kitComponentCount: 2,
+          availability: { variantId: 'kit-1', tracked: true, available: 3, readyBags: [] },
+        }),
+      ]
+      setup()
+      const row = rowTexts().find((r) => r.includes('Pack Duo'))!
+      expect(row).toContain('addProduct.kit:n=2')
+      expect(row).toContain('confirmationQueue.add.available:count=3')
+    })
+
     it('while the catalogue loads: a skeleton under its title, the other sections keep their chips', () => {
       catalogLoading = true
       setup()

@@ -27,7 +27,7 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
 import {
@@ -92,6 +92,7 @@ import {
   beaconReleaseLocks,
   confirmationHeartbeat,
   endConfirmationSession,
+  fetchConfirmationBoot,
   fetchConfirmationNext,
   fetchConfirmationPrefetch,
   fetchConfirmationSession,
@@ -1071,6 +1072,8 @@ export function ConfirmationQueuePage() {
   const canDefinePacks = canManageApps(user)
   const { t } = useI18n()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const wantedOrderId = searchParams.get('order')
   const queryScope = useQueryScope()
   const sessionQ = useConfirmationSessionQuery(token, queryScope)
   const setSessionCache = useSetConfirmationSession()
@@ -1556,19 +1559,21 @@ export function ConfirmationQueuePage() {
     confirmationPerfOrigin.t0 = performance.now()
     console.info('[confirmation] boot:start +0ms')
     // Keep the card skeleton until session + first /next resolve (no spinner flash in between).
-    void refreshSession()
-      .then(async (s) => {
+    void fetchConfirmationBoot(token, wantedOrderId)
+      .then(async (boot) => {
         if (cancelled) return
+        const s = boot.session
+        applySession(s)
         setError(null)
         setClaimLoadError(null)
         console.info(
-          `[confirmation] session:end +${Math.round(performance.now() - confirmationPerfOrigin.t0)}ms state=${s?.state ?? 'null'}`,
+          `[confirmation] boot:end +${Math.round(performance.now() - confirmationPerfOrigin.t0)}ms state=${s?.state ?? 'null'} server=${boot.elapsedMs}ms`,
         )
         if (s?.state === 'ACTIVE') {
           try {
             if (!cancelled) setClaimingNext(true)
             perfMark('next', 'start')
-            const res = await fetchConfirmationNext(token)
+            const res = boot.next ?? (await fetchConfirmationNext(token, wantedOrderId))
             if (!cancelled) applyNextPayload(res)
           } catch (err) {
             if (cancelled) return

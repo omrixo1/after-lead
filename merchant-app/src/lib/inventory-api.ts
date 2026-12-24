@@ -780,15 +780,20 @@ export function syncCatalog(token: string, connectionId: string, importChannelSt
   })
 }
 
+export function fetchRecentReceipts(token: string, warehouseId?: string) {
+  const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
+  return apiFetch<TenantMovementsResult>(`/inventory/receive/recent${q}`, { token })
+}
+
 export function receiveStock(
   token: string,
   body: {
-    lines: Array<{ variantId: string; qty: number }>
+    lines: Array<{ variantId: string; qty: number; unitCost?: number | null; locationId?: string | null }>
     reason?: string
     warehouseId?: string
   },
 ) {
-  return apiFetch<{ ok: boolean }>('/inventory/receive', {
+  return apiFetch<{ ok: boolean; elapsedMs?: number }>('/inventory/receive', {
     method: 'POST',
     token,
     body: JSON.stringify(body),
@@ -1241,6 +1246,7 @@ export type MovementDisplayKind =
   | 'ADJUST'
   | 'DAMAGE_LOSS'
   | 'INTERNAL_TRANSFER'
+  | 'ORDER_RESERVATION'
   | 'OTHER'
 
 export type MovementLocationRef = {

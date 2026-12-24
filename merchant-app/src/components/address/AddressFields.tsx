@@ -46,6 +46,7 @@ export function AddressFields({
         <div data-testid="address-gov">
           <GovernorateCombobox
             id={`${uid}-gov`}
+            overlay
             value={value.shippingGov}
             invalid={showErrors && issues.governorate}
             autoFocus={focusField === 'shippingGov'}
@@ -68,6 +69,7 @@ export function AddressFields({
         <div data-testid="address-deleg">
           <DelegationCombobox
             id={`${uid}-deleg`}
+            overlay
             governorate={value.shippingGov}
             value={value.shippingCity}
             invalid={showErrors && issues.delegation}

@@ -38,6 +38,7 @@ import { useButtonPressDevCheck } from '@/lib/button-press-dev-check'
 import { useSkeletonAlignDevCheck } from '@/lib/skeleton-align-dev-check'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
+import { SenderAddressChecklistDialog } from '@/components/auth/SenderAddressChecklistDialog'
 import { OfflineDrainDialog } from '@/components/offline/OfflineDrainDialog'
 import {
   ShellFrame,
@@ -68,7 +69,7 @@ import {
   NavTreeHeading,
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
-import { isApiDown, pollWhileApiUp, subscribeApiReachability } from '@/lib/api-reachability'
+import { isApiDown, subscribeApiReachability } from '@/lib/api-reachability'
 import { NavProgressBar } from '@/components/layout/NavProgressBar'
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
 import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
@@ -88,7 +89,6 @@ import { useSettingsChrome } from '@/components/layout/use-settings-chrome'
 import { SettingsNav } from '@/pages/settings/SettingsNav'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchUnmappedCount } from '@/lib/inventory-api'
-import { fetchConfirmationNavBadge } from '@/lib/confirmation-api'
 import { fetchExpeditionNavBadge } from '@/lib/expedition-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
@@ -493,23 +493,8 @@ export function AppShell() {
     refetchOnMount: (q) => refetchIfRestored(q) || true,
     refetchOnWindowFocus: true,
   })
-  const confirmBadgeQ = useQuery({
-    queryKey: queryScope
-      ? queryKeys.orders.confirmBadge(queryScope)
-      : ['orders', 'confirmBadge', 'idle'],
-    queryFn: () => fetchConfirmationNavBadge(token!),
-    enabled: Boolean(token && queryScope && canConfirmBadge),
-    staleTime: 60_000,
-    refetchInterval: pollWhileApiUp(60_000),
-    refetchIntervalInBackground: false,
-    refetchOnMount: (q) => refetchIfRestored(q) || true,
-    refetchOnWindowFocus: true,
-  })
-  // Badges follow order changes from ANY page: recount + expedition/confirm badges only (never station/index storms).
-  const softKeys = [
-    ...(canExpeditionBadge ? (['shipBadge'] as const) : []),
-    ...(canConfirmBadge ? (['confirmBadge'] as const) : []),
-  ]
+  // Badges follow order changes from ANY page: recount + expedition badge only (never station/index storms).
+  const softKeys = [...(canExpeditionBadge ? (['shipBadge'] as const) : [])]
   useOrdersSse(token, canSee('orders.view') ? queryScope : null, {
     countsOnly: true,
     softKeys: softKeys.length ? [...softKeys] : undefined,
@@ -536,16 +521,16 @@ export function AppShell() {
         : b
           ? { value: null, label: t('exp.badge.tooltip.zero') }
           : none
-    const c = confirmBadgeQ.data
+    const pending = countsQ.data?.byStatus?.PENDING
     const toConfirm = !canConfirmBadge
       ? none
-      : c != null
+      : pending != null
         ? {
-            value: formatBadgeCount(c.dueNow),
+            value: formatBadgeCount(pending),
             label: t('nav.badge.confirmation.tooltip', {
-              due: c.dueNow,
-              later: c.scheduledLater,
-              blocked: c.blocked,
+              due: pending,
+              later: 0,
+              blocked: 0,
             }),
           }
         : step('toCall', 'nav.badge.toConfirm')
@@ -554,7 +539,7 @@ export function AppShell() {
       toPack: parcelOnly ? none : step('toPack', 'nav.badge.toPack'),
       shipping,
     }
-  }, [countsQ.data, parcelOnly, shipBadgeQ.data, confirmBadgeQ.data, canConfirmBadge, t])
+  }, [countsQ.data, parcelOnly, shipBadgeQ.data, canConfirmBadge, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
     item.badge === 'unmapped'
       ? formatBadgeCount(unmappedCount)
@@ -919,6 +904,7 @@ export function AppShell() {
           <AskAiPanel />
         </div>
         <ForcePasswordChangeDialog />
+        <SenderAddressChecklistDialog />
         <OfflineDrainDialog />
       </ShellFrame>
 

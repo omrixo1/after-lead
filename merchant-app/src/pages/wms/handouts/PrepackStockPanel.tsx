@@ -29,6 +29,7 @@ import {
 } from '@/lib/wms-handout-api'
 
 import { usePrepackStock } from './handout-queries'
+import { readyParcelCount } from './ready-parcel-count'
 import { QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText } from './handout-utils'
 
@@ -184,7 +185,8 @@ export function PrepackStockPanel({
 
   if (q.isPending && !q.data) return <TablePageSkeleton />
   const items = q.data?.items ?? []
-  const sum = (k: 'parcels' | 'free' | 'reserved') => items.reduce((n, i) => n + i[k], 0)
+  const sum = (k: 'parcels' | 'free' | 'reserved') =>
+    k === 'parcels' ? readyParcelCount(items) : items.reduce((n, i) => n + i[k], 0)
   const grouped = groupPrepackStock(items, q.data?.formatSizes ?? [])
   const manyWarehouses = new Set(items.map((i) => i.warehouse.id)).size > 1
 

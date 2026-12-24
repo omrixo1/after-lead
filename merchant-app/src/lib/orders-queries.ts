@@ -20,7 +20,6 @@ import {
 import { fetchWmsPackQueue, fetchWmsPickBoard } from '@/lib/inventory-api'
 import {
   addPendingArrival,
-  applyRemoteCountsMove,
   consumeAppliedEcho,
   dropPendingArrivals,
 } from '@/lib/orders-live'
@@ -263,7 +262,6 @@ export async function patchOrderInListCaches(
 
   if (!echo && moved) {
     const previous = eventType === 'orders.created' ? null : from
-    applyRemoteCountsMove(queryClient, scope, previous, item.status)
     patchDashboardKpis(queryClient, scope, { order: item, from: previous, eventAt })
   }
   scheduleCountsRefresh(queryClient, scope)

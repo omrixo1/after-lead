@@ -102,6 +102,10 @@ const KIND_ICON: Record<
     Icon: ArrowLeftRight,
     className: 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
   },
+  ORDER_RESERVATION: {
+    Icon: Package,
+    className: 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
+  },
   OTHER: {
     Icon: Package,
     className: 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
@@ -540,7 +544,7 @@ export function MovementsPage() {
                           const qtyInternal =
                             scope === 0 &&
                             Math.abs(r.qty) > 0 &&
-                            (kind === 'INTERNAL_TRANSFER' || kind === 'PREPACK')
+                            (kind === 'INTERNAL_TRANSFER' || kind === 'PREPACK' || kind === 'ORDER_RESERVATION')
                           return (
                             <li key={r.id}>
                               <button

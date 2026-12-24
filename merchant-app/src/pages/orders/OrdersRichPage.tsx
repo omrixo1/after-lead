@@ -217,6 +217,9 @@ import {
   usePrefetchOrdersNextPage,
 } from '@/lib/orders-queries'
 import { applyStatusMoves, dropPendingArrivals, rollbackSnapshot, usePendingArrivals } from '@/lib/orders-live'
+import { resolveChannelKind as resolveOrderChannelKind } from '@/lib/order-channel-kind'
+import { listConfirmClientBlock } from '@/lib/list-confirm-checks'
+import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
 import { NewOrdersBanner } from '@/pages/orders/NewOrdersBanner'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -406,6 +409,8 @@ type OrderRow = {
   probableDuplicate?: boolean
   /** Probable kit without composition — blocked for prep/stock. */
   hasUndefinedKit?: boolean
+  unreleasedReason?: 'address' | 'carrier' | 'stock' | null
+  releasedToWarehouseAt?: string | null
   /** Au moins un produit non physique (carte cadeau…) dans la commande. */
   hasNonPhysical?: boolean
   /** Tous les produits sont non physiques : rien à expédier. */
@@ -845,19 +850,7 @@ function resolveChannelKind(item: {
   connection?: { provider?: string } | null
   salesChannel?: { integration?: string } | null
 }): OrderRow['channelKind'] {
-  const raw = (
-    item.salesChannel?.integration ||
-    item.connection?.provider ||
-    item.source ||
-    ''
-  )
-    .toLowerCase()
-    .trim()
-  if (raw.includes('shopify')) return 'shopify'
-  if (raw.includes('woo')) return 'woocommerce'
-  if (raw.includes('pos') || raw.includes('caisse')) return 'pos'
-  if (raw.includes('manual') || raw === 'manuel' || raw === 'manuelle') return 'manual'
-  return 'other'
+  return resolveOrderChannelKind(item)
 }
 
 function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
@@ -1027,6 +1020,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     scheduleHeld: Boolean(item.scheduleHeld),
     probableDuplicate: Boolean(item.probableDuplicate),
     hasUndefinedKit: Boolean(item.hasUndefinedKit),
+    unreleasedReason: item.unreleasedReason ?? null,
+    releasedToWarehouseAt: item.releasedToWarehouseAt ?? null,
     hasNonPhysical: Boolean(item.linesSummary.hasNonPhysical),
     nonPhysicalOnly: Boolean(item.linesSummary.nonPhysicalOnly),
     attempts: [],
@@ -2036,6 +2031,7 @@ export function OrdersRichPage() {
     interrupted?: string
   }>(null)
   const [prepareBlockers, setPrepareBlockers] = useState<PreparePrerequisiteBlocker[]>([])
+  const [senderOpen, setSenderOpen] = useState(false)
   const prepareMissingGov = useMemo(() => missingGovernorateRefs(preparePreview), [preparePreview])
   const prepareGovBlocked = prepareMissingGov.length > 0 && !prepareGovAck
   const [preparePrereqLoading, setPreparePrereqLoading] = useState(false)
@@ -3291,6 +3287,18 @@ export function OrdersRichPage() {
     const shown = source === 'drawer' ? undefined : orders.find((o) => o.internalId === internalId)
     const expectedStatus = shown ? (UI_TO_API_STATUS[shown.status] as OrderStatusApi | undefined) : undefined
     const fromStatus = (orders.find((o) => o.internalId === internalId)?.status ?? null) as Status | null
+    {
+      const row = orders.find((o) => o.internalId === internalId)
+      const block = listConfirmClientBlock(row, apiStatus)
+      if (block === 'zone') {
+        toast.error(t('confirmationQueue.zoneRequired'))
+        return
+      }
+      if (block === 'kit') {
+        toast.error(t('confirmationQueue.undefinedKit'))
+        return
+      }
+    }
     let cod: { codAmount?: number; codReference?: string } = {}
     if (apiStatus === 'PAID') {
       // Encaissement COD manuel : montant reversé + référence (responsables uniquement côté API).
@@ -4475,6 +4483,28 @@ export function OrdersRichPage() {
         showLabel: true,
         label: t('ordersUi.flag.undefinedKit'),
         short: t('ordersUi.flagShort.undefinedKit'),
+      })
+    }
+    if (
+      (order.status === 'confirmed' || order.status === 'stock') &&
+      !order.releasedToWarehouseAt
+    ) {
+      const reason = order.unreleasedReason
+      flags.push({
+        id: 'unreleased',
+        icon: Truck,
+        tone: 'amber',
+        showLabel: true,
+        label: reason
+          ? `${t('orders.unreleased.chip')} · ${t(
+              reason === 'address'
+                ? 'orders.unreleased.address'
+                : reason === 'carrier'
+                  ? 'orders.unreleased.carrier'
+                  : 'orders.unreleased.stock',
+            )}`
+          : t('orders.unreleased.chip'),
+        short: t('orders.unreleased.chip'),
       })
     }
     if (isUrgent(order)) {
@@ -6226,7 +6256,15 @@ export function OrdersRichPage() {
                     <p className="text-[12.5px] leading-snug text-warning-strong">
                       {apiMessageText(b, locale, t) || b.message}
                     </p>
-                    {b.code === 'company' ? (
+                    {b.code === 'sender' ? (
+                      <button
+                        type="button"
+                        className="mt-2 inline-flex h-8 items-center rounded-lg bg-warning-strong px-3 text-[12.5px] font-medium text-on-inverse hover:opacity-90"
+                        onClick={() => setSenderOpen(true)}
+                      >
+                        {t('sender.complete')}
+                      </button>
+                    ) : b.code === 'company' ? (
                       <button
                         type="button"
                         className="mt-2 inline-flex h-8 items-center rounded-lg bg-warning-strong px-3 text-[12.5px] font-medium text-on-inverse hover:opacity-90"
@@ -6741,6 +6779,17 @@ export function OrdersRichPage() {
               void changePrepareWarehouse(prepareWarehouseChoice)
             }
             void loadOrders({ silent: true })
+          }}
+        />
+      ) : null}
+
+      {token ? (
+        <SenderAddressDialog
+          token={token}
+          open={senderOpen}
+          onOpenChange={setSenderOpen}
+          onSaved={() => {
+            void refreshPreparePrerequisites()
           }}
         />
       ) : null}

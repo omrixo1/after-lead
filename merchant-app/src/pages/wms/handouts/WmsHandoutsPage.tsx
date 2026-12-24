@@ -31,6 +31,7 @@ import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
+import { readyParcelCount } from '@/pages/wms/handouts/ready-parcel-count'
 import { cn } from '@/lib/utils'
 import {
   fetchHandouts,
@@ -43,7 +44,7 @@ import {
 
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutOpenDialog, type HandoutSeedLine } from './HandoutOpenDialog'
-import { usePrefetchHandout, usePrepackWaiting } from './handout-queries'
+import { usePrefetchHandout, usePrepackStock, usePrepackWaiting } from './handout-queries'
 import { ToPackPanel } from './ToPackPanel'
 import { HandoutFinishDialog, type FinishDraftSnapshot } from './HandoutFinishDialog'
 import { printHandoutSlip } from './handout-print'
@@ -100,13 +101,6 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
 
   const legacyTab = params.get('tab')
-  if (!embedded && legacyTab === 'parcels') {
-    return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
-  }
-  if (!embedded && legacyTab === 'templates') {
-    return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
-  }
-
   const openId = params.get('h')
   const date = params.get('date') ?? ''
   const set = (patch: Record<string, string | null>) =>
@@ -131,6 +125,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   })
 
   const waitingQ = usePrepackWaiting(warehouseId, Boolean(embedded && !whLoading))
+  const stockQ = usePrepackStock(warehouseId, Boolean(!whLoading))
 
   const overdueQ = useQuery({
     queryKey: scope
@@ -172,11 +167,11 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     }
     const held = openItems.reduce((n, h) => n + h.totals.held, 0)
     const packersHolding = openItems.filter((h) => h.totals.held > 0).length
-    const packed = items.reduce((n, h) => n + h.totals.prepacked, 0)
+    const packed = readyParcelCount(stockQ.data?.items ?? [])
     const returned = items.reduce((n, h) => n + h.totals.returnedGood, 0)
     const gap = held + closedItems.reduce((n, h) => n + h.totals.lost, 0)
     return { bags, orders: orderIds.size, held, packersHolding, packed, returned, gap }
-  }, [formats, items, openItems, closedItems, waitingQ.data])
+  }, [formats, items, openItems, closedItems, waitingQ.data, stockQ.data])
 
   const listPending = Boolean(!listQ.data && listQ.isPending)
   const waitingPending = Boolean(embedded && waitingQ.isPending && !waitingQ.data)
@@ -192,6 +187,10 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
       console.info(`[prep.emballage] mount=${Math.round(performance.now() - t0)}ms`)
     }
   }, [embedded])
+
+  if (!embedded && (legacyTab === 'parcels' || legacyTab === 'templates')) {
+    return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
+  }
 
   // One skeleton phase matching the final Emballage layout until list + À emballer resolve.
   if (firstPaintPending) {
@@ -296,7 +295,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
             },
             {
               key: 'packed',
-              label: t('wmsHandout.kpi.packed'),
+              label: t('wmsHandout.kpi.readyParcels'),
               value: kpi.packed,
               muted: kpi.packed === 0,
             },

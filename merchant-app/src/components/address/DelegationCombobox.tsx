@@ -168,7 +168,7 @@ export const DelegationCombobox = forwardRef<
             onMouseEnter={() => setActive(i)}
             onClick={() => choose(d)}
             className={cn(
-              'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-field font-normal text-content hover:bg-fill-hover active:bg-fill-active',
+              'h-[36px] w-full justify-start gap-2 rounded-[10px] px-[12px] text-start text-field font-normal text-content hover:bg-fill-hover active:bg-fill-active',
               i === current && 'bg-fill-hover',
             )}
           >

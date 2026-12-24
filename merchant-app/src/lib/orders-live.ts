@@ -19,22 +19,6 @@ import { queryKeys, type QueryScope } from '@/lib/query-keys'
 
 const RETURN_STATUSES = new Set<OrderStatusApi>(['RETURN_IN_TRANSIT', 'RETURNED'])
 
-function isSet(v: unknown) {
-  return v !== undefined && v !== null && v !== ''
-}
-
-/** Filters of an `orders.counts` query key, or null for other order keys. */
-function countsFiltersFromKey(key: readonly unknown[]): Record<string, unknown> | null {
-  if (key[key.length - 2] !== 'counts') return null
-  const filters = key[key.length - 1]
-  return filters && typeof filters === 'object' ? (filters as Record<string, unknown>) : null
-}
-
-/** Counts of an unfiltered view (no boutique, search, date…): any order of the workspace is in it. */
-function isUnfilteredCounts(filters: Record<string, unknown>) {
-  return !Object.values(filters).some(isSet)
-}
-
 /** New counts after one order went from `from` to `to` (`from` null = a new order). Never below zero. */
 export function moveCounts(
   res: OrdersCountsResponse,
@@ -125,13 +109,6 @@ export function applyStatusMoves(
       }
       continue
     }
-    const countsFilters = countsFiltersFromKey(query.queryKey)
-    if (countsFilters && prev && typeof prev === 'object' && 'byStatus' in prev && opts.countsMatch(countsFilters)) {
-      let next = prev as OrdersCountsResponse
-      for (const move of moves) next = moveCounts(next, move.from, move.to)
-      snapshot.push([query.queryKey, prev])
-      queryClient.setQueryData(query.queryKey, next)
-    }
   }
   if (opts.echo !== false) rememberApplied(moves)
   return snapshot
@@ -148,12 +125,7 @@ export function applyRemoteCountsMove(
   to: OrderStatusApi,
 ) {
   if (from === to) return
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: queryKeys.orders.all(scope) })) {
-    const filters = countsFiltersFromKey(query.queryKey)
-    const data = query.state.data
-    if (!filters || !isUnfilteredCounts(filters) || !data || typeof data !== 'object' || !('byStatus' in data)) continue
-    queryClient.setQueryData(query.queryKey, moveCounts(data as OrdersCountsResponse, from, to))
-  }
+  void queryClient.invalidateQueries({ queryKey: queryKeys.orders.all(scope), refetchType: 'none' })
 }
 
 export function rollbackSnapshot(queryClient: QueryClient, snapshot: CacheSnapshot) {

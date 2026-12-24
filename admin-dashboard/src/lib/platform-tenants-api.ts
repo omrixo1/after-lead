@@ -113,6 +113,9 @@ export function createPlatformTenant(
     ownerFullName: string
     ownerPhone?: string
     ownerPassword?: string
+    warehouseGovernorate: string
+    warehouseCity: string
+    warehouseAddress: string
   },
 ) {
   return apiFetch<{

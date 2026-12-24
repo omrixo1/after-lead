@@ -67,6 +67,9 @@ export function MerchantsPage() {
   const [ownerFullName, setOwnerFullName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
   const [ownerPhone, setOwnerPhone] = useState('')
+  const [warehouseGovernorate, setWarehouseGovernorate] = useState('')
+  const [warehouseCity, setWarehouseCity] = useState('')
+  const [warehouseAddress, setWarehouseAddress] = useState('')
   const [accessMode, setAccessMode] = useState<OwnerAccessMode>('password')
   const [ownerPassword, setOwnerPassword] = useState('')
   const [inviteLink, setInviteLink] = useState<string | null>(null)
@@ -79,6 +82,9 @@ export function MerchantsPage() {
     setOwnerFullName('')
     setOwnerEmail('')
     setOwnerPhone('')
+    setWarehouseGovernorate('')
+    setWarehouseCity('')
+    setWarehouseAddress('')
     setAccessMode('password')
     setOwnerPassword('')
     setInviteLink(null)
@@ -286,6 +292,30 @@ export function MerchantsPage() {
                     placeholder="+216 …"
                   />
                 </div>
+                <div>
+                  <ModalFieldLabel>{t('merchants.create.gov')}</ModalFieldLabel>
+                  <input
+                    value={warehouseGovernorate}
+                    onChange={(e) => setWarehouseGovernorate(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('merchants.create.city')}</ModalFieldLabel>
+                  <input
+                    value={warehouseCity}
+                    onChange={(e) => setWarehouseCity(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('merchants.create.address')}</ModalFieldLabel>
+                  <input
+                    value={warehouseAddress}
+                    onChange={(e) => setWarehouseAddress(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
 
                 <fieldset className="space-y-2">
                   <legend className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
@@ -327,6 +357,9 @@ export function MerchantsPage() {
                   !name.trim() ||
                   !ownerEmail.trim() ||
                   !ownerFullName.trim() ||
+                  !warehouseGovernorate.trim() ||
+                  !warehouseCity.trim() ||
+                  !warehouseAddress.trim() ||
                   (accessMode === 'password' && !ownerPasswordOk(ownerPassword))
                 }
                 onClick={() => {
@@ -338,6 +371,9 @@ export function MerchantsPage() {
                     ownerEmail: ownerEmail.trim(),
                     ownerFullName: ownerFullName.trim(),
                     ...(ownerPhone.trim() ? { ownerPhone: ownerPhone.trim() } : {}),
+                    warehouseGovernorate: warehouseGovernorate.trim(),
+                    warehouseCity: warehouseCity.trim(),
+                    warehouseAddress: warehouseAddress.trim(),
                     ...(accessMode === 'password' ? { ownerPassword } : {}),
                   })
                     .then((res) => {
