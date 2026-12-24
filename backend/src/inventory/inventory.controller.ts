@@ -2410,6 +2410,7 @@ export class InventoryController {
     @Query('warehouseId') warehouseId?: string,
     @Query('categoryId') categoryId?: string,
     @Query('variantId') variantId?: string,
+    @Query('handoutId') handoutId?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
@@ -2425,6 +2426,7 @@ export class InventoryController {
       warehouseId: warehouseId || undefined,
       categoryId: categoryId || undefined,
       variantId: variantId || undefined,
+      handoutId: handoutId || undefined,
       page: page ? Number(page) : undefined,
       pageSize: pageSize ? Number(pageSize) : undefined,
     })

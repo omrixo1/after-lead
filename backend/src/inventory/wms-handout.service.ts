@@ -37,6 +37,7 @@ import {
   normalizePackPlanMixed,
   type PackPlanMixedEntry,
 } from './handout-pack-plan'
+import { handoutCode, loadHandoutHistory, type HandoutHistoryQuery } from './wms-handout-history'
 import {
   PREPACK_LOCATION_CODE,
   STAGING_LOCATION_CODE,
@@ -478,7 +479,13 @@ export class WmsHandoutService {
         photoUrl: d.photoStorageKey ? this.photos.signedUrl(d.photoStorageKey) : null,
         createdAt: d.createdAt,
       })),
-      packPlanMixed: await this.enrichPackPlanMixed(tenantId, packPlanMixed),
+      packPlanMixed: (await this.enrichPackPlanMixed(tenantId, packPlanMixed)).map((p) => ({
+        ...p,
+        done: batchRows
+          .filter((b) => b.kind === 'PACK' && b.templateId === p.templateId)
+          .reduce((n, b) => n + b.parcels, 0),
+      })),
+      code: handoutCode(h.id),
     }
     this.logger.log(
       `[handout.detail] ${Date.now() - t0}ms id=${id} lines=${lines.length} queries=8parallel`,
@@ -592,15 +599,27 @@ export class WmsHandoutService {
     }
   }
 
+  /** History of every handout in a date range (page + totals + packer stats, one SQL). */
+  async history(
+    tenantId: string,
+    warehouseIds: string[] | null,
+    q: Omit<HandoutHistoryQuery, 'today' | 'warehouseIds'>,
+  ) {
+    const { day } = await this.shiftNow(tenantId)
+    return loadHandoutHistory(this.prisma, tenantId, { ...q, warehouseIds, today: day })
+  }
+
   /** Handouts of a day (default today) + every handout still open, for the scoped warehouses. */
-  async list(tenantId: string, warehouseIds: string[] | null, q: { date?: string }) {
+  async list(tenantId: string, warehouseIds: string[] | null, q: { date?: string; open?: boolean }) {
     const { day } = await this.shiftNow(tenantId)
     const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : day
     const rows = await this.prisma.wmsHandout.findMany({
       where: {
         tenantId,
         ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
-        OR: [{ shiftDate: new Date(`${date}T00:00:00Z`) }, { status: WmsHandoutStatus.OPEN }],
+        ...(q.open
+          ? { status: WmsHandoutStatus.OPEN }
+          : { OR: [{ shiftDate: new Date(`${date}T00:00:00Z`) }, { status: WmsHandoutStatus.OPEN }] }),
       },
       orderBy: [{ status: 'asc' }, { openedAt: 'desc' }],
       include: {
@@ -637,6 +656,7 @@ export class WmsHandoutService {
         )
         return {
           id: h.id,
+          code: handoutCode(h.id),
           status: h.status,
           warehouse: h.warehouse,
           worker: { userId: h.workerUserId, name: names.get(h.workerUserId) ?? h.workerUserId },

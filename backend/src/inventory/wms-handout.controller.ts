@@ -26,6 +26,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
+import { ProductsService } from './products.service'
 import { WmsHandoutService, type FinishInput } from './wms-handout.service'
 import { WmsLabelService } from './wms-label.service'
 import { normalizePrepackLines } from './wms-prepack-match'
@@ -48,6 +49,7 @@ const MANAGE = 'wms.handouts.manage'
 export class WmsHandoutController {
   constructor(
     private readonly handouts: WmsHandoutService,
+    private readonly products: ProductsService,
     private readonly prepack: WmsPrepackService,
     private readonly photos: WmsPhotoStorageService,
     private readonly labels: WmsLabelService,
@@ -361,9 +363,44 @@ export class WmsHandoutController {
   @RequirePermission(MANAGE)
   @TenantRoles(...WMS_OPS)
   @Get()
-  async list(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string, @Query('date') date?: string) {
+  async list(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('date') date?: string,
+    @Query('open') open?: string,
+  ) {
     const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
-    return this.handouts.list(tenantId, warehouseIds, { date })
+    return this.handouts.list(tenantId, warehouseIds, { date, open: open === '1' || open === 'true' })
+  }
+
+  /** Paginated history of every handout in a date range. */
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE)
+  @TenantRoles(...WMS_OPS)
+  @Get('history')
+  async history(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('workerUserId') workerUserId?: string,
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
+    return this.handouts.history(tenantId, warehouseIds, {
+      from,
+      to,
+      workerUserId,
+      status,
+      q,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    })
   }
 
   @SkipTenantCheck()
@@ -398,7 +435,11 @@ export class WmsHandoutController {
   @Get(':id')
   async detail(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId } = await this.access(req, id)
-    return this.handouts.detail(tenantId, id)
+    const [detail, movements] = await Promise.all([
+      this.handouts.detail(tenantId, id),
+      this.products.listTenantMovements({ tenantId, handoutId: id, page: 1, pageSize: 200 }),
+    ])
+    return { ...detail, movements: movements.items, movementsTotal: movements.total }
   }
 
   @SkipTenantCheck()

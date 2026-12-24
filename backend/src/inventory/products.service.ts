@@ -2167,6 +2167,7 @@ export class ProductsService {
     warehouseId?: string
     categoryId?: string
     variantId?: string
+    handoutId?: string
     page?: number
     pageSize?: number
   }) {
@@ -2238,6 +2239,7 @@ export class ProductsService {
           ...(args.actorUserId ? { actorUserId: args.actorUserId } : {}),
           ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
           ...(variantIds ? { variantId: { in: variantIds } } : {}),
+          ...(args.handoutId ? { handoutId: args.handoutId } : {}),
           ...(from || to
             ? {
                 createdAt: {
