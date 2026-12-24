@@ -20,7 +20,7 @@ import { OrderOutboxService } from '../orders/order-outbox.service'
 import { firstEnabledStageId } from '../orders/order-stages'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseLabelBarcode } from '../shipping/label-barcode'
-import { normalizeScanInput } from '@afterlead/shared'
+import { isSenderAddressComplete, normalizeScanInput } from '@afterlead/shared'
 import { qrOrderIdOf } from '../scan/qr-order-id'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsPrepackService } from './wms-prepack.service'
@@ -258,7 +258,7 @@ export class WmsEtiquetageService {
           archivedAt: null,
           ...(warehouseIds ? { id: { in: warehouseIds } } : {}),
         },
-        select: { id: true, address: true },
+        select: { id: true, address: true, city: true, governorate: true },
       }),
       this.prisma.tenantShippingSettings.findUnique({
         where: { tenantId },
@@ -296,7 +296,7 @@ export class WmsEtiquetageService {
     const missingSold = missingTemplates.filter((m) => soldIds.size === 0 || soldIds.has(m.variantId))
 
     const senderOk =
-      warehouses.some((w) => Boolean(w.address?.trim())) || Boolean(shipping?.senderAddress?.trim())
+      warehouses.some((w) => isSenderAddressComplete(w)) || Boolean(shipping?.senderAddress?.trim())
     const setupMissing: Array<{ id: 'sender' | 'templates' | 'carrier'; count?: number }> = []
     if (!senderOk) setupMissing.push({ id: 'sender' })
     if (missingSold.length) setupMissing.push({ id: 'templates', count: missingSold.length })

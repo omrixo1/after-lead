@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, Prisma } from '@prisma/client'
-import { usableLogoUrl } from '@afterlead/shared'
+import { carrierAddressLine, isSenderAddressComplete, usableLogoUrl } from '@afterlead/shared'
 
 import { PrismaService } from '../prisma/prisma.service'
 import { IntigoService } from '../shipping/intigo/intigo.service'
@@ -166,13 +166,13 @@ export class TenantCompanyService {
     return readDocumentLocale(this.prisma, tenantId)
   }
 
-  /** Warehouse address usable as sender: gouvernorat + délégation (city) + street. */
+  /** Warehouse address usable as sender: gouvernorat + délégation. Street is optional. */
   warehouseAddressReady(wh: {
     governorate?: string | null
     city?: string | null
     address?: string | null
   } | null): boolean {
-    return Boolean(wh?.governorate?.trim() && wh?.city?.trim() && wh?.address?.trim())
+    return isSenderAddressComplete(wh)
   }
 
   /**
@@ -256,14 +256,17 @@ export class TenantCompanyService {
       },
     })
     if (this.warehouseAddressReady(wh)) {
-      address = wh!.address!.trim()
       city = wh!.city!.trim()
       gov = wh!.governorate!.trim()
+      address = carrierAddressLine(wh!.address, city, gov)
       warehouseUsed = true
       if (wh!.phone?.trim()) phone = wh!.phone.trim()
     }
 
-    const addrParts = [address, city, gov, postal].filter(Boolean)
+    const warehouseZoneOnly = warehouseUsed && !wh?.address?.trim()
+    const addrParts = warehouseZoneOnly
+      ? [address, postal].filter(Boolean)
+      : [address, city, gov, postal].filter(Boolean)
     return {
       name,
       phone,

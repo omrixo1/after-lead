@@ -2,9 +2,10 @@
 export const AUDIT_FIX_I18N = {
   fr: {
     'sender.missing': 'Adresse d’expédition manquante',
+    'sender.banner': 'Adresse d’expédition manquante — nécessaire pour les étiquettes',
     'sender.complete': 'Compléter',
     'sender.modalTitle': 'Adresse d’expédition',
-    'sender.modalDesc': 'Gouvernorat, délégation et adresse de l’entrepôt (utilisée sur les étiquettes).',
+    'sender.modalDesc': 'Gouvernorat et délégation de l’entrepôt (la rue est optionnelle).',
     'sender.saved': 'Adresse d’expédition enregistrée',
     'sender.checklistTitle': 'Adresse d’expédition',
     'sender.checklistDesc': 'Indiquez l’adresse de l’entrepôt avant d’envoyer des commandes.',
@@ -29,9 +30,10 @@ export const AUDIT_FIX_I18N = {
   },
   en: {
     'sender.missing': 'Shipping address missing',
+    'sender.banner': 'Shipping address missing — needed for labels',
     'sender.complete': 'Complete',
     'sender.modalTitle': 'Shipping address',
-    'sender.modalDesc': 'Governorate, delegation and warehouse street (used on labels).',
+    'sender.modalDesc': 'Warehouse governorate and delegation (street is optional).',
     'sender.saved': 'Shipping address saved',
     'sender.checklistTitle': 'Shipping address',
     'sender.checklistDesc': 'Enter the warehouse address before sending orders.',
@@ -56,9 +58,10 @@ export const AUDIT_FIX_I18N = {
   },
   ar: {
     'sender.missing': 'عنوان الشحن مفقود',
+    'sender.banner': 'عنوان الشحن مفقود — ضروري للملصقات',
     'sender.complete': 'إكمال',
     'sender.modalTitle': 'عنوان الشحن',
-    'sender.modalDesc': 'الولاية والمعتمدية وعنوان المستودع (يُستخدم على الملصقات).',
+    'sender.modalDesc': 'ولاية ومعتمدية المستودع (الشارع اختياري).',
     'sender.saved': 'تم حفظ عنوان الشحن',
     'sender.checklistTitle': 'عنوان الشحن',
     'sender.checklistDesc': 'أدخل عنوان المستودع قبل إرسال الطلبات.',

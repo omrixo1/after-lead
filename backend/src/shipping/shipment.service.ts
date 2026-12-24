@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common'
 import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
-import { carrierAddressLine, docText, orderDiscountLabel, type DocLocale } from '@afterlead/shared'
+import { carrierAddressLine, docText, isSenderAddressComplete, orderDiscountLabel, type DocLocale } from '@afterlead/shared'
 import {
   InventoryMovementType,
   OrderStatus,
@@ -393,7 +393,7 @@ export class ShipmentService {
     const warehouseReady =
       typeof this.company.warehouseAddressReady === 'function'
         ? this.company.warehouseAddressReady(wh)
-        : Boolean(wh?.governorate?.trim() && wh?.city?.trim() && wh?.address?.trim())
+        : isSenderAddressComplete(wh)
     const companyAddressReady = Boolean(
       company.address?.trim() || company.city?.trim() || company.governorate?.trim(),
     )

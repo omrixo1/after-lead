@@ -42,6 +42,8 @@ import {
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { useBelowMd } from '@/components/layout/use-breakpoint'
 import { HomeAttentionSkeleton } from '@/components/skeletons/page-skeletons'
+import { SenderAddressBanner } from '@/components/sender/SenderAddressBanner'
+import { SenderAddressChecklistItem } from '@/components/sender/SenderAddressChecklistItem'
 import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAuth } from '@/auth/auth-context'
@@ -580,6 +582,8 @@ export function HomePage() {
 
       {error ? <p className="text-body-md text-critical-strong">{error}</p> : null}
 
+      <SenderAddressBanner />
+      <SenderAddressChecklistItem />
       <OverdueHandoutsBanner inline />
 
       {attention?.negativeStock && attention.negativeStock.count > 0 ? (

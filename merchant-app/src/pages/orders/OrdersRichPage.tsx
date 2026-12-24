@@ -219,7 +219,9 @@ import {
 import { applyStatusMoves, dropPendingArrivals, rollbackSnapshot, usePendingArrivals } from '@/lib/orders-live'
 import { resolveChannelKind as resolveOrderChannelKind } from '@/lib/order-channel-kind'
 import { listConfirmClientBlock } from '@/lib/list-confirm-checks'
+import { SenderAddressBlocker } from '@/components/sender/SenderAddressBlocker'
 import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
+import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
 import { NewOrdersBanner } from '@/pages/orders/NewOrdersBanner'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -1894,6 +1896,10 @@ export function OrdersRichPage() {
   }
   function retryLabelPrint(ids: string[]) {
     if (!token || ids.length === 0) return
+    if (senderAddress.missing) {
+      setSenderOpen(true)
+      return
+    }
     setShipBusy(true)
     void printLabelsFromClick(token, ids)
       .then((labelRes) => {
@@ -2032,6 +2038,7 @@ export function OrdersRichPage() {
   }>(null)
   const [prepareBlockers, setPrepareBlockers] = useState<PreparePrerequisiteBlocker[]>([])
   const [senderOpen, setSenderOpen] = useState(false)
+  const senderAddress = useSenderAddressStatus()
   const prepareMissingGov = useMemo(() => missingGovernorateRefs(preparePreview), [preparePreview])
   const prepareGovBlocked = prepareMissingGov.length > 0 && !prepareGovAck
   const [preparePrereqLoading, setPreparePrereqLoading] = useState(false)
@@ -4120,6 +4127,10 @@ export function OrdersRichPage() {
 
   async function shipPrintSelected(explicitIds?: string[], opts: { skipAssign?: boolean } = {}) {
     if (!token) return
+    if (senderAddress.missing) {
+      setSenderOpen(true)
+      return
+    }
     const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     // The label shows the livreur: orders without one are given one first (dialog), never a dead end.
@@ -6257,13 +6268,7 @@ export function OrdersRichPage() {
                       {apiMessageText(b, locale, t) || b.message}
                     </p>
                     {b.code === 'sender' ? (
-                      <button
-                        type="button"
-                        className="mt-2 inline-flex h-8 items-center rounded-lg bg-warning-strong px-3 text-[12.5px] font-medium text-on-inverse hover:opacity-90"
-                        onClick={() => setSenderOpen(true)}
-                      >
-                        {t('sender.complete')}
-                      </button>
+                      <SenderAddressBlocker onComplete={() => setSenderOpen(true)} />
                     ) : b.code === 'company' ? (
                       <button
                         type="button"
@@ -6790,6 +6795,7 @@ export function OrdersRichPage() {
           onOpenChange={setSenderOpen}
           onSaved={() => {
             void refreshPreparePrerequisites()
+            void senderAddress.refetch()
           }}
         />
       ) : null}

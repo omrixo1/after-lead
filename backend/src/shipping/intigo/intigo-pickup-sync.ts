@@ -1,3 +1,5 @@
+import { isSenderAddressComplete } from '@afterlead/shared'
+
 import { mapTnGovernorate } from '../../orders/tn-governorates'
 
 export type PickupAddressSource = {
@@ -23,9 +25,9 @@ export function resolvePickupAddressSource(args: {
   const whStreet = args.warehouse.address?.trim() || ''
   const whCity = args.warehouse.city?.trim() || ''
   const whGov = args.warehouse.governorate?.trim() || ''
-  if (whStreet && (whCity || whGov)) {
+  if (isSenderAddressComplete(args.warehouse)) {
     return {
-      street: whStreet,
+      street: whStreet || [whCity, whGov].join(', '),
       city: whCity,
       governorate: whGov,
       source: 'warehouse',
@@ -34,6 +36,22 @@ export function resolvePickupAddressSource(args: {
   const coStreet = args.company?.address?.trim() || ''
   const coCity = args.company?.city?.trim() || ''
   const coGov = args.company?.governorate?.trim() || ''
+  if (isSenderAddressComplete(args.company)) {
+    return {
+      street: coStreet || [coCity, coGov].join(', '),
+      city: coCity,
+      governorate: coGov,
+      source: 'company',
+    }
+  }
+  if (whStreet && (whCity || whGov)) {
+    return {
+      street: whStreet,
+      city: whCity,
+      governorate: whGov,
+      source: 'warehouse',
+    }
+  }
   if (coStreet && (coCity || coGov)) {
     return {
       street: coStreet,

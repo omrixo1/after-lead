@@ -9,6 +9,7 @@ import { ORDERS_TABS } from '@/lib/nav-config'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
+import { SenderAddressBanner } from '@/components/sender/SenderAddressBanner'
 import { ConfirmationSupervisorPage } from '@/pages/orders/ConfirmationSupervisorPage'
 import { OrdersHeaderActionsSlot } from '@/pages/orders/orders-header-actions'
 import { OrdersPage } from '@/pages/orders/OrdersPage'
@@ -103,6 +104,7 @@ export function OrdersWorkspacePage() {
         </header>
         <OrdersHeaderActionsSlot.Provider value={actionsSlot}>
           <div data-page-scroll="" className={cn('flex flex-col gap-4', PAGE_SCROLL_PAD)}>
+            <SenderAddressBanner />
             {activeTab === 'supervision' ? <ConfirmationSupervisorPage /> : <OrdersPage />}
           </div>
         </OrdersHeaderActionsSlot.Provider>

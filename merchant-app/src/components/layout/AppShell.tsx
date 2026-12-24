@@ -38,7 +38,6 @@ import { useButtonPressDevCheck } from '@/lib/button-press-dev-check'
 import { useSkeletonAlignDevCheck } from '@/lib/skeleton-align-dev-check'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
-import { SenderAddressChecklistDialog } from '@/components/auth/SenderAddressChecklistDialog'
 import { OfflineDrainDialog } from '@/components/offline/OfflineDrainDialog'
 import {
   ShellFrame,
@@ -900,7 +899,6 @@ export function AppShell() {
           <AskAiPanel />
         </div>
         <ForcePasswordChangeDialog />
-        <SenderAddressChecklistDialog />
         <OfflineDrainDialog />
       </ShellFrame>
 

@@ -26,6 +26,7 @@ export const queryKeys = {
     stages: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'stages'] as const,
     carriers: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'carriers'] as const,
     warehouses: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'warehouses'] as const,
+    senderAddress: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'sender-address'] as const,
     users: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'users'] as const,
     permissions: (scope: QueryScope) =>
       ['config', ...scopePrefix(scope), 'permissions'] as const,

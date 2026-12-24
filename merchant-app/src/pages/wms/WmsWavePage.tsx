@@ -3,6 +3,8 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Printer, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
+import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { WmsStation } from '@/components/wms/WmsStation'
@@ -37,6 +39,8 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
       : modeProp === 'sort'
         ? 'sort'
         : 'pick'
+  const [senderOpen, setSenderOpen] = useState(false)
+  const senderAddress = useSenderAddressStatus()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [wave, setWave] = useState<(WaveRow & { assignedName: string | null }) | null>(null)
@@ -89,6 +93,10 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
 
   async function onBatchLabels() {
     if (!token || !waveId || busy) return
+    if (senderAddress.missing) {
+      setSenderOpen(true)
+      return
+    }
     setBusy(true)
     try {
       const { orderIds } = await fetchWaveLabelOrderIds(token, waveId)
@@ -127,10 +135,14 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
       setScan('')
       setLastPacked(res.orderId)
       if (res.printLabel) {
-        try {
-          await printLabelsFromClick(token, [res.orderId])
-        } catch {
-          /* print best-effort */
+        if (senderAddress.missing) {
+          setSenderOpen(true)
+        } else {
+          try {
+            await printLabelsFromClick(token, [res.orderId])
+          } catch {
+            /* print best-effort */
+          }
         }
       }
       await waveMarkPacked(token, waveId, res.orderId)
@@ -170,10 +182,14 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
     if (!token || !waveId || !tote?.orderId || busy) return
     setBusy(true)
     try {
-      try {
-        await printLabelsFromClick(token, [tote.orderId])
-      } catch {
-        /* print best-effort */
+      if (senderAddress.missing) {
+        setSenderOpen(true)
+      } else {
+        try {
+          await printLabelsFromClick(token, [tote.orderId])
+        } catch {
+          /* print best-effort */
+        }
       }
       await waveMarkPacked(token, waveId, tote.orderId)
       setLastPacked(tote.orderId)
@@ -236,6 +252,7 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
         ) : null
       }
     >
+      {token ? <SenderAddressDialog token={token} open={senderOpen} onOpenChange={setSenderOpen} /> : null}
       <div className="mb-4 flex flex-wrap gap-2">
         {wave && !wave.assignedUserId ? (
           <Button type="button" size="sm" onClick={() => void onClaim()} disabled={busy}>

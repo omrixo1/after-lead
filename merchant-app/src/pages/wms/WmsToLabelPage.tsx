@@ -5,6 +5,9 @@ import { Printer } from 'lucide-react'
 import { Button, Input, KpiCard, PageHeader, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { SenderAddressBanner } from '@/components/sender/SenderAddressBanner'
+import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
+import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
 import { WmsToLabelSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -29,6 +32,8 @@ export function WmsToLabelPage() {
   const [bag, setBag] = useState('')
   const [label, setLabel] = useState('')
   const [busy, setBusy] = useState(false)
+  const [senderOpen, setSenderOpen] = useState(false)
+  const senderAddress = useSenderAddressStatus()
 
   const stationQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'station', warehouseId ?? 'all') : ['orders', 'handouts', 'station', 'off'],
@@ -45,6 +50,10 @@ export function WmsToLabelPage() {
 
   async function printAll() {
     if (!token || !orderIds.length) return
+    if (senderAddress.missing) {
+      setSenderOpen(true)
+      return
+    }
     setBusy(true)
     try {
       await printLabelsFromClick(token, orderIds)
@@ -76,6 +85,8 @@ export function WmsToLabelPage() {
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-auto bg-surface-1 p-3 sm:p-4">
+      <SenderAddressBanner />
+      {token ? <SenderAddressDialog token={token} open={senderOpen} onOpenChange={setSenderOpen} /> : null}
       <PageHeader
         title={t('parcelMode.toLabel.title')}
         help={t('parcelMode.toLabel.help')}

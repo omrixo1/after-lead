@@ -24,6 +24,15 @@ describe('intigo-pickup-sync', () => {
     expect(src?.street).toContain('Habib')
   })
 
+  it('accepts warehouse gouvernorat + délégation without a street', () => {
+    const src = resolvePickupAddressSource({
+      warehouse: { address: '', city: 'La Soukra', governorate: 'Ariana' },
+      company: { address: 'Rue B', city: 'Tunis', governorate: 'Tunis' },
+    })
+    expect(src?.source).toBe('warehouse')
+    expect(src?.street).toBe('La Soukra, Ariana')
+  })
+
   it('returns null when neither address exists', () => {
     expect(
       resolvePickupAddressSource({

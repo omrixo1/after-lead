@@ -529,6 +529,18 @@ export const STORAGE_REGISTRY = {
     ),
     defaultValue: {},
   }),
+  /**
+   * Sender-address banner dismiss: hide for 24h per user. Never permanent while
+   * the warehouse address is still missing.
+   */
+  senderAddressBannerDismissedAt: entry({
+    name: 'senderAddressBannerDismissedAt',
+    version: 1,
+    backend: 'local',
+    scope: 'user',
+    schema: z.number(),
+    ttlMs: 24 * 60 * 60 * 1000,
+  }),
 } as const satisfies Record<string, StorageEntry<unknown>>
 
 export type StorageRegistryName = keyof typeof STORAGE_REGISTRY

@@ -102,7 +102,10 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
     setPriorityMode(settings.warehouseSelectionMode === 'PRIORITY')
     setWmsEnabled(Boolean(settings.wmsEnabled))
     setWarehouses(whs)
-    if (scope) void qc.invalidateQueries({ queryKey: queryKeys.config.warehouses(scope) })
+    if (scope) {
+      void qc.invalidateQueries({ queryKey: queryKeys.config.warehouses(scope) })
+      void qc.invalidateQueries({ queryKey: queryKeys.config.senderAddress(scope) })
+    }
     setSelectedId((prev) => {
       if (prev && whs.some((w) => w.id === prev && !w.archivedAt)) return prev
       const def = whs.find((w) => w.isDefault && !w.archivedAt)
@@ -175,7 +178,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
   async function submitEditor() {
     if (!token || !editor) return
     const channelLocked = Boolean(boutiqueMode && editor.externalLocationId)
-    if (!channelLocked && (!editor.name?.trim() || !editor.governorate?.trim() || !editor.city?.trim() || !editor.address?.trim())) return
+    if (!channelLocked && (!editor.name?.trim() || !editor.governorate?.trim() || !editor.city?.trim())) return
     setEdBusy(true)
     setEdError(null)
     try {
@@ -813,7 +816,10 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <ModalFieldLabel htmlFor="loc-address">{t('products.locations.form.address')}</ModalFieldLabel>
+                    <ModalFieldLabel htmlFor="loc-address">
+                      {t('products.locations.form.address')}
+                      <span className="ms-1 font-normal text-neutral-500">({t('address.optional')})</span>
+                    </ModalFieldLabel>
                     <input
                       id="loc-address"
                       value={editor?.address ?? ''}
@@ -889,8 +895,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                 ? false
                 : !editor?.name?.trim() ||
                   !editor?.governorate?.trim() ||
-                  !editor?.city?.trim() ||
-                  !editor?.address?.trim())
+                  !editor?.city?.trim())
             }
             confirmLoading={edBusy}
             onConfirm={() => void submitEditor()}
