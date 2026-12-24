@@ -539,13 +539,18 @@ export class ConfirmationController {
   @RequirePermission('supervision.view')
   @Get('supervisor/board')
   @TenantRoles(...ALL)
-  async supervisorBoard(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
+  async supervisorBoard(
+    @Req() req: AuthedRequest,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const boutiqueIds = this.stores.resolve(
       await this.stores.scopeForRequest(req.user, tenantId),
       boutiqueId,
     )
-    return this.supervisor.board(tenantId, boutiqueIds)
+    return this.supervisor.board(tenantId, boutiqueIds, { from, to })
   }
 
   @RequirePermission('supervision.view')

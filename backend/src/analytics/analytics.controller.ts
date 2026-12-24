@@ -11,7 +11,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import { resolvePeriod, type DateBase, type PeriodPreset } from '../dashboard/dashboard.service'
+import { DashboardService, resolveQueryPeriod, type DateBase, type PeriodPreset } from '../dashboard/dashboard.service'
 import {
   AnalyticsService,
   type AnalyticsReportId,
@@ -50,6 +50,7 @@ export class AnalyticsController {
     private readonly analytics: AnalyticsService,
     private readonly tenantContext: TenantContextService,
     private readonly stores: StoreAccessService,
+    private readonly dashboard: DashboardService,
   ) {}
 
   @RequirePermission('analytics.view')
@@ -74,6 +75,7 @@ export class AnalyticsController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const compare: AnalyticsCompareMode =
       compareRaw === 'year' || compareRaw === 'none' ? compareRaw : 'previous'
+    const timeZone = await this.dashboard.tenantTimezone(tenantId)
     const filters = this.parseFilters(
       presetRaw,
       fromRaw,
@@ -85,6 +87,7 @@ export class AnalyticsController {
       undefined,
       undefined,
       this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
+      timeZone,
     )
     return this.analytics.hub({
       tenantId,
@@ -117,6 +120,7 @@ export class AnalyticsController {
       ? (reportIdRaw as AnalyticsReportId)
       : 'orders'
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const timeZone = await this.dashboard.tenantTimezone(tenantId)
     const filters = this.parseFilters(
       presetRaw,
       fromRaw,
@@ -128,6 +132,7 @@ export class AnalyticsController {
       productId,
       excludeDupFakeRaw,
       this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
+      timeZone,
     )
     return this.analytics.report(reportId, {
       tenantId,
@@ -163,6 +168,7 @@ export class AnalyticsController {
       ? (reportIdRaw as AnalyticsReportId)
       : 'orders'
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const timeZone = await this.dashboard.tenantTimezone(tenantId)
     const filters = this.parseFilters(
       presetRaw,
       fromRaw,
@@ -174,6 +180,7 @@ export class AnalyticsController {
       productId,
       excludeDupFakeRaw,
       this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
+      timeZone,
     )
     const { filename, csv } = await this.analytics.exportCsv(reportId, table, {
       tenantId,
@@ -197,15 +204,12 @@ export class AnalyticsController {
     productId?: string,
     excludeDupFakeRaw?: string,
     boutiqueIds?: string[],
+    timeZone?: string,
   ) {
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
       ? (presetRaw as PeriodPreset)
       : '30d'
-    const period = resolvePeriod(
-      preset,
-      fromRaw ? new Date(fromRaw) : null,
-      toRaw ? new Date(toRaw) : null,
-    )
+    const period = resolveQueryPeriod(preset, fromRaw, toRaw, new Date(), timeZone)
     const exclude =
       excludeDupFakeRaw === '1' ||
       excludeDupFakeRaw === 'true' ||

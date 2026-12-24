@@ -6,7 +6,15 @@ import type { OrdersCountsResponse } from '@/lib/orders-api'
  * Une seule source de calcul, côté serveur (`GET /dashboard/overview`).
  */
 
-export type DashboardPreset = 'today' | '7d' | '30d' | 'month' | 'lastMonth' | 'custom'
+export type DashboardPreset =
+  | 'today'
+  | 'yesterday'
+  | '7d'
+  | '30d'
+  | '90d'
+  | 'month'
+  | 'lastMonth'
+  | 'custom'
 export type DashboardDateBase = 'created' | 'action'
 
 export type DashboardQuery = {
@@ -159,10 +167,8 @@ export type DashboardAttentionResponse = {
 function dashboardFilterParams(query: DashboardQuery) {
   const params = new URLSearchParams()
   params.set('preset', query.preset)
-  if (query.preset === 'custom') {
-    if (query.from) params.set('from', query.from)
-    if (query.to) params.set('to', query.to)
-  }
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
   params.set('dateBase', query.dateBase)
   if (query.memberIds.length) params.set('members', query.memberIds.join(','))
   if (query.connectionId) params.set('connectionId', query.connectionId)

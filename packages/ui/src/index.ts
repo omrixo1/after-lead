@@ -57,6 +57,24 @@ export { StatusPill, type StatusProgress } from './components/status-pill'
 export { StatusProgressIcon } from './components/status-progress-icon'
 export { Spinner, RefreshIcon } from './components/spinner'
 export { FilterSelect, FilterSelectItem, type FilterSelectProps } from './components/filter-select'
+export {
+  DateRangePicker,
+  type DateRangePickerLabels,
+  type DateRangePickerValue,
+} from './components/date-range-picker'
+export {
+  DEFAULT_DATE_RANGE_TZ,
+  addCalendarDays,
+  dmyToYmd,
+  inclusiveDayCount,
+  inferPreset,
+  isYmd,
+  rangeForPreset,
+  ymdInTimeZone,
+  ymdToDmy,
+  type DateRangePresetId,
+  type DateRangeYmd,
+} from './date-range'
 export { FilterBar } from './components/filter-bar'
 export { ListToolbar } from './components/list-toolbar'
 export { APP_SEARCH_INPUT_PROPS } from './app-search-input'

@@ -6,8 +6,10 @@ import { Link, Navigate } from 'react-router-dom'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { useDateRangeUrl } from '@/components/charts'
 import { dt, dtFont } from '@/components/data-table'
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
+import { AppDateRangePicker } from '@/components/ui/app-date-range-picker'
 import {
   fetchSupervisorBoard,
   supervisorForcePresence,
@@ -65,10 +67,11 @@ export function ConfirmationSupervisorPage() {
   const [busy, setBusy] = useState(false)
   const [orderDialogOpen, setOrderDialogOpen] = useState(false)
   const canSupervise = canManageApps(user)
+  const [range, setRange] = useDateRangeUrl('today')
 
   async function reload() {
     if (!token) return
-    const b = await fetchSupervisorBoard(token)
+    const b = await fetchSupervisorBoard(token, { from: range.from, to: range.to })
     setBoard(b)
     void fetchQcItems(token)
       .then(setQc)
@@ -92,7 +95,7 @@ export function ConfirmationSupervisorPage() {
       clearInterval(id)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, canSupervise])
+  }, [token, canSupervise, range.from, range.to])
 
   const leaderboardColumns = useMemo((): Array<DataTableColumn<UpsellLeaderRow>> => {
     return [
@@ -327,6 +330,9 @@ export function ConfirmationSupervisorPage() {
   if (!board) {
     return (
       <div className="p-4">
+        <div className="mb-3 flex justify-end">
+          <div className="h-[34px] w-36 rounded-[9px] border border-input" />
+        </div>
         <KpiBoardSkeleton
           kpis={8}
           columns={4}
@@ -345,9 +351,12 @@ export function ConfirmationSupervisorPage() {
         title={t('supervision.title')}
         className="mb-0"
         actions={
-          <Button variant="secondary" onClick={() => setOrderDialogOpen(true)}>
-            {t('supervision.callOrder')}
-          </Button>
+          <div className="flex items-center gap-2">
+            <AppDateRangePicker value={range} onChange={setRange} align="end" />
+            <Button variant="secondary" onClick={() => setOrderDialogOpen(true)}>
+              {t('supervision.callOrder')}
+            </Button>
+          </div>
         }
       />
 

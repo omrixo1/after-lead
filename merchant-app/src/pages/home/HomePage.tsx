@@ -26,7 +26,7 @@ import {
 
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 
-import { PeriodPicker, type PeriodPresetKey, type PeriodValue } from '@/components/ui/period-picker'
+import { PeriodPicker, type PeriodPresetKey } from '@/components/ui/period-picker'
 
 import {
   ChartCard,
@@ -35,6 +35,7 @@ import {
   ChartStackedBar,
   chartStatusColor,
   ORDER_SERIES_STATUS,
+  useDateRangeUrl,
   type ChartGroupBy,
   type ChartSeriesDef,
 } from '@/components/charts'
@@ -72,7 +73,14 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
-const HOME_PERIOD_PRESETS: PeriodPresetKey[] = ['today', '7d', '30d', 'month', 'lastMonth']
+const HOME_PERIOD_PRESETS: PeriodPresetKey[] = [
+  'today',
+  'yesterday',
+  '7d',
+  '30d',
+  'month',
+  'lastMonth',
+]
 
 /** Inner KPI tile inside one Card — never a bordered card-in-card. */
 const TILE = 'rounded-xl border-0 bg-surface-secondary p-3 shadow-none'
@@ -115,10 +123,9 @@ export function HomePage() {
   const { t, locale } = useI18n()
   const belowMd = useBelowMd()
   const queryScope = useQueryScope()
-  const [preset, setPreset] = useState<DashboardPreset>(HOME_DEFAULT_DASH_FILTERS.preset)
+  const [range, setRange] = useDateRangeUrl(HOME_DEFAULT_DASH_FILTERS.preset)
+  const preset = range.preset as DashboardPreset
   const [dateBase, setDateBase] = useState<DashboardDateBase>(HOME_DEFAULT_DASH_FILTERS.dateBase)
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
   const [memberIds, setMemberIds] = useState<string[]>(HOME_DEFAULT_DASH_FILTERS.memberIds)
   const [shopId, setShopId] = useState<string | null>(HOME_DEFAULT_DASH_FILTERS.connectionId)
   const [channel, setChannel] = useState<string | null>(HOME_DEFAULT_DASH_FILTERS.provider)
@@ -137,14 +144,14 @@ export function HomePage() {
   const dashFilters = useMemo(
     () => ({
       preset,
-      from: customFrom || undefined,
-      to: customTo || undefined,
+      from: range.from,
+      to: range.to,
       dateBase,
       memberIds,
       connectionId: shopId,
       provider: channel,
     }),
-    [preset, customFrom, customTo, dateBase, memberIds, shopId, channel],
+    [preset, range.from, range.to, dateBase, memberIds, shopId, channel],
   )
   const skipDashboard = roleLanding === 'packer' || roleLanding === 'agent' || Boolean(roleLanding)
   const attentionQ = useDashboardAttentionQuery(skipDashboard ? null : token, queryScope, dashFilters)
@@ -301,13 +308,13 @@ export function HomePage() {
     return (
       <section className="flex h-full min-h-0 flex-1 w-full max-w-none flex-col gap-4 overflow-x-hidden">
         <div className="sticky top-0 z-20 -mx-4 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur min-[768px]:-mx-5 min-[768px]:px-5 min-[1280px]:-mx-6 min-[1280px]:px-6 min-[1920px]:-mx-8 min-[1920px]:px-8">
-          <div className="flex h-8 flex-nowrap items-center gap-2 overflow-hidden">
+          <div className="flex h-[34px] flex-nowrap items-center gap-2 overflow-hidden">
             <div className="flex shrink-0 items-center gap-6 px-3">
               {[72, 48, 56, 64, 80, 72].map((w, i) => (
                 <SkeletonBar key={i} width={w} />
               ))}
             </div>
-            <div className="h-8 w-28 shrink-0 rounded-full border border-input" />
+            <div className="h-[34px] w-28 shrink-0 rounded-[9px] border border-input" />
             <div className="h-8 w-20 shrink-0 rounded-full border border-input" />
             <div className="size-8 shrink-0 rounded-full border border-input" />
           </div>
@@ -328,22 +335,17 @@ export function HomePage() {
               allowCustom
               size="sm"
               ariaLabel={t('home.period')}
-              value={
-                {
-                  preset,
-                  from: customFrom || undefined,
-                  to: customTo || undefined,
-                } satisfies PeriodValue
-              }
+              value={{
+                preset,
+                from: range.from,
+                to: range.to,
+              }}
               onChange={(next) => {
-                setPreset(next.preset as DashboardPreset)
-                if (next.preset === 'custom') {
-                  setCustomFrom(next.from ?? '')
-                  setCustomTo(next.to ?? '')
-                } else {
-                  setCustomFrom('')
-                  setCustomTo('')
-                }
+                setRange({
+                  preset: next.preset,
+                  from: next.from ?? range.from,
+                  to: next.to ?? range.to,
+                })
               }}
             />
 

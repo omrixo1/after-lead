@@ -210,6 +210,28 @@ export function resolvePeriod(
   return { from, to, prevFrom, prevTo }
 }
 
+/** Parse `YYYY-MM-DD` as a noon-UTC instant so zoned start-of-day stays on that calendar date. */
+export function parseYmdQuery(raw?: string | null): Date | null {
+  if (!raw) return null
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return new Date(`${raw}T12:00:00.000Z`)
+  const d = new Date(raw)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/** When `from` and `to` are present, the window is those calendar days (same-length previous). */
+export function resolveQueryPeriod(
+  preset: PeriodPreset,
+  fromRaw?: string | null,
+  toRaw?: string | null,
+  now: Date = new Date(),
+  timeZone: string = DEFAULT_DASHBOARD_TZ,
+) {
+  const fromDay = parseYmdQuery(fromRaw)
+  const toDay = parseYmdQuery(toRaw)
+  if (fromDay && toDay) return resolvePeriod('custom', fromDay, toDay, now, timeZone)
+  return resolvePeriod(preset, fromDay, toDay, now, timeZone)
+}
+
 export function rate(num: number, den: number): number | null {
   if (!den) return null
   return Math.round((num / den) * 1000) / 10

@@ -10,6 +10,7 @@ import {
 import { apiMessage } from '../common/api-text'
 import { formatOrderRef } from '../common/format-order-ref'
 import { PrismaService } from '../prisma/prisma.service'
+import { DEFAULT_DASHBOARD_TZ, resolvePeriod, resolveQueryPeriod } from '../dashboard/dashboard.service'
 import { AgentScoreService } from './agent-score.service'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
@@ -27,14 +28,23 @@ export class ConfirmationSupervisorService {
     private readonly agentScores: AgentScoreService,
   ) {}
 
-  async board(tenantId: string, boutiqueIds?: string[]) {
+  async board(
+    tenantId: string,
+    boutiqueIds?: string[],
+    range?: { from?: string; to?: string },
+  ) {
     await this.claim.releaseExpired()
-    const dayStart = new Date()
-    dayStart.setHours(0, 0, 0, 0)
     const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
     const hourAhead = new Date(Date.now() + 60 * 60 * 1000)
     const now = new Date()
     const settings = await this.confirmation.getSettings(tenantId)
+    const timeZone = settings.timezone?.trim() || DEFAULT_DASHBOARD_TZ
+    const period =
+      range?.from && range?.to
+        ? resolveQueryPeriod('custom', range.from, range.to, now, timeZone)
+        : resolvePeriod('today', null, null, now, timeZone)
+    const dayStart = period.from
+    const dayEnd = period.to
     const slaCut = new Date(Date.now() - slaMsFromHours(settings.slaHours))
     const boutiqueFilter: Prisma.OrderWhereInput = boutiqueIds ? { boutiqueId: { in: boutiqueIds } } : {}
 
@@ -69,7 +79,7 @@ export class ConfirmationSupervisorService {
 
     const attemptsToday = await this.prisma.confirmationAttempt.groupBy({
       by: ['agentUserId'],
-      where: { tenantId, undoneAt: null, createdAt: { gte: dayStart } },
+      where: { tenantId, undoneAt: null, createdAt: { gte: dayStart, lt: dayEnd } },
       _count: { _all: true },
       _avg: { handleTimeMs: true },
     })
@@ -79,7 +89,7 @@ export class ConfirmationSupervisorService {
         tenantId,
         undoneAt: null,
         outcome: 'confirmed',
-        createdAt: { gte: dayStart },
+        createdAt: { gte: dayStart, lt: dayEnd },
       },
       _count: { _all: true },
     })
@@ -92,14 +102,16 @@ export class ConfirmationSupervisorService {
     const statusLogs = await this.prisma.agentStatusLog.findMany({
       where: {
         tenantId,
-        startedAt: { gte: dayStart },
+        startedAt: { lt: dayEnd },
+        OR: [{ endedAt: null }, { endedAt: { gt: dayStart } }],
       },
     })
     const pauseMsByUser = new Map<string, number>()
     const onlineMsByUser = new Map<string, number>()
     const offlineMsByUser = new Map<string, number>()
+    const rangeEndMs = Math.min(Date.now(), dayEnd.getTime())
     for (const log of statusLogs) {
-      const end = log.endedAt?.getTime() ?? Date.now()
+      const end = Math.min(log.endedAt?.getTime() ?? Date.now(), rangeEndMs)
       const ms = Math.max(0, end - Math.max(log.startedAt.getTime(), dayStart.getTime()))
       if (log.status === AgentPresenceStatus.PAUSE) {
         pauseMsByUser.set(log.userId, (pauseMsByUser.get(log.userId) ?? 0) + ms)

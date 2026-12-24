@@ -40,10 +40,8 @@ function qs(filters: AnalyticsFilters): string {
   const p = new URLSearchParams()
   p.set('preset', filters.preset)
   p.set('dateBase', filters.dateBase)
-  if (filters.preset === 'custom') {
-    if (filters.from) p.set('from', filters.from)
-    if (filters.to) p.set('to', filters.to)
-  }
+  if (filters.from) p.set('from', filters.from)
+  if (filters.to) p.set('to', filters.to)
   if (filters.memberIds.length) p.set('members', filters.memberIds.join(','))
   if (filters.connectionId) p.set('connectionId', filters.connectionId)
   if (filters.provider) p.set('provider', filters.provider)
@@ -102,10 +100,8 @@ export type AnalyticsHubQuery = {
 function hubQs(q: AnalyticsHubQuery): string {
   const p = new URLSearchParams()
   p.set('preset', q.preset)
-  if (q.preset === 'custom') {
-    if (q.from) p.set('from', q.from)
-    if (q.to) p.set('to', q.to)
-  }
+  if (q.from) p.set('from', q.from)
+  if (q.to) p.set('to', q.to)
   if (q.dateBase && q.dateBase !== 'created') p.set('dateBase', q.dateBase)
   if (q.boutiqueId) p.set('boutiqueId', q.boutiqueId)
   if (q.compare && q.compare !== 'previous') p.set('compare', q.compare)

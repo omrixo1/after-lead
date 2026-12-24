@@ -34,7 +34,7 @@ import {
   FIRST_PAINT_ROWS,
   useAfterFirstPaint,
 } from '@afterlead/ui'
-import { KpiStrip, PeriodSelect, useKpiPeriod } from '@/components/charts'
+import { KpiStrip, PeriodSelect, useDateRangeUrl } from '@/components/charts'
 import { UpdatedAgo } from '@/components/shared/relative-time'
 import { VIRTUAL_ROWS_MIN, VirtualTableRows } from '@/components/data-table/virtual-rows'
 import { useStickyGapDevCheck, useStickyStack } from '@/hooks/use-sticky-stack'
@@ -1746,16 +1746,19 @@ export function OrdersRichPage() {
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
   const queryScope = useQueryScope()
-  const [kpiPeriod, setKpiPeriod] = useKpiPeriod()
+  const [kpiRange, setKpiRange] = useDateRangeUrl('today')
+  const kpiPeriod = kpiRange.preset
   const kpiDashFilters = useMemo(
     () => ({
-      preset: kpiPeriod,
+      preset: kpiRange.preset,
+      from: kpiRange.from,
+      to: kpiRange.to,
       dateBase: 'created' as const,
       memberIds: [] as string[],
       connectionId: null as string | null,
       provider: null as string | null,
     }),
-    [kpiPeriod],
+    [kpiRange],
   )
   const kpiDashQ = useDashboardOverviewQuery(token, queryScope, kpiDashFilters)
   const kpiRefreshing = kpiDashQ.isFetching && kpiDashQ.isPlaceholderData
@@ -5120,7 +5123,9 @@ export function OrdersRichPage() {
           ? 'orders.kpi.deltaTooltip.7d'
           : kpiPeriod === '30d'
             ? 'orders.kpi.deltaTooltip.30d'
-            : 'orders.kpi.deltaTooltip.month'
+            : kpiPeriod === 'month'
+              ? 'orders.kpi.deltaTooltip.month'
+              : 'orders.kpi.deltaTooltip.30d'
     const tip = (current: number, previous: number | undefined) =>
       previous == null
         ? undefined
@@ -5185,8 +5190,8 @@ export function OrdersRichPage() {
     ]
   }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])
   const kpiLeading = useMemo(
-    () => <PeriodSelect value={kpiPeriod} onChange={setKpiPeriod} />,
-    [kpiPeriod, setKpiPeriod],
+    () => <PeriodSelect value={kpiRange} onChange={setKpiRange} />,
+    [kpiRange, setKpiRange],
   )
 
   const exportFilteredCsv = useCallback(() => {

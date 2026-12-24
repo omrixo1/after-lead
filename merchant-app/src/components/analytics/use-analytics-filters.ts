@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { isYmd, rangeForPreset, ymdInTimeZone } from '@afterlead/ui'
 
 import type { AnalyticsDateBase, AnalyticsPreset } from '@/lib/analytics-api'
+import { useTenantTimeZone } from '@/lib/tenant-timezone'
 
 export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 
@@ -44,16 +46,27 @@ function parseCompare(raw: string | null): AnalyticsCompareMode {
  */
 export function useAnalyticsUrlFilters(defaults?: Partial<AnalyticsUrlFilters>) {
   const [params, setParams] = useSearchParams()
+  const timeZone = useTenantTimeZone()
+  const today = ymdInTimeZone(new Date(), timeZone)
 
   const filters = useMemo<AnalyticsUrlFilters>(() => {
     const preset = parsePreset(params.get('p') ?? defaults?.preset ?? null)
     const compare = parseCompare(params.get('compare') ?? defaults?.compare ?? null)
-    const from = params.get('from') ?? undefined
-    const to = params.get('to') ?? undefined
+    let from = params.get('from') ?? undefined
+    let to = params.get('to') ?? undefined
+    if (!isYmd(from) || !isYmd(to)) {
+      const range = rangeForPreset(preset === 'custom' ? '30d' : preset, today)
+      from = range.from
+      to = range.to
+    } else if (from > to) {
+      const swap = from
+      from = to
+      to = swap
+    }
     const dateBase = params.get('dateBase') === 'action' ? 'action' : 'created'
     const boutiqueId = params.get('shop') || null
     return { preset, from, to, dateBase, compare, boutiqueId }
-  }, [params, defaults?.preset, defaults?.compare])
+  }, [params, defaults?.preset, defaults?.compare, today])
 
   const setFilters = useCallback(
     (next: Partial<AnalyticsUrlFilters> | ((prev: AnalyticsUrlFilters) => AnalyticsUrlFilters)) => {
@@ -72,15 +85,10 @@ export function useAnalyticsUrlFilters(defaults?: Partial<AnalyticsUrlFilters>) 
           // Keep unrelated params (e.g. tab).
           if (merged.preset === '30d') out.delete('p')
           else out.set('p', merged.preset)
-          if (merged.preset === 'custom') {
-            if (merged.from) out.set('from', merged.from)
-            else out.delete('from')
-            if (merged.to) out.set('to', merged.to)
-            else out.delete('to')
-          } else {
-            out.delete('from')
-            out.delete('to')
-          }
+          if (merged.from) out.set('from', merged.from)
+          else out.delete('from')
+          if (merged.to) out.set('to', merged.to)
+          else out.delete('to')
           if (merged.dateBase === 'created') out.delete('dateBase')
           else out.set('dateBase', merged.dateBase)
           if (merged.compare === 'previous') out.delete('compare')

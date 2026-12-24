@@ -117,6 +117,15 @@ button:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']),
     animation: al-pop-out var(--motion-duration-pop-out) var(--motion-ease-exit) forwards;
   }
 
+  /* Date range picker: 120 ms fade + 4 px slide down, 90 ms fade out. */
+  [data-al-date-range]:not([data-state='closed']) {
+    animation-duration: 120ms;
+  }
+  [data-al-date-range][data-state='closed'] {
+    animation-name: al-date-range-out;
+    animation-duration: 90ms;
+  }
+
   /* Menu items: stagger via `--al-item-stagger` (15 ms, cap 11 → 165 ms). */
   [data-al-pop]:not([data-state='closed']) [data-al-item] {
     animation: al-item-in var(--motion-duration-hover) var(--motion-ease-enter) both;
@@ -261,6 +270,11 @@ button:not([data-no-press]):active:not(:disabled):not([aria-disabled='true']),
   from {
     opacity: 0;
     transform: translate3d(var(--al-pop-x), calc(var(--al-pop-y) + 4px), 0);
+  }
+}
+@keyframes al-date-range-out {
+  to {
+    opacity: 0;
   }
 }
 @keyframes al-pop-out {

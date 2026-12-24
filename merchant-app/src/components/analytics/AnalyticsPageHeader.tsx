@@ -58,11 +58,7 @@ function FilterControls({
         align="end"
         size="sm"
         onChange={(next) => {
-          if (next.preset === 'custom') {
-            onChange({ preset: 'custom', from: next.from, to: next.to })
-          } else {
-            onChange({ preset: next.preset, from: undefined, to: undefined })
-          }
+          onChange({ preset: next.preset, from: next.from, to: next.to })
         }}
       />
       <FilterSelect

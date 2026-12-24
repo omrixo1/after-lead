@@ -26,7 +26,8 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import { resolvePeriod } from '../dashboard/dashboard.service'
+import { DEFAULT_DASHBOARD_TZ, resolvePeriod, resolveQueryPeriod } from '../dashboard/dashboard.service'
+import { PrismaService } from '../prisma/prisma.service'
 
 import { FinanceService } from './finance.service'
 import { FinanceStorageService } from './finance-storage.service'
@@ -48,6 +49,7 @@ export class FinanceController {
     private readonly storage: FinanceStorageService,
     private readonly tenantContext: TenantContextService,
     private readonly stores: StoreAccessService,
+    private readonly prisma: PrismaService,
   ) {}
 
   private async ctx(req: AuthedRequest) {
@@ -69,14 +71,18 @@ export class FinanceController {
   }
 
   /** Default: the same last-30-calendar-days window as Home / Analytics (`resolvePeriod('30d')`). */
-  private period(from?: string, to?: string) {
+  private async period(tenantId: string, from?: string, to?: string) {
+    const row = await this.prisma.tenantConfirmationSettings.findUnique({
+      where: { tenantId },
+      select: { timezone: true },
+    })
+    const timeZone = row?.timezone?.trim() || DEFAULT_DASHBOARD_TZ
     if (!from && !to) {
-      const p = resolvePeriod('30d')
+      const p = resolvePeriod('30d', null, null, new Date(), timeZone)
       return { from: p.from, to: p.to }
     }
-    const end = to ? new Date(to) : new Date()
-    const start = from ? new Date(from) : new Date(end.getTime() - 30 * 86_400_000)
-    return { from: start, to: end }
+    const p = resolveQueryPeriod('custom', from, to, new Date(), timeZone)
+    return { from: p.from, to: p.to }
   }
 
   @RequirePermission('finance.view')
@@ -90,7 +96,7 @@ export class FinanceController {
   ) {
     const { tenantId } = await this.ctx(req)
     return this.finance.overview(tenantId, {
-      ...this.period(from, to),
+      ...(await this.period(tenantId, from, to)),
       ...(await this.storeFilter(req, tenantId, boutiqueId)),
     })
   }
@@ -188,7 +194,7 @@ export class FinanceController {
     const { tenantId, actor } = await this.ctx(req)
     await this.finance.runDueRecurring(tenantId, actor.userId)
     return this.finance.listExpenses(tenantId, {
-      ...this.period(from, to),
+      ...(await this.period(tenantId, from, to)),
       ...(await this.storeFilter(req, tenantId, boutiqueId)),
     })
   }
@@ -265,7 +271,7 @@ export class FinanceController {
   ) {
     const { tenantId } = await this.ctx(req)
     const rows = await this.finance.listExpenses(tenantId, {
-      ...this.period(from, to),
+      ...(await this.period(tenantId, from, to)),
       ...(await this.storeFilter(req, tenantId, boutiqueId)),
     })
     const csv = this.finance.expensesToCsv(
@@ -718,7 +724,7 @@ export class FinanceController {
   ) {
     const { tenantId } = await this.ctx(req)
     return this.finance.reports(tenantId, {
-      ...this.period(from, to),
+      ...(await this.period(tenantId, from, to)),
       ...(await this.storeFilter(req, tenantId, boutiqueId)),
     })
   }

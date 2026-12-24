@@ -51,8 +51,10 @@ import { cn } from '@/lib/utils'
 import {
   ChartCard,
   ChartLine,
+  useDateRangeUrl,
   type ChartSeriesDef,
 } from '@/components/charts'
+import { AppDateRangePicker } from '@/components/ui/app-date-range-picker'
 import {
   Button,
   FINANCE_KPI_GRID,
@@ -110,11 +112,21 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
 
   const scope = useQueryScope()
   const overviewBoutiqueId = brandFilter.boutiqueId || undefined
+  const [range, setRange] = useDateRangeUrl('30d')
   const overviewQ = useQuery({
     queryKey: scope
-      ? queryKeys.finance.overview(scope, { boutiqueId: overviewBoutiqueId ?? null })
+      ? queryKeys.finance.overview(scope, {
+          boutiqueId: overviewBoutiqueId ?? null,
+          from: range.from,
+          to: range.to,
+        })
       : ['finance', 'overview', 'idle'],
-    queryFn: () => fetchFinanceOverview(token!, { boutiqueId: overviewBoutiqueId }),
+    queryFn: () =>
+      fetchFinanceOverview(token!, {
+        boutiqueId: overviewBoutiqueId,
+        from: range.from,
+        to: range.to,
+      }),
     enabled: Boolean(token && scope),
     placeholderData: keepPreviousData,
   })
@@ -202,6 +214,13 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                         </span>
                       </label>
                     ) : null}
+                    {panelPath === 'vue-ensemble' || panelPath === 'rapports' ? (
+                      <AppDateRangePicker
+                        value={range}
+                        onChange={setRange}
+                        align="end"
+                      />
+                    ) : null}
                     {panelPath === 'vue-ensemble' ? (
                       <Button
                         type="button"
@@ -242,7 +261,9 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
                 {(panelPath === 'fournisseurs-a-payer' || panelPath === 'achats') && token ? (
                   <PayablesPanel token={token} canManage={canManage} t={t} />
                 ) : null}
-                {panelPath === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
+                {panelPath === 'rapports' && token ? (
+                  <ReportsPanel token={token} t={t} from={range.from} to={range.to} />
+                ) : null}
               </StickyTableShell>
             </div>
           )
@@ -1314,16 +1335,26 @@ function PayablesPanel({
   )
 }
 
-function ReportsPanel({ token, t }: { token: string; t: TFn }) {
+function ReportsPanel({
+  token,
+  t,
+  from,
+  to,
+}: {
+  token: string
+  t: TFn
+  from: string
+  to: string
+}) {
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     setLoading(true)
-    void fetchFinanceReports(token)
+    void fetchFinanceReports(token, { from, to })
       .then((d) => setData(d as Record<string, unknown>))
       .finally(() => setLoading(false))
-  }, [token])
+  }, [token, from, to])
 
   if (loading) return <FinanceSkeleton />
   if (!data) {

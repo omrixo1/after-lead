@@ -9,6 +9,7 @@ import {
   deltaPct,
   rate,
   resolvePeriod,
+  resolveQueryPeriod,
   startOfZonedDay,
 } from './dashboard.service'
 
@@ -78,6 +79,21 @@ describe('resolvePeriod / rate / deltaPct', () => {
     const p = resolvePeriod('lastMonth', null, null, zonedDateTime(TZ, 2026, 10, 22, 12, 0), TZ)
     expect(zonedParts(p.from, TZ)).toMatchObject({ year: 2026, month: 9, day: 1 })
     expect(zonedParts(p.to, TZ)).toMatchObject({ year: 2026, month: 10, day: 1, hour: 0 })
+  })
+
+  it('from/to YYYY-MM-DD uses the same-length window right before', () => {
+    const now = zonedDateTime(TZ, 2026, 12, 24, 12, 0)
+    const p = resolveQueryPeriod('today', '2026-12-08', '2026-12-17', now, TZ)
+    expect(zonedParts(p.from, TZ)).toMatchObject({ year: 2026, month: 12, day: 8, hour: 0 })
+    expect(zonedParts(p.to, TZ)).toMatchObject({ year: 2026, month: 12, day: 18, hour: 0 })
+    expect(p.to.getTime() - p.from.getTime()).toBe(p.prevTo.getTime() - p.prevFrom.getTime())
+    expect(p.prevTo.getTime()).toBe(p.from.getTime())
+  })
+
+  it('23:30 Tunis still belongs to that calendar day', () => {
+    const now = new Date('2026-12-24T22:30:00.000Z')
+    const p = resolvePeriod('today', null, null, now, TZ)
+    expect(zonedParts(p.from, TZ)).toMatchObject({ year: 2026, month: 12, day: 24, hour: 0 })
   })
 
   it('taux et deltas', () => {

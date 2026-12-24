@@ -14,7 +14,7 @@ import { TenantContextService } from '../common/tenant/tenant-context.service'
 import {
   DashboardService,
   DEFAULT_DASHBOARD_TZ,
-  resolvePeriod,
+  resolveQueryPeriod,
   type DateBase,
   type PeriodPreset,
 } from './dashboard.service'
@@ -106,13 +106,7 @@ export class DashboardController {
       : '30d'
     // Overview budget ≤3 SQL: never spend a fourth RTT on timezone (memory / Africa/Tunis).
     const timeZone = this.dashboard.peekTimezone(tenantId) ?? DEFAULT_DASHBOARD_TZ
-    const period = resolvePeriod(
-      preset,
-      fromRaw ? new Date(fromRaw) : null,
-      toRaw ? new Date(toRaw) : null,
-      new Date(),
-      timeZone,
-    )
+    const period = resolveQueryPeriod(preset, fromRaw, toRaw, new Date(), timeZone)
     const boutiqueIds =
       this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId) ?? null
     const data = await this.dashboard.getOverview({

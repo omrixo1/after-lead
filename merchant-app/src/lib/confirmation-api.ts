@@ -557,8 +557,12 @@ export function fetchMyCallbacks(token: string) {
   }>('/confirmation/my-callbacks', { token })
 }
 
-export function fetchSupervisorBoard(token: string) {
-  return apiFetch<SupervisorBoard>('/confirmation/supervisor/board', { token })
+export function fetchSupervisorBoard(token: string, q?: { from?: string; to?: string }) {
+  const params = new URLSearchParams()
+  if (q?.from) params.set('from', q.from)
+  if (q?.to) params.set('to', q.to)
+  const qs = params.toString()
+  return apiFetch<SupervisorBoard>(`/confirmation/supervisor/board${qs ? `?${qs}` : ''}`, { token })
 }
 
 export type SupervisorBoard = {

@@ -15,7 +15,7 @@ import {
   type SkeletonCellKind,
 } from '@afterlead/ui'
 
-import { KpiStrip, PeriodSelect, type KpiStripItem } from '@/components/charts'
+import { KpiStrip, type KpiStripItem } from '@/components/charts'
 import { ExpeditionPipeline } from '@/pages/expedition/expedition-parts'
 import { PAGE_SCROLL_PAD } from '@/lib/page-layout'
 import { cn } from '@/lib/utils'
@@ -543,7 +543,7 @@ export function OrdersPageSkeleton() {
             <KpiStrip
               loading
               items={ORDERS_KPI_PLACEHOLDERS}
-              leading={<PeriodSelect value="7d" onChange={() => undefined} />}
+              leading={<div className="h-[34px] w-36 rounded-[9px] border border-input" />}
             />
           </div>
           <Card className="overflow-hidden p-0">
