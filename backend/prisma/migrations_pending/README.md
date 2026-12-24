@@ -37,6 +37,10 @@ JSON-only: set `enabled: false` on `rejected`, `out_of_zone`, `product_unavailab
 
 `WmsHandout.packPlanMixed` JSONB nullable. Kit assembly plan `[{ templateId, parcels }]` for Dotations. Additive. Parked until product OK. Do not add the column to `schema.prisma` until the DB has it.
 
+### `20261224220000_order_phone_normalized_idx`
+
+`Order.phoneNormalized` + backfill from `customerPhone` + `CREATE INDEX CONCURRENTLY` on `(tenantId, phoneNormalized, createdAt)` for the confirmation 48 h same-phone lookup. Additive column; backfill writes existing rows. Parked until product OK. Do not add the column or index to `schema.prisma` until the DB has them. Apply the concurrent index by hand (`psql` / DIRECT_URL), not inside a Prisma transaction.
+
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
 - HR phases 1–3

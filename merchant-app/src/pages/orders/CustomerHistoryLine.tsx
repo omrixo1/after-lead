@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router-dom'
 
 import { SkeletonBar } from '@afterlead/ui'
 
@@ -47,7 +48,7 @@ function Chip({
   tone,
 }: {
   children: string
-  tone: 'good' | 'bad' | 'muted' | 'neutral'
+  tone: 'good' | 'bad' | 'muted' | 'neutral' | 'dup'
 }) {
   return (
     <span
@@ -58,6 +59,7 @@ function Chip({
         tone === 'bad' && 'bg-critical-soft text-critical-strong',
         tone === 'muted' && 'bg-fill text-muted-foreground',
         tone === 'neutral' && 'bg-fill text-content-secondary',
+        tone === 'dup' && 'bg-critical-strong font-semibold text-on-inverse',
       )}
     >
       {children}
@@ -65,11 +67,14 @@ function Chip({
   )
 }
 
-/** One line of same-number history under the customer identity. */
+/** One line of same-number history under the customer identity. Duplicate / 48 h alerts share this slot. */
 export function CustomerHistoryLine({
   order,
 }: {
-  order: Pick<ConfirmationOrderCard, 'id' | 'phone' | 'phoneE164' | 'history' | 'attempts'>
+  order: Pick<
+    ConfirmationOrderCard,
+    'id' | 'phone' | 'phoneE164' | 'history' | 'attempts' | 'probableDuplicate' | 'phoneOrdersIn48h'
+  >
 }) {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -89,12 +94,12 @@ export function CustomerHistoryLine({
     history?.ready === false ||
     (history?.ready !== true && items.length === 0 && (history?.count ?? 0) === 0 && statsQ.isFetching)
 
+  const slotClass =
+    'mt-2.5 flex h-[32px] min-h-[32px] min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-dashed border-surface-border-subtle pt-2.5'
+
   if (pending) {
     return (
-      <div
-        data-testid="customer-history"
-        className="mt-2.5 flex min-h-[22px] items-center border-t border-dashed border-surface-border-subtle pt-2.5"
-      >
+      <div data-testid="customer-history" className={slotClass}>
         <SkeletonBar width={280} className="max-w-full" />
       </div>
     )
@@ -108,6 +113,10 @@ export function CustomerHistoryLine({
   const refused = history?.refused ?? countFromItems(items, REFUSED)
   const lastCall = history?.lastCallAt ?? order.attempts?.[0]?.createdAt ?? null
   const firstContact = previousCount === 0 && items.length === 0
+  const others = order.phoneOrdersIn48h?.others ?? []
+  const phone48h = (order.phoneOrdersIn48h?.count ?? 0) > 1
+  const showDup = Boolean(order.probableDuplicate) || phone48h
+  const refs = others.slice(0, 4)
 
   const ordersLabel =
     previousCount === 1
@@ -127,10 +136,7 @@ export function CustomerHistoryLine({
       : t('confirmationQueue.history.refused', { n: refused })
 
   return (
-    <div
-      data-testid="customer-history"
-      className="mt-2.5 flex min-h-[22px] min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-dashed border-surface-border-subtle pt-2.5"
-    >
+    <div data-testid="customer-history" className={slotClass}>
       <span className="shrink-0 text-body-sm font-semibold text-foreground">{t('confirmationQueue.history.toggle')}</span>
       {firstContact ? (
         <Chip tone="muted">{t('confirmationQueue.history.firstContactShort')}</Chip>
@@ -146,41 +152,71 @@ export function CustomerHistoryLine({
               ? t('confirmationQueue.history.lastCall', { date: historyDay(lastCall) })
               : t('confirmationQueue.history.lastCallNone')}
           </Chip>
-          {items.length > 0 ? (
-            <Popover>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  className="ms-auto shrink-0 text-body-sm font-medium text-info-strong hover:underline"
-                >
-                  {t('confirmationQueue.history.seeAll')}
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-[340px] p-3">
-                <p className="mb-2 text-body-sm font-semibold text-foreground">
-                  {t('confirmationQueue.history.previous')}
-                </p>
-                <ul className="flex max-h-[280px] flex-col gap-1.5 overflow-y-auto">
-                  {items.map((h) => {
-                    const tone = DELIVERED.has(h.status) ? 'good' : RETURNED.has(h.status) || REFUSED.has(h.status) ? 'bad' : 'neutral'
-                    return (
-                      <li key={h.id} className="flex min-w-0 items-center gap-2 text-body-sm">
-                        <span className="shrink-0 font-medium tabular-nums">{formatOrderRef(h.externalNumber, h.id)}</span>
-                        <span className="shrink-0 text-muted-foreground">{historyDay(h.createdAt)}</span>
-                        <Chip tone={tone}>{statusLabel(h.status, t)}</Chip>
-                        <span className="ms-auto shrink-0 tabular-nums">{formatMoney(h.total, h.currency)}</span>
-                        <span className="min-w-0 truncate text-muted-foreground">
-                          {h.carrierStatusRaw?.trim() || statusLabel(h.status, t)}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </PopoverContent>
-            </Popover>
-          ) : null}
         </>
       )}
+      {showDup ? (
+        <>
+          {phone48h ? (
+            <span
+              data-testid="customer-dup-48h"
+              // typography-ignore — history chips 11.5
+              className="inline-flex h-[22px] shrink-0 items-center gap-1 rounded-full bg-critical-strong px-2 text-[11.5px] font-semibold text-on-inverse"
+            >
+              <span>
+                {t('confirmationQueue.dup.phone48hChip', { count: order.phoneOrdersIn48h!.count })}
+              </span>
+              {refs.map((o) => (
+                <span key={o.id} className="inline-flex items-center gap-1">
+                  <span aria-hidden>·</span>
+                  <Link
+                    to={`/app/orders?order=${encodeURIComponent(o.id)}`}
+                    className="underline underline-offset-2"
+                  >
+                    {formatOrderRef(o.externalNumber, o.id)}
+                  </Link>
+                </span>
+              ))}
+              {others.length > 4 ? <span>{`(+${others.length - 4})`}</span> : null}
+            </span>
+          ) : null}
+          <span data-testid="customer-dup-probable">
+            <Chip tone="dup">{t('orderDrawer.probableDuplicate')}</Chip>
+          </span>
+        </>
+      ) : null}
+      {items.length > 0 ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className="ms-auto shrink-0 text-body-sm font-medium text-info-strong hover:underline"
+            >
+              {t('confirmationQueue.history.seeAll')}
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-[340px] p-3">
+            <p className="mb-2 text-body-sm font-semibold text-foreground">
+              {t('confirmationQueue.history.previous')}
+            </p>
+            <ul className="flex max-h-[280px] flex-col gap-1.5 overflow-y-auto">
+              {items.map((h) => {
+                const tone = DELIVERED.has(h.status) ? 'good' : RETURNED.has(h.status) || REFUSED.has(h.status) ? 'bad' : 'neutral'
+                return (
+                  <li key={h.id} className="flex min-w-0 items-center gap-2 text-body-sm">
+                    <span className="shrink-0 font-medium tabular-nums">{formatOrderRef(h.externalNumber, h.id)}</span>
+                    <span className="shrink-0 text-muted-foreground">{historyDay(h.createdAt)}</span>
+                    <Chip tone={tone}>{statusLabel(h.status, t)}</Chip>
+                    <span className="ms-auto shrink-0 tabular-nums">{formatMoney(h.total, h.currency)}</span>
+                    <span className="min-w-0 truncate text-muted-foreground">
+                      {h.carrierStatusRaw?.trim() || statusLabel(h.status, t)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          </PopoverContent>
+        </Popover>
+      ) : null}
     </div>
   )
 }

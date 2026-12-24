@@ -73,7 +73,7 @@ export function CustomerAddressBlock({
       }>
     }
     probableDuplicate?: boolean
-    phoneOrdersIn48h?: { count: number } | null
+    phoneOrdersIn48h?: { count: number; others?: Array<{ id: string; externalNumber: string | null }> } | null
     externalChangedAt?: string | null
     relatedCount?: number
     deliveryNotBefore?: string | null
@@ -230,7 +230,7 @@ function MotionlessCustomerCard({
       }>
     }
     probableDuplicate?: boolean
-    phoneOrdersIn48h?: { count: number } | null
+    phoneOrdersIn48h?: { count: number; others?: Array<{ id: string; externalNumber: string | null }> } | null
     externalChangedAt?: string | null
     relatedCount?: number
     deliveryNotBefore?: string | null
@@ -285,9 +285,6 @@ function MotionlessCustomerCard({
             ) : (
               <Badge variant="neutral">{t('confirmationQueue.customer.new')}</Badge>
             )}
-            {order.probableDuplicate || (order.phoneOrdersIn48h?.count ?? 0) > 1 ? (
-              <Badge variant="critical">{t('orderDrawer.probableDuplicate')}</Badge>
-            ) : null}
             {createdAgo || attemptLine ? (
               <span className="text-body-sm text-muted-foreground">
                 {createdAgo ? `· ${t('confirmationQueue.meta.createdAgo', { ago: createdAgo })}` : null}
@@ -322,6 +319,13 @@ function MotionlessCustomerCard({
             })),
           },
           attempts: order.attempts,
+          probableDuplicate: order.probableDuplicate,
+          phoneOrdersIn48h: order.phoneOrdersIn48h
+            ? {
+                count: order.phoneOrdersIn48h.count,
+                others: order.phoneOrdersIn48h.others ?? [],
+              }
+            : undefined,
         }}
       />
     </MotionlessCard>

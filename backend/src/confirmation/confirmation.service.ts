@@ -811,7 +811,7 @@ export class ConfirmationService {
     },
   ) {
     // Target ≤3 DB RTTs: (1) session (2) claim CTE (3) siblings read. Settings/prefs/store cached; presence,
-    // sibling locks, the N+1 prefetch and history are all off the hot path.
+    // sibling locks and the N+1 prefetch stay off the hot path. History + 48 h same-phone ship with the card.
     const timer = new StepTimer('confirmation.next', this.logger)
     // Everything a cold cache needs is asked at once (one round trip of wall time, not four in a row).
     const quiet = <T,>(p: Promise<T>) => {
@@ -913,16 +913,17 @@ export class ConfirmationService {
           const leanLines = Array.isArray(claimed.leanRow.lines_json)
             ? (claimed.leanRow.lines_json as StoredOrderLine[])
             : []
-          const undefinedKit = await this.hasUndefinedKit(tenantId, leanLines)
-          const history = await this.sameNumberHistory(
-            tenantId,
-            card.order.id,
-            claimed.leanRow.customer_phone,
-          )
+          const cardT0 = Date.now()
+          const [undefinedKit, history, recentSamePhone] = await Promise.all([
+            this.hasUndefinedKit(tenantId, leanLines),
+            this.sameNumberHistory(tenantId, card.order.id, claimed.leanRow.customer_phone),
+            this.recentSamePhone(tenantId, card.order.id, claimed.leanRow.customer_phone),
+          ])
           // Boutique label is no longer shown on the card (one store per workspace).
           // Warm the boutiques cache in the background; never block first paint on it.
           void boutiquesP
           timer.mark('leanCard')
+          this.logCardBudget('lean', cardT0)
           timer.done()
           return {
             ...card,
@@ -932,6 +933,7 @@ export class ConfirmationService {
               boutique: null,
               relatedOrders: siblingIds.map((id) => ({ id })),
               relatedCount: siblingIds.length,
+              ...this.phoneDupPayload(recentSamePhone),
               history,
             },
             // The N+1 card is fetched separately (GET /confirmation/prefetch) once this one is on screen.
@@ -1139,8 +1141,10 @@ export class ConfirmationService {
       return { order: null }
     }
     try {
+      const cardT0 = Date.now()
       const card = await this.orderCard(tenantId, id, agentUserId, settings)
       timer.mark('card')
+      this.logCardBudget('prefetch', cardT0)
       timer.done()
       return { order: card.empty ? null : card.order }
     } catch (err) {
@@ -3512,6 +3516,39 @@ export class ConfirmationService {
     }
   }
 
+  /** Same tenant + same phone, last 48 h, excluding this order. One indexed lookup. */
+  private recentSamePhone(tenantId: string, orderId: string, phone: string | null | undefined) {
+    return this.prisma.order.findMany({
+      where: {
+        tenantId,
+        ...this.samePhoneWhere(phone),
+        id: { not: orderId },
+        createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, externalNumber: true },
+      take: 20,
+    })
+  }
+
+  private phoneDupPayload(recent: Array<{ id: string; externalNumber: string | null }>) {
+    return {
+      probableDuplicate: recent.length > 0,
+      phoneOrdersIn48h: {
+        count: recent.length + 1,
+        others: recent.map((r) => ({ id: r.id, externalNumber: r.externalNumber })),
+      },
+    }
+  }
+
+  /** Card extras (history + 48 h duplicates) must stay under 150 ms p95. */
+  private logCardBudget(kind: string, startedAt: number) {
+    const ms = Date.now() - startedAt
+    const line = `confirmation.card ${kind} total=${ms}ms budget=150ms`
+    if (ms >= 150) this.logger.warn(`SLOW ${line}`)
+    else this.logger.log(line)
+  }
+
   private async sameNumberHistory(tenantId: string, orderId: string, phone: string | null | undefined) {
     const where = { tenantId, ...this.samePhoneWhere(phone), id: { not: orderId } }
     const [items, count, delivered, returned, refused, lastAttempt] = await Promise.all([
@@ -3599,8 +3636,13 @@ export class ConfirmationService {
       const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
       const money = this.orderMoney(order, lines)
       const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
-      const undefinedKit = await this.hasUndefinedKit(tenantId, lines)
-      const history = await this.sameNumberHistory(tenantId, order.id, order.customerPhone)
+      const cardT0 = Date.now()
+      const [undefinedKit, history, recentSamePhone] = await Promise.all([
+        this.hasUndefinedKit(tenantId, lines),
+        this.sameNumberHistory(tenantId, order.id, order.customerPhone),
+        this.recentSamePhone(tenantId, order.id, order.customerPhone),
+      ])
+      this.logCardBudget('lean-card', cardT0)
       return {
         empty: false as const,
         order: {
@@ -3669,8 +3711,7 @@ export class ConfirmationService {
           total: money.total,
           relatedOrders: [],
           relatedCount: 0,
-          probableDuplicate: false,
-          phoneOrdersIn48h: { count: 1, others: [] },
+          ...this.phoneDupPayload(recentSamePhone),
           history,
         },
         prefetch: null,
@@ -3703,9 +3744,8 @@ export class ConfirmationService {
             ],
           }
         : { customerPhone: order.customerPhone }
-    /** Fenêtre doublon téléphone (réf. TikTak : 48 h). */
-    const phoneDupWindowStart = new Date(Date.now() - 48 * 60 * 60 * 1000)
 
+    const cardT0 = Date.now()
     const [variants, history, attempts, siblingLocks, recentSamePhone, settings] =
       await Promise.all([
         variantIds.length
@@ -3759,17 +3799,7 @@ export class ConfirmationService {
           },
           select: { orderId: true },
         }),
-        this.prisma.order.findMany({
-          where: {
-            tenantId,
-            ...samePhoneWhere,
-            id: { not: order.id },
-            createdAt: { gte: phoneDupWindowStart },
-          },
-          orderBy: { createdAt: 'desc' },
-          select: { id: true, externalNumber: true, lines: true, createdAt: true },
-          take: 20,
-        }),
+        this.recentSamePhone(tenantId, order.id, order.customerPhone),
         settingsIn ? Promise.resolve(settingsIn) : this.getSettings(tenantId),
       ])
 
@@ -3860,31 +3890,8 @@ export class ConfirmationService {
         })
       : []
 
-    const primaryKeys = new Set(
-      lines
-        .map((l) => (l.variantId || l.title || '').toLowerCase())
-        .filter(Boolean),
-    )
-    let probableDuplicate = false
-    for (const r of recentSamePhone) {
-      const rl = Array.isArray(r.lines) ? (r.lines as StoredOrderLine[]) : []
-      const overlap = rl.some((l) =>
-        primaryKeys.has((l.variantId || l.title || '').toLowerCase()),
-      )
-      if (overlap) {
-        probableDuplicate = true
-        break
-      }
-    }
     /** Au moins une autre commande même numéro en 48 h → alerte agent (même sans overlap produit). */
-    const phoneOrdersIn48hCount = recentSamePhone.length + 1
-    const phoneOrdersIn48hOthers = recentSamePhone.map((r) => ({
-      id: r.id,
-      externalNumber: r.externalNumber,
-    }))
-    if (recentSamePhone.length > 0) {
-      probableDuplicate = true
-    }
+    const phoneDup = this.phoneDupPayload(recentSamePhone)
 
     const attemptAgentIds = [...new Set(attempts.map((a) => a.agentUserId))]
     const attemptAgents = attemptAgentIds.length
@@ -3901,7 +3908,7 @@ export class ConfirmationService {
     )
 
     const undefinedKit = await this.hasUndefinedKit(tenantId, lines)
-    return {
+    const cardResult = {
       empty: false as const,
       order: {
         id: order.id,
@@ -3997,11 +4004,8 @@ export class ConfirmationService {
           createdAt: r.createdAt.toISOString(),
         })),
         relatedCount: relatedOrders.length,
-        probableDuplicate,
-        phoneOrdersIn48h: {
-          count: phoneOrdersIn48hCount,
-          others: phoneOrdersIn48hOthers,
-        },
+        probableDuplicate: phoneDup.probableDuplicate,
+        phoneOrdersIn48h: phoneDup.phoneOrdersIn48h,
         history: {
           ...(await this.sameNumberHistory(tenantId, order.id, order.customerPhone)),
           items: history.map((h) => ({
@@ -4019,6 +4023,8 @@ export class ConfirmationService {
         agentUserId,
       },
     }
+    this.logCardBudget('full', cardT0)
+    return cardResult
   }
 
   /**

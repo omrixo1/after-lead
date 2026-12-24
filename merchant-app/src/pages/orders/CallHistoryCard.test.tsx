@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: null }) }))
@@ -19,6 +20,7 @@ function render(order: Partial<ConfirmationOrderCard>) {
   act(() => {
     createRoot(host).render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
         <CustomerHistoryLine
           order={
             {
@@ -31,6 +33,7 @@ function render(order: Partial<ConfirmationOrderCard>) {
             } as ConfirmationOrderCard
           }
         />
+        </MemoryRouter>
       </QueryClientProvider>,
     )
   })
@@ -94,5 +97,14 @@ describe('CustomerHistoryLine', () => {
     })
     expect(document.body.textContent).toContain('1031')
     expect(document.body.textContent).toContain('Livré')
+  })
+
+  it('keeps 48 h and probable-duplicate chips in the history slot', () => {
+    const line = render({
+      probableDuplicate: true,
+      phoneOrdersIn48h: { count: 2, others: [{ id: 'prev-48h', externalNumber: '1003' }] },
+    })
+    expect(line.querySelector('[data-testid="customer-dup-48h"]')?.textContent).toMatch(/1003/)
+    expect(line.querySelector('[data-testid="customer-dup-probable"]')).toBeTruthy()
   })
 })

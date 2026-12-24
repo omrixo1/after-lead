@@ -327,6 +327,52 @@ describe('Confirmation queue', () => {
     expect(after?.status).not.toBe(OrderStatus.PENDING)
   })
 
+  it('first /next card already has 48 h same-phone duplicate fields', async () => {
+    const phone = `+2169${String(77000000 + orderIds.length).padStart(8, '0')}`
+    const earlier = await seedOrder(tenantId, { phone })
+    await prisma.order.update({
+      where: { id: earlier.id },
+      data: {
+        status: OrderStatus.CONFIRMED,
+        createdAt: new Date(Date.now() - 10 * 60 * 60 * 1000),
+        unreachableAt: null,
+      },
+    })
+    const current = await seedOrder(tenantId, { phone })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', `/confirmation/next?order=${current.id}`, undefined, agentAToken)
+    expect(next.status).toBe(200)
+    const card = next.body.order as {
+      id: string
+      probableDuplicate?: boolean
+      phoneOrdersIn48h?: { count: number; others?: Array<{ id: string }> }
+      history?: { ready?: boolean; count?: number }
+    } | null
+    expect(card?.id).toBe(current.id)
+    expect(card?.history?.ready).toBe(true)
+    expect(card?.phoneOrdersIn48h?.count).toBe(2)
+    expect(card?.probableDuplicate).toBe(true)
+    expect(card?.phoneOrdersIn48h?.others?.some((o) => o.id === earlier.id)).toBe(true)
+
+    const nextOther = await seedOrder(tenantId)
+    const pref = await call('GET', '/confirmation/prefetch', undefined, agentAToken)
+    expect(pref.status).toBe(200)
+    const prefCard = pref.body.order as {
+      id?: string
+      probableDuplicate?: boolean
+      phoneOrdersIn48h?: { count: number }
+      history?: { ready?: boolean }
+    } | null
+    expect(prefCard).toBeTruthy()
+    expect(prefCard?.history?.ready).toBe(true)
+    expect(typeof prefCard?.probableDuplicate).toBe('boolean')
+    expect((prefCard?.phoneOrdersIn48h?.count ?? 0) >= 1).toBe(true)
+    if (prefCard?.id === nextOther.id) {
+      expect(prefCard.probableDuplicate).toBe(false)
+      expect(prefCard.phoneOrdersIn48h?.count).toBe(1)
+    }
+  })
+
   it('confirming needs gouvernorat + délégation of that gouvernorat: 400 until both are saved, then it works', async () => {
     const order = await seedOrder(tenantId)
     await prisma.order.update({ where: { id: order.id }, data: { shippingCity: '' } })

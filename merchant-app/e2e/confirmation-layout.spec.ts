@@ -115,11 +115,20 @@ const order = {
   },
 }
 
+const orderWithDup = {
+  ...order,
+  probableDuplicate: true,
+  phoneOrdersIn48h: {
+    count: 2,
+    others: [{ id: 'prev-48h', externalNumber: '1003' }],
+  },
+}
+
 function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, card: typeof order = order, opts?: { delayPhoneStatsMs?: number }) {
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     async (route) => {
@@ -137,10 +146,16 @@ async function mockApi(page: Page) {
         return json(route, { wmsEnabled: false, reservationMode: 'STOCK', stockSourceMode: 'AFTER_LEAD' })
       }
       if (path === '/confirmation/session' || path.startsWith('/confirmation/session')) return json(route, session)
-      if (path === '/confirmation/next') return json(route, { empty: false, order, prefetch: null })
+      if (path === '/confirmation/boot' || path.startsWith('/confirmation/boot')) {
+        return json(route, { session, next: { empty: false, order: card, prefetch: null }, elapsedMs: 1 })
+      }
+      if (path === '/confirmation/next') return json(route, { empty: false, order: card, prefetch: null })
       if (path === '/confirmation/prefetch') return json(route, { order: null })
       if (path === '/confirmation/settings') return json(route, { callOutcomeRules: [], callOutcomeDefaults: [] })
-      if (path.startsWith('/orders/phone-stats')) return json(route, { orders: 3, delivered: 1, returns: 0 })
+      if (path.startsWith('/orders/phone-stats')) {
+        if (opts?.delayPhoneStatsMs) await new Promise((r) => setTimeout(r, opts.delayPhoneStatsMs))
+        return json(route, { orders: 3, delivered: 1, returns: 0 })
+      }
       if (path.includes('/carrier') || path.includes('carrier-preview')) {
         return json(route, { carrierId: null, carrierKey: null, requiresDelegation: true })
       }
@@ -154,14 +169,20 @@ async function mockApi(page: Page) {
   )
 }
 
-async function openConfirmation(page: Page, width: number, height: number) {
+async function openConfirmation(
+  page: Page,
+  width: number,
+  height: number,
+  card: typeof order = order,
+  opts?: { delayPhoneStatsMs?: number },
+) {
   await page.setViewportSize({ width, height })
   await page.addInitScript((u) => {
     localStorage.setItem('erp_access_token', 'e2e-access-token')
     localStorage.setItem('erp_refresh_token', 'e2e-refresh-token')
     localStorage.setItem('erp_auth_user', JSON.stringify(u))
   }, user)
-  await mockApi(page)
+  await mockApi(page, card, opts)
   await page.goto('/app/orders/confirmation')
   await page.locator('[data-testid="confirmation-edit"]').waitFor({ state: 'visible', timeout: 20_000 })
   await page.locator('[data-testid="customer-history"]').waitFor({ state: 'visible', timeout: 10_000 })
@@ -201,5 +222,21 @@ test.describe('confirmation layout v2', () => {
     await openConfirmation(page, 1512, 903)
     await assertInsideViewport(page, 'confirmation-edit', 903)
     await assertInsideViewport(page, 'customer-history', 903)
+  })
+
+  test('duplicate / 48 h chips sit in the history slot and Produits does not move after load', async ({ page }) => {
+    await openConfirmation(page, 1440, 860, orderWithDup, { delayPhoneStatsMs: 400 })
+    const products = page.locator('[data-testid="confirmation-products"]')
+    await products.waitFor({ state: 'visible' })
+    const before = await products.boundingBox()
+    expect(before).toBeTruthy()
+    await expect(page.locator('[data-testid="customer-dup-48h"]')).toBeVisible()
+    await expect(page.locator('[data-testid="customer-dup-48h"]')).toContainText(/1003/)
+    await expect(page.locator('[data-testid="customer-dup-probable"]')).toBeVisible()
+    await expect(page.getByText(/commandes pour ce numéro en 48 h|orders for this number in 48 h/)).toHaveCount(0)
+    await page.waitForTimeout(600)
+    const after = await products.boundingBox()
+    expect(after).toBeTruthy()
+    expect(Math.abs((after!.y ?? 0) - (before!.y ?? 0))).toBeLessThanOrEqual(0.5)
   })
 })

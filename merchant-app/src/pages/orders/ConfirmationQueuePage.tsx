@@ -3320,33 +3320,6 @@ export function ConfirmationQueuePage() {
                 parcelBadge={parcelBadge}
               />
 
-              {(order.phoneOrdersIn48h?.count ?? 0) > 1 || order.probableDuplicate ? (
-                <div
-                  role="alert"
-                  className="rounded-lg border-0 bg-warning-soft px-3 py-2 text-body-md text-warning-strong"
-                >
-                  <span className="font-medium">
-                    {(order.phoneOrdersIn48h?.count ?? 0) > 1
-                      ? t('confirmationQueue.dup.phone48h', { count: order.phoneOrdersIn48h!.count })
-                      : t('confirmationQueue.dup.probable')}
-                  </span>
-                  <span className="opacity-90">
-                    {' '}
-                    {t('confirmationQueue.dup.check')}
-                    {(order.phoneOrdersIn48h?.others?.length ?? 0) > 0
-                      ? ` · ${order.phoneOrdersIn48h!.others
-                          .slice(0, 4)
-                          .map((o) => formatOrderRef(o.externalNumber, o.id))
-                          .join(', ')}${
-                          order.phoneOrdersIn48h!.others.length > 4
-                            ? ` (+${order.phoneOrdersIn48h!.others.length - 4})`
-                            : ''
-                        }`
-                      : ''}
-                  </span>
-                </div>
-              ) : null}
-
               {(order.relatedOrders?.length ?? 0) > 0 ? (
                 <div className="rounded-lg border-0 bg-warning-soft/80 px-3 py-2">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-md">
@@ -3392,7 +3365,7 @@ export function ConfirmationQueuePage() {
                   (orderStockPreview?.reservationMode ?? invSettingsQ.data?.reservationMode) === 'PARCEL_ONLY'
                 return (
                   <>
-                  <span className={confirmShellCard}>
+                  <span className={confirmShellCard} data-testid="confirmation-products">
                   <OrderLinesEditor
                     key={order.id}
                     variant="confirmation"
