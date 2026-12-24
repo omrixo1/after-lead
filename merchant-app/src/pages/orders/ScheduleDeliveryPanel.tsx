@@ -171,7 +171,7 @@ export function ScheduleDeliveryPanel(props: {
         data-testid="schedule-submit"
         className="mt-3 inline-flex h-[44px] w-full items-center justify-center gap-2 rounded-full bg-success-strong px-4 text-call-action text-on-inverse hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
       >
-        <CalendarDays className="size-[18px] shrink-0" />
+        <CalendarDays className="icon-on-solid size-[18px] shrink-0" />
         <span className="truncate">
           {!day || error
             ? t('scheduledDelivery.confirmPick')

@@ -432,9 +432,9 @@ export function OutcomeGroupedPicker({
                       aria-hidden
                     >
                       {pending ? (
-                        <Spinner className="size-4 text-white" />
+                        <Spinner className="icon-on-solid size-4 text-white" />
                       ) : (
-                        <Icon className="size-4 text-white" strokeWidth={2.2} />
+                        <Icon className="icon-on-solid size-4 text-white" strokeWidth={2.2} />
                       )}
                     </span>
                     <span className="min-w-0 flex-1">

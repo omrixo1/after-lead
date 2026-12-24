@@ -92,7 +92,7 @@ export function OutcomeSummaryRow({
           )}
           aria-hidden
         >
-          <Icon className="size-3.5" strokeWidth={2.2} />
+          <Icon className="icon-on-solid size-3.5" strokeWidth={2.2} />
         </span>
         <span className="truncate whitespace-nowrap text-label text-neutral-800 dark:text-neutral-100">
           {outcomeLabel(rule, t)}
@@ -299,7 +299,7 @@ export function OutcomeRuleDrawer({
                             active && 'ring-2 ring-offset-2 ring-neutral-900 dark:ring-white',
                           )}
                         >
-                          <OptIcon className="size-3.5" strokeWidth={2.2} aria-hidden />
+                          <OptIcon className="icon-on-solid size-3.5" strokeWidth={2.2} aria-hidden />
                         </button>
                       )
                     })}
@@ -320,7 +320,7 @@ export function OutcomeRuleDrawer({
                       )}
                       aria-hidden
                     >
-                      <Icon className="size-3" strokeWidth={2.2} />
+                      <Icon className="icon-on-solid size-3" strokeWidth={2.2} />
                     </span>
                     {outcomeLabel(draft, t)}
                   </span>

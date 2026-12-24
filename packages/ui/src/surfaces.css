@@ -609,3 +609,75 @@
   background: #fff;
   color: var(--ot-sub);
 }
+
+/* Lucide icons on a solid colour fill: full white, bold, no duotone tint. */
+.icon-on-solid,
+svg.lucide.icon-on-solid,
+.icon-on-solid svg.lucide {
+  opacity: 1;
+  stroke-width: 2;
+  color: #fff;
+  stroke: #fff;
+}
+svg.lucide.icon-on-solid path,
+svg.lucide.icon-on-solid circle,
+svg.lucide.icon-on-solid line,
+svg.lucide.icon-on-solid polyline,
+svg.lucide.icon-on-solid rect,
+svg.lucide.icon-on-solid ellipse,
+.icon-on-solid svg.lucide path,
+.icon-on-solid svg.lucide circle,
+.icon-on-solid svg.lucide line,
+.icon-on-solid svg.lucide polyline,
+.icon-on-solid svg.lucide rect,
+.icon-on-solid svg.lucide ellipse {
+  fill: none;
+  stroke: #fff;
+  opacity: 1;
+}
+
+.outcome-tile .outcome-badge svg.lucide {
+  opacity: 1;
+  stroke-width: 2.2;
+  color: #fff;
+  stroke: #fff;
+}
+.outcome-tile .outcome-badge svg.lucide path,
+.outcome-tile .outcome-badge svg.lucide circle,
+.outcome-tile .outcome-badge svg.lucide line,
+.outcome-tile .outcome-badge svg.lucide polyline,
+.outcome-tile .outcome-badge svg.lucide rect,
+.outcome-tile .outcome-badge svg.lucide ellipse {
+  fill: none;
+  stroke: #fff;
+  opacity: 1;
+}
+/* Read-only tiles keep saturate(.4) on the tile; the badge icon stays fully opaque white. */
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide,
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide path,
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide circle,
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide line,
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide polyline,
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide rect,
+.outcome-tile[data-readonly='true'] .outcome-badge svg.lucide ellipse {
+  opacity: 1;
+  color: #fff;
+  stroke: #fff;
+}
+
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide {
+  opacity: 1;
+  stroke-width: 2;
+  color: #fff;
+  stroke: #fff;
+}
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide path,
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide circle,
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide line,
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide polyline,
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide rect,
+[data-slot='button']:is([data-variant='primary'], [data-variant='brand'], [data-variant='destructive']):not(:disabled):not([aria-disabled='true']) svg.lucide ellipse {
+  fill: none;
+  stroke: #fff;
+  opacity: 1;
+}

@@ -44,7 +44,7 @@ export function RecallBeforeShipPanel(props: {
           onClick={() => props.onOutcome('ship_ok')}
           className={cn(ACTION_CLASS, 'bg-success-strong text-on-inverse hover:opacity-90')}
         >
-          <CheckCircle2 className="size-[18px] shrink-0" />
+          <CheckCircle2 className="icon-on-solid size-[18px] shrink-0" />
           <span className="truncate">{t('scheduledDelivery.recall.ok')}</span>
         </Button>
         <Button
@@ -82,7 +82,7 @@ export function RecallBeforeShipPanel(props: {
               : 'bg-critical-soft text-critical-strong hover:bg-critical-soft-hover',
           )}
         >
-          <XCircle className="size-[18px] shrink-0" />
+          <XCircle className={cn('size-[18px] shrink-0', confirmCancel && 'icon-on-solid')} />
           <span className="truncate">
             {t(confirmCancel ? 'scheduledDelivery.recall.cancelConfirm' : 'scheduledDelivery.recall.cancel')}
           </span>

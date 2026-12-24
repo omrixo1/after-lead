@@ -239,4 +239,16 @@ test.describe('confirmation layout v2', () => {
     expect(after).toBeTruthy()
     expect(Math.abs((after!.y ?? 0) - (before!.y ?? 0))).toBeLessThanOrEqual(0.5)
   })
+
+  test('outcome badge icons are opaque white', async ({ page }) => {
+    await openConfirmation(page, 1440, 860)
+    const style = await page.locator('.outcome-badge svg').first().evaluate((svg) => {
+      const icon = getComputedStyle(svg)
+      const strokeEl = svg.querySelector('path, circle, line, polyline, rect, ellipse')
+      const stroke = strokeEl ? getComputedStyle(strokeEl).stroke : icon.stroke
+      return { opacity: icon.opacity, stroke, color: icon.color }
+    })
+    expect(style.opacity).toBe('1')
+    expect(style.stroke).toBe('rgb(255, 255, 255)')
+  })
 })

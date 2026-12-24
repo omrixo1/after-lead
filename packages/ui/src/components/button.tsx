@@ -128,10 +128,14 @@ function Button({
   const isDisabled = disabled || busy
   const firstChild = React.Children.toArray(children)[0]
   const leadingIcon = React.isValidElement(firstChild) && typeof firstChild.type !== "string"
+  const solidIcon =
+    resolvedVariant === "primary" || resolvedVariant === "brand" || resolvedVariant === "destructive"
+      ? "icon-on-solid"
+      : undefined
   const indicator = loading ? (
-    <Loader2 className="size-3.5 shrink-0 animate-spin" />
+    <Loader2 className={cn("size-3.5 shrink-0 animate-spin", solidIcon)} />
   ) : feedback === "success" ? (
-    <Check className="size-3.5 shrink-0" />
+    <Check className={cn("size-3.5 shrink-0", solidIcon)} />
   ) : null
   const sharedClassName = cn(
     buttonVariants({ variant: resolvedVariant, size: resolvedSize, className }),

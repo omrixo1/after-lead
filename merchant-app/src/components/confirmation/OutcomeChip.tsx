@@ -38,7 +38,7 @@ export function OutcomeChip({
         )}
         aria-hidden
       >
-        <Icon className="size-2.5" strokeWidth={2.2} />
+        <Icon className="icon-on-solid size-2.5" strokeWidth={2.2} />
       </span>
       {iconOnly ? <span className="sr-only">{label}</span> : <span className="truncate">{label}</span>}
     </span>
@@ -73,7 +73,7 @@ export function OutcomeIcon({
   const style = outcomeStyle(outcome, rule)
   const Icon: LucideIcon = style.icon
   if (pending) {
-    return <Spinner className={cn('size-4 text-white', className)} />
+    return <Spinner className={cn('icon-on-solid size-4 text-white', className)} />
   }
   return (
     <span
@@ -84,7 +84,7 @@ export function OutcomeIcon({
       )}
       aria-hidden
     >
-      <Icon className="size-4" strokeWidth={2.2} />
+      <Icon className="icon-on-solid size-4" strokeWidth={2.2} />
     </span>
   )
 }

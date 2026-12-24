@@ -756,10 +756,10 @@ export function DecisionPanel(props: {
                 transition={{ type: 'spring', stiffness: 500, damping: 22 }}
                 className="inline-flex shrink-0"
               >
-                <Check className="size-[20px]" />
+                <Check className="icon-on-solid size-[20px]" />
               </motion.span>
             ) : (
-              <CheckCircle2 className="size-[20px] shrink-0" />
+              <CheckCircle2 className="icon-on-solid size-[20px] shrink-0" />
             )}
             <span className="truncate">
               {props.okFlash
@@ -794,7 +794,7 @@ export function DecisionPanel(props: {
                     : 'border-white/25 bg-[#29845a] text-white shadow-[0_1px_2px_rgba(0,0,0,0.2),inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-[#1f6b48]',
                 )}
               >
-                <ChevronDown className="size-[20px] opacity-90" />
+                <ChevronDown className="icon-on-solid size-[20px]" />
               </button>
             </DropdownMenuTrigger>
           <DropdownMenuContent
