@@ -235,12 +235,102 @@ export class WmsEtiquetageService {
   }
 
   /**
-   * Scan order label → claim RESERVED bags + READY_TO_SHIP in ≤2 DB round-trips,
+   * « À étiqueter » station: counters, setup gaps, orders grouped by bag format, shortages by format.
+   * One round of reads — no per-order follow-up.
+   */
+  async station(tenantId: string, warehouseIds: string[] | null) {
+    await this.assertParcelOnly(tenantId)
+    const [queue, waiting, stock, readyToShip, warehouses, shipping, carriers, missingTemplates] = await Promise.all([
+      this.queue(tenantId, warehouseIds),
+      this.prepack.waitingToPack(tenantId, warehouseIds),
+      this.prepack.stockView(tenantId, warehouseIds),
+      this.prisma.order.count({
+        where: {
+          tenantId,
+          status: OrderStatus.READY_TO_SHIP,
+          cancelled: false,
+          ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+        },
+      }),
+      this.prisma.warehouse.findMany({
+        where: {
+          tenantId,
+          archivedAt: null,
+          ...(warehouseIds ? { id: { in: warehouseIds } } : {}),
+        },
+        select: { id: true, address: true },
+      }),
+      this.prisma.tenantShippingSettings.findUnique({
+        where: { tenantId },
+        select: { senderAddress: true },
+      }),
+      this.prisma.carrierAccount.count({ where: { tenantId, active: true } }),
+      this.prepack.listVariantsMissingTemplate(tenantId),
+    ])
+
+    const groups = new Map<
+      string,
+      { key: string; name: string; orders: typeof queue.items }
+    >()
+    for (const item of queue.items) {
+      const key =
+        item.bags.map((b) => `${b.qty}×${b.name}`).join(' + ') || item.orderId
+      const cur = groups.get(key) ?? { key, name: key, orders: [] }
+      cur.orders.push(item)
+      groups.set(key, cur)
+    }
+
+    const soldIds = new Set<string>()
+    const soldLines = await this.prisma.order.findMany({
+      where: { tenantId, status: { not: OrderStatus.CANCELLED } },
+      select: { lines: true },
+      take: 500,
+      orderBy: { createdAt: 'desc' },
+    })
+    for (const o of soldLines) {
+      if (!Array.isArray(o.lines)) continue
+      for (const raw of o.lines as Array<{ variantId?: string | null }>) {
+        if (raw.variantId) soldIds.add(raw.variantId)
+      }
+    }
+    const missingSold = missingTemplates.filter((m) => soldIds.size === 0 || soldIds.has(m.variantId))
+
+    const senderOk =
+      warehouses.some((w) => Boolean(w.address?.trim())) || Boolean(shipping?.senderAddress?.trim())
+    const setupMissing: Array<{ id: 'sender' | 'templates' | 'carrier'; count?: number }> = []
+    if (!senderOk) setupMissing.push({ id: 'sender' })
+    if (missingSold.length) setupMissing.push({ id: 'templates', count: missingSold.length })
+    if (carriers === 0) setupMissing.push({ id: 'carrier' })
+
+    return {
+      setup: {
+        missing: setupMissing,
+        missingTemplates: missingSold.slice(0, 12),
+      },
+      counters: {
+        freeBags: stock.items.reduce((n, i) => n + i.free, 0),
+        toLabel: queue.total,
+        shortageOrders: waiting.orders.length,
+        readyToShip,
+      },
+      groups: [...groups.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      shortages: waiting.formats,
+      items: queue.items,
+    }
+  }
+
+  /**
+   * Scan bag + label → claim RESERVED bags + READY_TO_SHIP in ≤2 DB round-trips,
    * then finalize stock moves / history / SSE after the HTTP response.
    */
   async scan(
     tenantId: string,
-    args: { labelBarcode: string; warehouseId?: string | null; actorUserId: string },
+    args: {
+      labelBarcode: string
+      parcelBarcode?: string | null
+      warehouseId?: string | null
+      actorUserId: string
+    },
   ) {
     const t0 = performance.now()
     await this.assertParcelOnly(tenantId) // cached settings → 0 RTT when warm
@@ -291,6 +381,24 @@ export class WmsEtiquetageService {
         throw new BadRequestException(apiMessage('etiquetage.alreadyReady', { ref }))
       }
       throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
+    }
+
+    const parcel = args.parcelBarcode?.trim()
+    if (parcel) {
+      const reserved = await this.prisma.wmsPrepackAllocation.findMany({
+        where: { tenantId, orderId: order.id, status: WmsPrepackAllocationStatus.RESERVED },
+        select: { template: { select: { code: true, name: true } } },
+      })
+      const codes = reserved.map((a) => a.template.code.toUpperCase())
+      const scanned = parcel.toUpperCase()
+      if (!codes.some((c) => scanned === c || scanned.endsWith(c))) {
+        throw new BadRequestException(
+          apiMessage('etiquetage.wrongBag', {
+            ref,
+            expected: [...new Set(reserved.map((a) => a.template.code))].join(', '),
+          }),
+        )
+      }
     }
 
     // Await the COLIS-PRETS → STAGING-OUT move: a lost setImmediate left bags USED while units stayed in COLIS

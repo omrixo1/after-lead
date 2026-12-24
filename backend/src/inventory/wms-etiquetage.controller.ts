@@ -79,6 +79,17 @@ export class WmsEtiquetageController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
+  @RequirePermission('wms.pack', 'inventory.adjust', 'inventory.view')
+  @TenantRoles(...WMS_OPS)
+  @Get('station')
+  async station(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
+    return this.etiquetage.station(tenantId, warehouseIds)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
   @RequirePermission('wms.pack', 'inventory.adjust')
   @TenantRoles(...WMS_OPS)
   @Post('batch-print')
@@ -95,12 +106,13 @@ export class WmsEtiquetageController {
   @Post('scan')
   async scan(
     @Req() req: AuthedRequest,
-    @Body() body: { labelBarcode?: string; warehouseId?: string },
+    @Body() body: { labelBarcode?: string; parcelBarcode?: string; warehouseId?: string },
   ) {
     const { tenantId, userId, who } = await this.ctx(req)
     if (body?.warehouseId) await this.warehouseAccess.assertFor(who, body.warehouseId)
     return this.etiquetage.scan(tenantId, {
       labelBarcode: body?.labelBarcode ?? '',
+      parcelBarcode: body?.parcelBarcode ?? null,
       warehouseId: body?.warehouseId ?? null,
       actorUserId: userId,
     })

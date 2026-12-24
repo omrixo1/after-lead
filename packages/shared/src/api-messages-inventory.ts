@@ -950,6 +950,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'No reserved bags for {ref} — nothing to scan',
     ar: 'لا أكياس محجوزة لـ {ref} — لا شيء للمسح',
   },
+  'etiquetage.wrongBag': {
+    fr: 'Ce sac ne correspond pas à {ref} (attendu : {expected})',
+    en: 'This bag does not match {ref} (expected: {expected})',
+    ar: 'هذا الكيس لا يطابق {ref} (المتوقع: {expected})',
+  },
   'prepack.wrongParcel': {
     fr: 'Ce sac ne correspond pas à la commande (attendu : {expected})',
     en: 'This bag does not match the order (expected: {expected})',
