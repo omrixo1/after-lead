@@ -379,6 +379,22 @@
                   div('', '', bar('180px', 'p-v') + bar('240px', '', 'margin-top:8px;max-width:280px')) + pill(96)) +
                 div('p-card', 'overflow:hidden;margin-top:4px',
                   table(8, ['1.6fr', '1.2fr', '96px', '120px', '88px', '140px'], 44)))
+            } else if (path === '/app/wms/dotations' || path.indexOf('/app/wms/dotations/') === 0) {
+              body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
+                div('', flex + 'justify-content:space-between;gap:12px', bar('140px', 'p-v') + pill(128)) +
+                div('p-card', 'overflow:hidden',
+                  div('p-bb', 'padding:8px 12px', bar('72px')) +
+                  div('', 'display:grid;gap:8px;padding:12px;grid-template-columns:repeat(3,minmax(0,1fr))',
+                    rep(3, function () {
+                      return div('p-card', 'padding:10px 12px', bar('48%') + bar('32%', '', 'margin-top:8px') + bar('40%', '', 'margin-top:8px'))
+                    }))) +
+                div('', 'display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))',
+                  rep(4, function (i) {
+                    return div('p-card', 'padding:10px 12px', bar(W[i], '', 'max-width:120px') + bar('40%', '', 'margin-top:8px'))
+                  })) +
+                div('p-card', 'overflow:hidden',
+                  div('p-bb', flex + 'justify-content:space-between;padding:8px 12px', bar('88px') + div('', flex + 'gap:8px', pill(140) + pill(120))) +
+                  table(8, ['88px', '1.2fr', '1.2fr', '72px', '1.4fr', '64px', '64px', '88px'], 33)))
             } else if (path === '/app/wms/preparation') {
               body = div('', 'display:flex;flex-direction:column;gap:12px;padding:12px 16px',
                 div('p-card', 'min-height:40px;padding:8px 12px', bar('72%', '', 'max-width:360px')) +

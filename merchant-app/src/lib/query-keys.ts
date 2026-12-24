@@ -110,7 +110,22 @@ export const queryKeys = {
     /** Dotations + colis prêts: under `wmsTeam` so order events refresh them too. */
     wmsHandouts: (
       scope: QueryScope,
-      view?: 'list' | 'detail' | 'mine' | 'templates' | 'suggestions' | 'stock' | 'waiting' | 'orders' | 'packerStats' | 'labelBatches' | 'labelProgress' | 'labelMissing' | 'overdue',
+      view?:
+        | 'list'
+        | 'detail'
+        | 'mine'
+        | 'templates'
+        | 'suggestions'
+        | 'stock'
+        | 'waiting'
+        | 'orders'
+        | 'packerStats'
+        | 'labelBatches'
+        | 'labelProgress'
+        | 'labelMissing'
+        | 'overdue'
+        | 'history'
+        | 'workers',
       params?: Record<string, unknown> | string,
     ) =>
       [

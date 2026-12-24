@@ -625,7 +625,7 @@ export function MovementsPage() {
                                 <span className="min-w-0">
                                   {r.handoutId ? (
                                     <Link
-                                      to={`/app/wms/preparation?h=${r.handoutId}`}
+                                      to={`/app/wms/dotations/${r.handoutId}`}
                                       onClick={(e) => e.stopPropagation()}
                                       className="inline-flex max-w-full truncate rounded-md bg-neutral-100 px-1.5 py-0.5 text-body-xs font-medium hover:underline dark:bg-white/10"
                                     >
@@ -805,7 +805,7 @@ function MovementDetailDrawer({
               ) : null}
               {row.handoutId ? (
                 <Link
-                  to={`/app/wms/preparation?h=${row.handoutId}`}
+                  to={`/app/wms/dotations/${row.handoutId}`}
                   className="rounded-md bg-neutral-100 px-2 py-1 text-body-sm font-medium hover:underline dark:bg-white/10"
                 >
                   {handoutChipLabel(row, t)}

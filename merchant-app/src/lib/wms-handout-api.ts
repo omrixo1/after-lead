@@ -74,14 +74,31 @@ export type HandoutDetail = {
   packPlanMixed?: Array<{
     templateId: string
     parcels: number
+    done?: number
     name: string
     code: string | null
     lines: Array<{ variantId: string; qty: number; title: string }>
   }>
+  code?: string
+  movements?: HandoutMovementRow[]
+  movementsTotal?: number
+}
+
+export type HandoutMovementRow = {
+  id: string
+  type: string
+  qty: number
+  createdAt: string
+  displayKind?: string
+  productTitle?: string
+  variantTitle?: string | null
+  sku?: string | null
+  reason?: string | null
 }
 
 export type HandoutListItem = {
   id: string
+  code?: string
   status: 'OPEN' | 'CLOSED'
   warehouse: { id: string; name: string }
   worker: { userId: string; name: string }
@@ -199,11 +216,99 @@ function newClientMutationId() {
   return `mut_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-export function fetchHandouts(token: string, opts: { warehouseId?: string | null; date?: string }) {
+export function fetchHandouts(
+  token: string,
+  opts: { warehouseId?: string | null; date?: string; open?: boolean },
+) {
   const p = new URLSearchParams()
   if (opts.warehouseId) p.set('warehouseId', opts.warehouseId)
   if (opts.date) p.set('date', opts.date)
+  if (opts.open) p.set('open', '1')
   return apiFetch<{ date: string; items: HandoutListItem[] }>(`${BASE}?${p}`, { token })
+}
+
+export type HandoutHistoryParcel = {
+  templateId: string
+  name: string
+  code: string | null
+  parcels: number
+}
+
+export type HandoutHistoryItem = {
+  id: string
+  code: string
+  status: 'OPEN' | 'CLOSED'
+  warehouse: { id: string; name: string }
+  worker: { userId: string; name: string }
+  shiftDate: string
+  shift: 'morning' | 'afternoon'
+  openedAt: string
+  closedAt: string | null
+  openedBy: string | null
+  durationMs: number
+  products: number
+  taken: number
+  parcels: HandoutHistoryParcel[]
+  parcelsCount: number
+  returnedGood: number
+  damaged: number
+  lost: number
+  held: number
+  gap: number
+  gapReason: string | null
+  totals: HandoutTotals
+}
+
+export type HandoutHistoryPackerStat = {
+  workerUserId: string
+  name: string
+  parcels: number
+  taken: number
+  lost: number
+  damaged: number
+  gapRate: number
+}
+
+export type HandoutHistoryResult = {
+  from: string
+  to: string
+  page: number
+  pageSize: number
+  total: number
+  items: HandoutHistoryItem[]
+  totals: {
+    taken: number
+    parcels: number
+    returnedGood: number
+    damaged: number
+    gap: number
+  }
+  packerStats: HandoutHistoryPackerStat[]
+}
+
+export function fetchHandoutHistory(
+  token: string,
+  opts: {
+    warehouseId?: string | null
+    from?: string
+    to?: string
+    workerUserId?: string
+    status?: string
+    q?: string
+    page?: number
+    pageSize?: number
+  },
+) {
+  const p = new URLSearchParams()
+  if (opts.warehouseId) p.set('warehouseId', opts.warehouseId)
+  if (opts.from) p.set('from', opts.from)
+  if (opts.to) p.set('to', opts.to)
+  if (opts.workerUserId) p.set('workerUserId', opts.workerUserId)
+  if (opts.status) p.set('status', opts.status)
+  if (opts.q) p.set('q', opts.q)
+  if (opts.page) p.set('page', String(opts.page))
+  if (opts.pageSize) p.set('pageSize', String(opts.pageSize))
+  return apiFetch<HandoutHistoryResult>(`${BASE}/history?${p}`, { token })
 }
 
 export type PackerStatRow = {

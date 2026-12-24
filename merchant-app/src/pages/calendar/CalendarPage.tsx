@@ -474,7 +474,7 @@ export function CalendarPage() {
   function popoverNav(ev: CalendarEventDto) {
     setPopover(null)
     if (ev.href?.kind === 'order') navigate(`/app/orders?orderId=${ev.href.id}`)
-    else if (ev.href?.kind === 'handout') navigate('/app/wms/dotations')
+    else if (ev.href?.kind === 'handout') navigate(ev.href.id ? `/app/wms/dotations/${ev.href.id}` : '/app/wms/dotations')
     else if (ev.href?.kind === 'manifest') navigate('/app/orders/expedition')
     else if (ev.href?.kind === 'purchase') navigate('/app/finance?tab=achats')
   }

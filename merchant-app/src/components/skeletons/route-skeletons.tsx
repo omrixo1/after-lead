@@ -19,6 +19,7 @@ import {
   StockWorkspaceSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
+  WmsDotationsSkeleton,
   WmsPreparationSkeleton,
   WmsStationSkeleton,
   withPagePad,
@@ -52,6 +53,9 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path.startsWith('/app/settings')) return withPagePad(<SettingsPageSkeleton />)
   if (path === '/app/wms/preparation') {
     return <PreparationRouteSkeleton />
+  }
+  if (path === '/app/wms/dotations' || path.startsWith('/app/wms/dotations/')) {
+    return <WmsDotationsSkeleton />
   }
   if (path === '/app/wms/reception') {
     return <TabbedWorkspaceSkeleton tabs={3} body="station" />

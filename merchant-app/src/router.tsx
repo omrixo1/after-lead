@@ -6,6 +6,7 @@ import {
   RouterProvider,
   useLocation,
   useParams,
+  useSearchParams,
   type RouteObject,
 } from 'react-router-dom'
 
@@ -137,8 +138,8 @@ const WmsPreparationPage = lazy(() =>
 const WmsReceptionPage = lazy(() =>
   loadWmsReceptionPage().then((m) => ({ default: m.WmsReceptionPage })),
 )
-const WmsHandoutsPage = lazy(() =>
-  import('@/pages/wms/handouts/WmsHandoutsPage').then((m) => ({ default: m.WmsHandoutsPage })),
+const WmsDotationsPage = lazy(() =>
+  import('@/pages/wms/handouts/WmsDotationsPage').then((m) => ({ default: m.WmsDotationsPage })),
 )
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
@@ -442,14 +443,20 @@ function DotationsRedirect() {
   const { token } = useAuth()
   const queryScope = useQueryScope()
   const invQ = useInventorySettingsQuery(token, queryScope)
+  const { id } = useParams()
+  const [params] = useSearchParams()
   if (invQ.isLoading) return null
   if (invQ.data?.reservationMode === 'PARCEL_ONLY') {
-    return <Navigate to="/app/wms/preparation?tab=emballage" replace />
+    const handoutId = id || params.get('h')
+    const q = handoutId
+      ? `/app/wms/preparation?tab=emballage&h=${encodeURIComponent(handoutId)}`
+      : '/app/wms/preparation?tab=emballage'
+    return <Navigate to={q} replace />
   }
   return (
     <PermissionGate anyOf={['wms.handouts.manage']}>
       <LazyOutlet>
-        <WmsHandoutsPage />
+        <WmsDotationsPage />
       </LazyOutlet>
     </PermissionGate>
   )
@@ -937,6 +944,10 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'wms/dotations',
+                    element: <DotationsRedirect />,
+                  },
+                  {
+                    path: 'wms/dotations/:id',
                     element: <DotationsRedirect />,
                   },
                   // Équipe entrepôt (performance) moved to Analytique.

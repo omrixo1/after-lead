@@ -261,6 +261,52 @@ export function WmsTeamSkeleton() {
   )
 }
 
+/** Entrepôt › Dotations : En cours + historique. */
+export function WmsDotationsSkeleton() {
+  return (
+    <Root className="space-y-3 p-3 sm:p-4">
+      <PageHeader actions={1} />
+      <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <div className="border-b border-surface-border px-3 py-2">
+          <SkeletonBar width={72} />
+        </div>
+        <div className="grid gap-2 p-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 3 }, (_, i) => (
+            <div key={i} className="space-y-2 rounded-xl border border-surface-border px-3 py-2.5">
+              <SkeletonBar width="48%" />
+              <SkeletonBar width="32%" />
+              <SkeletonBar width="40%" />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="space-y-2 rounded-xl border border-surface-border bg-surface-2 px-3 py-2.5">
+            <SkeletonBar width="40%" />
+            <SkeletonBar width="56%" />
+            <SkeletonBar width="48%" />
+          </div>
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <div className="flex flex-wrap items-center gap-2 border-b border-surface-border px-3 py-2">
+          <SkeletonBar width={88} />
+          <div className="ms-auto flex gap-2">
+            <Field className="h-9 w-40" />
+            <Field className="h-9 w-36" />
+            <Field className="h-9 w-32" />
+          </div>
+        </div>
+        <SkeletonTable
+          columnWidths={['88px', '1.2fr', '1.2fr', '72px', '1.4fr', '64px', '64px', '88px', '80px', '1fr', '88px']}
+          cellKinds={['short', 'medium', 'medium', 'short', 'medium', 'short', 'short', 'short', 'short', 'short', 'short']}
+        />
+      </div>
+    </Root>
+  )
+}
+
 /** Emballage / Remises : barre de dates + une liste (comme WmsHandoutsPage). */
 export function WmsHandoutsSkeleton({ embedded = false }: { embedded?: boolean } = {}) {
   return (

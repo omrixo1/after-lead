@@ -39,7 +39,7 @@ const COLS: { key: MessageKey; value: (r: WmsTeamHandoutRow) => number }[] = [
 type TableRow = WmsTeamHandoutRow & { id: string }
 
 function handoutLink(id: string) {
-  return `/app/wms/dotations?h=${encodeURIComponent(id)}`
+  return `/app/wms/dotations/${encodeURIComponent(id)}`
 }
 
 function sum(items: WmsTeamHandoutRow[], pick: (r: WmsTeamHandoutRow) => number) {

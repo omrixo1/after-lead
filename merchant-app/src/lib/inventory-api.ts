@@ -1437,6 +1437,7 @@ export function fetchTenantMovements(
     warehouseId?: string
     categoryId?: string
     variantId?: string
+    handoutId?: string
     page?: number
     pageSize?: number
   },
@@ -1451,6 +1452,7 @@ export function fetchTenantMovements(
   if (params?.warehouseId) q.set('warehouseId', params.warehouseId)
   if (params?.categoryId) q.set('categoryId', params.categoryId)
   if (params?.variantId) q.set('variantId', params.variantId)
+  if (params?.handoutId) q.set('handoutId', params.handoutId)
   if (params?.page) q.set('page', String(params.page))
   if (params?.pageSize) q.set('pageSize', String(params.pageSize))
   const qs = q.toString()

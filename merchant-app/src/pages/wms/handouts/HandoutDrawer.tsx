@@ -6,8 +6,10 @@ import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
-import { formatAppTime } from '@/lib/date-format'
+import { formatAppDateTime, formatAppTime } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { movementDisplayKindLabel } from '@/lib/stock-movement-types'
+import type { MovementDisplayKind } from '@/lib/inventory-api'
 import { displayProductTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
@@ -24,6 +26,7 @@ const COLS: { key: MessageKey; value: (l: HandoutLine) => number }[] = [
   { key: 'wmsHandout.col.prepacked', value: (l) => l.prepacked },
   { key: 'wmsHandout.col.returnedGood', value: (l) => l.returnedGood },
   { key: 'wmsHandout.col.returnedDamaged', value: (l) => l.returnedDamaged },
+  { key: 'wmsHandout.drawer.lostCol', value: (l) => l.lost },
 ]
 
 type LineRow = HandoutLine & { rowId: string }
@@ -202,7 +205,13 @@ export function HandoutDrawer({
           title={
             <span className="flex min-w-0 items-center gap-2">
               {h ? <Avatar name={h.worker.name} size="sm" /> : null}
-              <span className="truncate">{h?.worker.name ?? t('common.loading')}</span>
+              <span className="truncate">
+                {h
+                  ? [h.code ? t('products.movements.ref.handout', { id: h.code }) : null, h.worker.name]
+                      .filter(Boolean)
+                      .join(' · ')
+                  : t('common.loading')}
+              </span>
               {h ? (
                 <StatusBadge
                   tone={isOpen ? 'info' : 'success'}
@@ -250,6 +259,31 @@ export function HandoutDrawer({
               </Button>
             </div>
 
+            <div className="mx-5 mb-3 grid grid-cols-3 gap-2 sm:grid-cols-6" data-testid="handout-kpis">
+              {(
+                [
+                  ['wmsHandout.col.taken', h.totals.taken],
+                  ['wmsHandout.col.parcelsMade', h.totals.prepacked],
+                  ['wmsHandout.col.returnedGood', h.totals.returnedGood],
+                  ['wmsHandout.col.returnedDamaged', h.totals.returnedDamaged],
+                  ['wmsHandout.drawer.lostCol', h.totals.lost],
+                  ['wmsHandout.col.gap', isOpen ? h.totals.held : h.totals.lost],
+                ] as const
+              ).map(([key, value]) => (
+                <div key={key} className="rounded-lg border border-surface-border bg-surface-2 px-2 py-1.5">
+                  <p className="truncate text-body-xs text-muted-foreground">{t(key)}</p>
+                  <p
+                    className={cn(
+                      'text-body-md font-medium tabular-nums',
+                      key === 'wmsHandout.col.gap' && !isOpen && value !== 0 && 'text-red-600 dark:text-red-400',
+                    )}
+                  >
+                    {value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
             <div
               className={cn(
                 'mx-5 mb-3 rounded-lg border px-3 py-2 text-sm',
@@ -278,6 +312,12 @@ export function HandoutDrawer({
                 <ul className="space-y-1 text-sm" data-testid="handout-assemble">
                   {(h.packPlanMixed ?? []).map((m) => (
                     <li key={m.templateId} className="font-medium">
+                      {t('wmsHandout.drawer.assembleDone', {
+                        done: m.done ?? 0,
+                        planned: m.parcels,
+                        name: m.name,
+                      })}
+                      {' · '}
                       {t('wmsHandout.assemble.line', {
                         n: m.parcels,
                         name: m.name,
@@ -303,6 +343,26 @@ export function HandoutDrawer({
                 </ul>
               </Section>
             ) : null}
+
+            <Section title={t('wmsHandout.drawer.movements')}>
+              {(h.movements ?? []).length === 0 ? (
+                <p className="text-sm text-muted-foreground">{t('wmsHandout.drawer.movementsEmpty')}</p>
+              ) : (
+                <ul className="space-y-1 text-sm" data-testid="handout-movements">
+                  {(h.movements ?? []).map((m) => (
+                    <li key={m.id} className="flex items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate">
+                        {movementDisplayKindLabel(t, (m.displayKind ?? 'OTHER') as MovementDisplayKind)}
+                        {' · '}
+                        {displayProductTitle(m.productTitle, m.variantTitle, m.sku || m.id)}
+                      </span>
+                      <span className="tabular-nums text-xs text-neutral-500">{m.qty}</span>
+                      <span className="tabular-nums text-xs text-neutral-500">{formatAppDateTime(m.createdAt)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
 
             {h.damages.length > 0 ? (
               <Section title={t('wmsHandout.drawer.damages')}>
