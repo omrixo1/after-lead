@@ -73,6 +73,7 @@ export type ProductListItem = {
   kitComponentCount?: number
   kitComponents?: Array<{ variantId: string; qty: number; title?: string | null }>
   kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
+  kitVariantPossibles?: Array<{ id: string; title: string; kitsPossible: number }>
   categoryId?: string | null
   category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>
@@ -202,6 +203,7 @@ export type InventorySettings = {
   lastSourceSwitchTo: string | null
   stockMutationsLocked: boolean
   stockMutationsLockReason: string | null
+  bundleComponentHasFreeColumn?: boolean
 }
 
 export type WarehouseRow = {

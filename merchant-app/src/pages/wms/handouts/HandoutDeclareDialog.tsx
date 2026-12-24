@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
+import { displayProductTitle } from '@/lib/variant-display'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { ApiError } from '@/lib/api'
@@ -209,7 +210,7 @@ function DeclareBody({
                     {t('wmsHandout.assemble.line', {
                       n: m.parcels,
                       name: m.name,
-                      composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+                      composition: m.lines.map((l) => `${l.qty} ${displayProductTitle(l.title, null, l.title)}`).join(' + '),
                     })}
                   </li>
                 ))}

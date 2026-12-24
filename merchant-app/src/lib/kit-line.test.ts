@@ -12,6 +12,16 @@ describe('kit drawer line', () => {
     ).toBe('2× Gélules + 1× Gel')
   })
 
+  it('never shows Default Title — uses the product name', () => {
+    expect(
+      kitCompositionLabel([
+        { productTitle: 'Gélules', title: 'Default Title', qty: 1 },
+        { productTitle: 'Gel', title: 'Default Title', qty: 1 },
+      ]),
+    ).toBe('1× Gélules + 1× Gel')
+    expect(kitCompositionLabel([{ title: 'Default Title', qty: 1 }])).toBe('')
+  })
+
   it('reserved after confirm, awaiting while still pending', () => {
     expect(kitReservationState('confirmed')).toBe('reserved')
     expect(kitReservationState('pending')).toBe('awaiting')

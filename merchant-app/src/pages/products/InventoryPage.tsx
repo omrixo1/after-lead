@@ -1278,7 +1278,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   {kits.map((k) => {
                     const name = displayProductTitle(k.productTitle, k.variantTitle, k.productTitle)
                     const composition = k.kitComponents
-                      .map((c) => `${c.qty}× ${c.title ?? '—'}`)
+                      .map((c) => `${c.qty}× ${displayProductTitle(c.title, null, c.title ?? '—')}`)
                       .join(' + ')
                     return (
                       <tr

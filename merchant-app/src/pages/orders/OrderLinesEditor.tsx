@@ -11,6 +11,7 @@ import { useI18n } from '@/lib/i18n'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 import { displayProductTitle, splitLineTitle } from '@/lib/variant-display'
+import { kitCompositionLabel } from '@/lib/kit-line'
 import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
 import { LinePackControl } from '@/pages/orders/LinePackControl'
 
@@ -180,7 +181,7 @@ export function OrderLinesEditor({
                       })
                     : '',
                   line.isBundle && line.bundleComponents?.length
-                    ? line.bundleComponents.map((c) => `${c.qty}× ${c.title || c.variantId.slice(-6)}`).join(' · ')
+                    ? kitCompositionLabel(line.bundleComponents)
                     : '',
                 ]
                   .filter(Boolean)

@@ -5,6 +5,7 @@ import { Button } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
+import { displayProductTitle } from '@/lib/variant-display'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { fetchMyHandout, type HandoutDetail } from '@/lib/wms-handout-api'
@@ -59,7 +60,7 @@ export function MyHandoutStrip() {
                 {t('wmsHandout.assemble.line', {
                   n: m.parcels,
                   name: m.name,
-                  composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+                  composition: m.lines.map((l) => `${l.qty} ${displayProductTitle(l.title, null, l.title)}`).join(' + '),
                 })}
               </li>
             ))}

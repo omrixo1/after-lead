@@ -37,6 +37,10 @@ export type PackRow = {
   oldCompositionParcels?: number
 }
 
+export function fetchPack(token: string, id: string) {
+  return apiFetch<PackRow>(`/inventory/packs/${encodeURIComponent(id)}`, { token })
+}
+
 export function fetchPacks(
   token: string,
   opts?: { boutiqueId?: string; warehouseId?: string; q?: string },

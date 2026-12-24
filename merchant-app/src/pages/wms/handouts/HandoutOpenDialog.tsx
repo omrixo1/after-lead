@@ -53,6 +53,7 @@ import {
 import { formatAppDateShort, formatAppDateTime, formatAppTime } from '@/lib/date-format'
 import { frenchDe } from '@/lib/french-elision'
 import { useI18n } from '@/lib/i18n'
+import { displayProductTitle } from '@/lib/variant-display'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { createEmployee } from '@/lib/team-api'
 import { queryKeys } from '@/lib/query-keys'
@@ -305,7 +306,7 @@ function draftsFromWaiting(waiting: PrepackWaiting): WaitingDrafts {
     if ((f.kind === 'kit' || (f.lines && f.lines.length > 1)) && f.templateId && f.bags > 0) {
       packPlanMixed.push({ templateId: f.templateId, parcels: f.bags })
       const composition = (f.lines ?? [])
-        .map((l) => `${l.qty} ${l.variant?.title ?? l.variantId}`)
+        .map((l) => `${l.qty} ${displayProductTitle(l.variant?.productTitle, l.variant?.variantTitle ?? l.variant?.title, l.variantId)}`)
         .join(' + ')
       kits.push({ templateId: f.templateId, name: f.name, parcels: f.bags, composition })
       for (const l of f.lines ?? []) {
@@ -678,7 +679,7 @@ function OpenShell({
         templateId: m.templateId,
         name: m.name,
         parcels: m.parcels,
-        composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+        composition: m.lines.map((l) => `${l.qty} ${displayProductTitle(l.title, null, l.title)}`).join(' + '),
       })),
     )
     setUnconfigured([])

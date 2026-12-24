@@ -8,6 +8,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { displayProductTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
 
@@ -73,7 +74,7 @@ function HandoutLinesTable({
             <div className="flex min-w-0 items-center gap-2">
               <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={28} />
               <div className="min-w-0">
-                <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
+                <p className="truncate font-medium">{displayProductTitle(l.variant?.productTitle, l.variant?.variantTitle ?? l.variant?.title, l.variantId)}</p>
                 {l.variant?.sku ? (
                   <p className="truncate text-body-xs text-content-secondary">{l.variant.sku}</p>
                 ) : null}
@@ -280,7 +281,7 @@ export function HandoutDrawer({
                       {t('wmsHandout.assemble.line', {
                         n: m.parcels,
                         name: m.name,
-                        composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+                        composition: m.lines.map((l) => `${l.qty} ${displayProductTitle(l.title, null, l.title)}`).join(' + '),
                       })}
                     </li>
                   ))}
@@ -315,7 +316,7 @@ export function HandoutDrawer({
                       ) : null}
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">
-                          <span className="tabular-nums">{d.qty}</span> × {d.variant?.title ?? d.variantId}
+                          <span className="tabular-nums">{d.qty}</span> × {displayProductTitle(d.variant?.title, null, d.variantId)}
                         </p>
                         <p className="text-xs text-neutral-500">
                           {d.reasonCode ? t(`wmsHandout.reason.${d.reasonCode}` as MessageKey) : null}

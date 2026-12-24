@@ -7023,7 +7023,7 @@ export function OrdersRichPage() {
                                       className="flex items-center justify-between gap-2 text-body-sm"
                                     >
                                       <span className="truncate text-content-secondary">
-                                        {c.title || c.variantId.slice(0, 8)}
+                                        {displayProductTitle(c.title, null, c.variantId.slice(0, 8))}
                                       </span>
                                       <input
                                         type="number"

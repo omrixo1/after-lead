@@ -100,10 +100,10 @@ import {
   type CatalogCompareResult,
   type CategoryRow,
   type ProductListItem,
-  type ProductVariantRow,
 } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { isDefaultVariantTitle } from '@/lib/variant-display'
+import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
+import { kitStockLabel } from '@/lib/kit-stock-label'
 import { cn } from '@/lib/utils'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
 import { ImportProductsDialog } from '@/pages/products/ImportProductsDialog'
@@ -215,23 +215,6 @@ function formatPriceRange(
   return `${formatMoney(priceMin)} – ${formatMoney(priceMax)}`
 }
 
-function kitStockLabel(
-  avail: number | null | undefined,
-  limiting: ProductListItem['kitLimiting'] | ProductVariantRow['kitLimiting'],
-  t: (key: MessageKey, vars?: Record<string, string | number>) => string,
-) {
-  const count = avail ?? 0
-  const label = t('packs.kitsPossible', { count })
-  if (!limiting) return { label, tip: null as string | null }
-  return {
-    label,
-    tip: t('packs.kitsPossibleTip', {
-      name: limiting.title,
-      available: limiting.available,
-      qty: limiting.qty,
-    }),
-  }
-}
 
 function priceMarginTipText(
   p: ProductListItem,
@@ -975,7 +958,7 @@ export function ProductsPage() {
                         </TooltipTrigger>
                         <TooltipContent>
                           {(p.kitComponents ?? [])
-                            .map((c) => `${c.qty}× ${c.title || c.variantId}`)
+                            .map((c) => `${c.qty}× ${displayProductTitle(c.title, null, c.variantId)}`)
                             .join(' · ') || t('packs.badgeUnconfigured')}
                         </TooltipContent>
                       </Tooltip>
@@ -1012,7 +995,7 @@ export function ProductsPage() {
               <motion.div layout={false} className="flex flex-col gap-0.5">
                 {p.isKit ? (
                   (() => {
-                    const kit = kitStockLabel(avail, p.kitLimiting, t)
+                    const kit = kitStockLabel(avail, p.kitLimiting, t, p.kitVariantPossibles)
                     const body = (
                       <span
                         className={cn(

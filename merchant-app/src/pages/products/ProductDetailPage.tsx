@@ -1,11 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
-import { Checkbox, Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
-import { SearchResults } from '@/components/ui/search-results'
-import { useVariantSearch } from '@/lib/use-variant-search'
 import { OffersCard } from '@/pages/products/OffersCard'
 import { BrandSalesCard } from '@/pages/products/BrandSalesCard'
 import { QuantityOfferMergeDialog, type OrphanOffer } from '@/pages/products/QuantityOfferMergeDialog'
@@ -14,12 +12,17 @@ import { SuggestedProductsField, type SuggestedProduct } from '@/pages/products/
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
-import { ApiError } from '@/lib/api'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
+import { kitStockLabel, maxKitPossible } from '@/lib/kit-stock-label'
+import { fetchPack, type PackRow } from '@/lib/packs-api'
+import { fetchBoutiques } from '@/lib/sales-channels-api'
+import { KitEditorModal, type KitEditorMode } from '@/pages/products/KitEditorModal'
+import { ProductDescriptionField } from '@/pages/products/ProductDescriptionField'
+import { kitVariantComposition } from '@/pages/products/kit-composition'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
@@ -31,7 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -51,7 +54,6 @@ import {
   fetchWmsVariantBarcodes,
   patchProduct,
   patchVariant,
-  setBundleComponents,
   setReorderPoint,
   upsertWmsBarcode,
   type BrandSaleRow,
@@ -81,6 +83,7 @@ type VariantRow = {
   ownStock?: { onHand: number; sellable: number }
   kitComponentCount?: number
   kitLimiting?: { variantId: string; title: string; available: number; qty: number } | null
+  kitSource?: string | null
   onHand?: number
   reserved?: number
   available?: number | null
@@ -108,7 +111,7 @@ type VariantRow = {
     qty: number
     componentVariantId: string
     free?: boolean
-    componentVariant?: { id: string; title: string; sku: string | null }
+    componentVariant?: { id: string; title: string; sku: string | null; product?: { title: string } | null }
   }>
 }
 
@@ -229,12 +232,19 @@ export function ProductDetailSheet({
   const [movements, setMovements] = useState<InventoryMovementRow[]>([])
   const [moveFilter, setMoveFilter] = useState('')
   const [busy, setBusy] = useState(false)
-  const [bundleApply, setBundleApply] = useState<{
-    variantId: string
-    components: Array<{ componentVariantId: string; qty: number }>
-    count: number
-  } | null>(null)
   const [loading, setLoading] = useState(false)
+  const [kitEditorOpen, setKitEditorOpen] = useState(false)
+  const [kitEditorMode, setKitEditorMode] = useState<KitEditorMode>('edit')
+  const [kitEditing, setKitEditing] = useState<PackRow | null>(null)
+  const [kitHost, setKitHost] = useState<{
+    id: string
+    title: string
+    sku: string | null
+    imageUrl: string | null
+    available: number | null
+    product: { id: string; title: string; imageUrl: string | null }
+  } | null>(null)
+  const [boutiques, setBoutiques] = useState<Array<{ id: string; name: string }>>([])
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
   const [detailDraft, setDetailDraft] = useState({ title: '', description: '' })
   const [categories, setCategories] = useState<CategoryRow[]>([])
@@ -277,7 +287,7 @@ export function ProductDetailSheet({
     const variants = ((res.variants as VariantRow[]) ?? []).filter((v) => !v.isQuantityOffer)
     setSelectedVariantId((prev) => {
       if (prev && variants.some((v) => v.id === prev)) return prev
-      return variants[0]?.id ?? null
+      return null
     })
   }
 
@@ -304,15 +314,11 @@ export function ProductDetailSheet({
     void fetchCategories(token)
       .then((rows) => setCategories(rows.filter((c) => !c.archivedAt)))
       .catch(() => undefined)
+    void fetchBoutiques(token)
+      .then((b) => setBoutiques(b.items.map((x) => ({ id: x.id, name: x.name }))))
+      .catch(() => undefined)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, token, id])
-
-  useEffect(() => {
-    if (!open || !token || !selectedVariantId || tab !== 'historique') return
-    void fetchMovements(token, selectedVariantId, moveFilter || undefined)
-      .then(setMovements)
-      .catch(() => setMovements([]))
-  }, [open, token, selectedVariantId, moveFilter, tab])
 
   useEffect(() => {
     if (!open || !token || !selectedVariantId || tab !== 'stock') return
@@ -324,6 +330,18 @@ export function ProductDetailSheet({
   // Real variants (own stock) and quantity offers (no stock) are two separate lists.
   const allVariants = (data?.variants as VariantRow[]) ?? []
   const variants = allVariants.filter((v) => !v.isQuantityOffer)
+
+  useEffect(() => {
+    if (!open || tab !== 'historique') return
+    if (!selectedVariantId && variants[0]?.id) {
+      setSelectedVariantId(variants[0].id)
+      return
+    }
+    if (!token || !selectedVariantId) return
+    void fetchMovements(token, selectedVariantId, moveFilter || undefined)
+      .then(setMovements)
+      .catch(() => setMovements([]))
+  }, [open, token, selectedVariantId, moveFilter, tab, variants])
   const offerVariants = allVariants.filter((v) => v.isQuantityOffer)
   const channelLinks = (data?.channelLinks as ChannelLink[]) ?? []
   const ordersSection = data?.ordersSection as OrdersSection | undefined
@@ -342,12 +360,19 @@ export function ProductDetailSheet({
     let usedCost = false
     let usedPrice = false
     let maxReorder = 0
+    const kitPossibles: number[] = []
     const byWh = new Map<string, WarehouseStockBreakdown>()
     for (const v of variants) {
       // Offers have no stock of their own: they never count in the product totals.
       if (v.isQuantityOffer) continue
+      const isKit = Boolean(v.isBundle && !v.isQuantityOffer)
       const oh = v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
       const rs = v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
+      if (isKit) {
+        kitPossibles.push(v.available ?? oh)
+        reserved += channelLocked ? 0 : rs
+        continue
+      }
       onHand += oh
       reserved += channelLocked ? 0 : rs
       available += channelLocked ? oh : (v.available ?? oh - rs)
@@ -376,6 +401,11 @@ export function ProductDetailSheet({
           reorderPoint: Math.max(prev?.reorderPoint ?? 0, w.reorderPoint),
         })
       }
+    }
+    if (kitPossibles.length) {
+      const maxKits = maxKitPossible(kitPossibles)
+      available += maxKits
+      onHand += maxKits
     }
     return {
       onHand,
@@ -585,22 +615,41 @@ export function ProductDetailSheet({
           </span>
         ),
       },
-      {
-        id: 'physical',
-        header: t('productsUi.detail.physical'),
-        align: 'end',
-        secondary: true,
-        cell: (v) => {
-          const onHand = v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
-          return (
-            <PhysicalQty
-              value={onHand}
-              inBags={bagUnitsOf(v.byWarehouse)}
-              inExpedition={expeditionUnitsOf(v.byWarehouse)}
-            />
-          )
-        },
-      },
+      ...(productIsKit
+        ? [
+            {
+              id: 'components',
+              header: t('productsUi.detail.col.components'),
+              secondary: true,
+              cell: (v: VariantRow) => {
+                const limiting = v.kitLimiting?.title
+                const composition = kitVariantComposition(v.bundleComponents)
+                return (
+                  <span className="max-w-52 truncate text-body-sm" title={composition || limiting || undefined}>
+                    {limiting || composition || '—'}
+                  </span>
+                )
+              },
+            } satisfies DataTableColumn<VariantRow>,
+          ]
+        : [
+            {
+              id: 'physical',
+              header: t('productsUi.detail.physical'),
+              align: 'end' as const,
+              secondary: true,
+              cell: (v: VariantRow) => {
+                const onHand = v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
+                return (
+                  <PhysicalQty
+                    value={onHand}
+                    inBags={bagUnitsOf(v.byWarehouse)}
+                    inExpedition={expeditionUnitsOf(v.byWarehouse)}
+                  />
+                )
+              },
+            } satisfies DataTableColumn<VariantRow>,
+          ]),
       {
         id: 'reserved',
         header: t('productsUi.detail.reserved'),
@@ -613,7 +662,7 @@ export function ProductDetailSheet({
       },
       {
         id: 'available',
-        header: t('productsUi.detail.available'),
+        header: productIsKit ? t('productsUi.detail.kitsPossible') : t('productsUi.detail.available'),
         align: 'end',
         secondary: true,
         cell: (v) => {
@@ -688,6 +737,7 @@ export function ProductDetailSheet({
     singleDefaultVariant,
     onUpdated,
     patchLocalLevel,
+    productIsKit,
   ],
 )
 
@@ -911,7 +961,7 @@ export function ProductDetailSheet({
                         )}
                       >
                         <div className={cn('text-body-sm tracking-wide', dt.secondary)}>
-                          {productIsKit ? t('packs.badge') : t('productsUi.detail.available')}
+                          {productIsKit ? t('productsUi.detail.kitsPossible') : t('productsUi.detail.available')}
                         </div>
                         <div className="mt-1">
                           <Tooltip>
@@ -926,29 +976,45 @@ export function ProductDetailSheet({
                                   'cursor-help',
                                 )}
                                 title={
-                                  productIsKit && kitVariant?.kitLimiting
-                                    ? t('packs.kitsPossibleTip', {
-                                        name: kitVariant.kitLimiting.title,
-                                        available: kitVariant.kitLimiting.available,
-                                        qty: kitVariant.kitLimiting.qty,
-                                      })
+                                  productIsKit
+                                    ? kitStockLabel(
+                                        totals.available,
+                                        kitVariant?.kitLimiting,
+                                        t,
+                                        variants
+                                          .filter((v) => v.isBundle)
+                                          .map((v) => ({
+                                            id: v.id,
+                                            title: isDefaultTitle(v.title) ? String(data.title ?? '') : v.title,
+                                            kitsPossible: v.available ?? 0,
+                                          })),
+                                      ).tip ?? undefined
                                     : warehouseBreakdownTitle(totals.byWarehouse)
                                 }
                               >
                                 {productIsKit
-                                  ? t('packs.kitsPossible', { count: totals.available })
+                                  ? variants.length > 1
+                                    ? t('packs.kitsUpTo', { count: totals.available })
+                                    : t('packs.kitsPossible', { count: totals.available })
                                   : totals.available}
                               </div>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">
                               {channelLocked
                                 ? t('productsUi.detail.managedByStore')
-                                : productIsKit && kitVariant?.kitLimiting
-                                  ? t('packs.kitsPossibleTip', {
-                                      name: kitVariant.kitLimiting.title,
-                                      available: kitVariant.kitLimiting.available,
-                                      qty: kitVariant.kitLimiting.qty,
-                                    })
+                                : productIsKit
+                                  ? kitStockLabel(
+                                      totals.available,
+                                      kitVariant?.kitLimiting,
+                                      t,
+                                      variants
+                                        .filter((v) => v.isBundle)
+                                        .map((v) => ({
+                                          id: v.id,
+                                          title: isDefaultTitle(v.title) ? String(data.title ?? '') : v.title,
+                                          kitsPossible: v.available ?? 0,
+                                        })),
+                                    ).tip ?? t('packs.kitsPossible', { count: totals.available })
                                   : warehouseBreakdownTitle(totals.byWarehouse) ||
                                     t('productsUi.detail.allWarehouses')}
                               {!productIsKit ? (
@@ -969,7 +1035,7 @@ export function ProductDetailSheet({
                           </Link>
                         </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-3 sm:col-span-3 sm:grid-cols-3">
+                      <div className={cn('grid gap-3 sm:col-span-3', productIsKit ? 'grid-cols-2 sm:grid-cols-2' : 'grid-cols-3 sm:grid-cols-3')}>
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -991,6 +1057,17 @@ export function ProductDetailSheet({
                             {totals.reserved}
                           </div>
                         </div>
+                        {productIsKit ? (
+                          <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
+                            <div className={cn('text-body-sm', dt.secondary)}>{t('productsUi.detail.col.components')}</div>
+                            <div className={cn('mt-1.5 text-body-md', dt.primary)}>
+                              {kitVariant?.kitLimiting?.title ||
+                                kitVariantComposition(kitVariant?.bundleComponents) ||
+                                '—'}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
                           <Tooltip>
                             <TooltipTrigger asChild>
@@ -1034,6 +1111,8 @@ export function ProductDetailSheet({
                                 : t('productsUi.detail.missingCost')}
                           </p>
                         </div>
+                          </>
+                        )}
                       </div>
                     </div>
                   </TooltipProvider>
@@ -1406,28 +1485,21 @@ export function ProductDetailSheet({
                         }}
                       />
                     </label>
-                    <label className="block">
-                      <span className={cn('text-label-sm font-medium', dt.secondary)}>{t('productsUi.detail.description')}</span>
-                      <textarea
-                        className="mt-1 min-h-[88px] w-full rounded-lg border border-neutral-200 px-3 py-2 text-body-md outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
-                        value={detailDraft.description}
-                        disabled={!canManage}
-                        onChange={(e) =>
-                          setDetailDraft((d) => ({ ...d, description: e.target.value }))
-                        }
-                        onBlur={() => {
-                          if (!token || !id || !canManage) return
-                          const description = detailDraft.description
-                          if (description === String(data.description ?? '')) return
-                          void patchProduct(token, id, { description })
-                            .then(() => {
-                              setData((prev) => (prev ? { ...prev, description } : prev))
-                              onUpdated?.()
-                            })
-                            .catch((err: Error) => setError(err.message))
-                        }}
-                      />
-                    </label>
+                    <ProductDescriptionField
+                      value={String(data.description ?? '')}
+                      disabled={!canManage}
+                      onSave={(description) => {
+                        if (!token || !id || !canManage) return
+                        if (description === String(data.description ?? '')) return
+                        void patchProduct(token, id, { description })
+                          .then(() => {
+                            setData((prev) => (prev ? { ...prev, description } : prev))
+                            setDetailDraft((d) => ({ ...d, description }))
+                            onUpdated?.()
+                          })
+                          .catch((err: Error) => setError(err.message))
+                      }}
+                    />
                     <div>
                       <span className={cn('mb-1.5 block text-body-sm', dt.secondary)}>{t('productsUi.detail.category')}</span>
                       <Select
@@ -1513,35 +1585,81 @@ export function ProductDetailSheet({
                     ) : null}
                   </div>
 
-                  {variants[0] ? (
-                    <BundleEditor
-                      canManage={canManage}
-                      variant={
-                        variants.find((v) => v.id === selectedVariantId) ?? variants[0]
-                      }
-                      busy={busy}
-                      onSave={async (variantId, components) => {
-                        if (!token) return
-                        setBusy(true)
-                        try {
-                          await setBundleComponents(token, variantId, components)
-                          await reload()
-                        } catch (e) {
-                          if (e instanceof ApiError && e.status === 409) {
-                            const body = e.body as { openOrderCount?: number } | undefined
-                            setBundleApply({
-                              variantId,
-                              components,
-                              count: body?.openOrderCount ?? 1,
-                            })
-                            return
-                          }
-                          throw e
-                        } finally {
-                          setBusy(false)
-                        }
-                      }}
-                    />
+                  {variants.length ? (
+                    <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)} data-testid="kit-compositions">
+                      <h3 className="text-heading-md">{t('productsUi.detail.bundle.title')}</h3>
+                      <p className={cn('mt-0.5 text-body-sm', dt.secondary)}>
+                        {t('productsUi.detail.bundle.desc')}
+                      </p>
+                      <ul className="mt-3 space-y-2">
+                        {variants.map((v) => {
+                          const name = isDefaultTitle(v.title) ? String(data.title ?? '') : v.title
+                          const composition = kitVariantComposition(v.bundleComponents)
+                          const line = composition
+                            ? t('productsUi.detail.bundle.line', { name, composition })
+                            : name
+                          return (
+                            <li
+                              key={v.id}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-neutral-50 px-2.5 py-2 dark:bg-white/[0.04]"
+                              data-testid={`kit-composition-${v.id}`}
+                            >
+                              <span className="min-w-0 truncate text-body-sm" title={line}>
+                                {line}
+                                {!v.bundleComponents?.length ? (
+                                  <span className="ms-1 text-body-xs text-neutral-500">
+                                    {t('productsUi.detail.bundle.none')}
+                                  </span>
+                                ) : null}
+                              </span>
+                              {canManage ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  data-testid={`kit-edit-${v.id}`}
+                                  disabled={busy}
+                                  onClick={() => {
+                                    if (!token || !id) return
+                                    const productTitle = String(data.title ?? '')
+                                    if (v.isBundle) {
+                                      setBusy(true)
+                                      void fetchPack(token, v.id)
+                                        .then((pack) => {
+                                          setKitEditing(pack)
+                                          setKitHost(null)
+                                          setKitEditorMode('edit')
+                                          setKitEditorOpen(true)
+                                        })
+                                        .catch((err: Error) => setError(err.message))
+                                        .finally(() => setBusy(false))
+                                    } else {
+                                      setKitEditing(null)
+                                      setKitHost({
+                                        id: v.id,
+                                        title: v.title,
+                                        sku: v.sku,
+                                        imageUrl: null,
+                                        available: v.available ?? null,
+                                        product: {
+                                          id,
+                                          title: productTitle,
+                                          imageUrl: (data.imageUrl as string | null) ?? null,
+                                        },
+                                      })
+                                      setKitEditorMode('define')
+                                      setKitEditorOpen(true)
+                                    }
+                                  }}
+                                >
+                                  {t('packs.edit')}
+                                </Button>
+                              ) : null}
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
                   ) : null}
 
                   <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
@@ -1605,36 +1723,20 @@ export function ProductDetailSheet({
           </div>
         </Tabs>
       </SheetContent>
-      <Modal open={bundleApply != null} onOpenChange={(next) => !next && setBundleApply(null)}>
-        <ModalContent>
-          <ModalHeader title={t('packs.applyOpenTitle')} />
-          <ModalBody>
-            <p className="text-body-sm">{t('packs.applyOpenBody', { count: bundleApply?.count ?? 0 })}</p>
-          </ModalBody>
-          <ModalFooter
-            cancelLabel={t('packs.applyOpenNo')}
-            confirmLabel={t('packs.applyOpenYes')}
-            onCancel={() => {
-              const pending = bundleApply
-              setBundleApply(null)
-              if (!pending || !token) return
-              setBusy(true)
-              void setBundleComponents(token, pending.variantId, pending.components, false)
-                .then(() => reload())
-                .finally(() => setBusy(false))
-            }}
-            onConfirm={() => {
-              const pending = bundleApply
-              setBundleApply(null)
-              if (!pending || !token) return
-              setBusy(true)
-              void setBundleComponents(token, pending.variantId, pending.components, true)
-                .then(() => reload())
-                .finally(() => setBusy(false))
-            }}
-          />
-        </ModalContent>
-      </Modal>
+      <KitEditorModal
+        open={kitEditorOpen}
+        onOpenChange={setKitEditorOpen}
+        mode={kitEditorMode}
+        editing={kitEditing}
+        hostVariant={kitHost}
+        boutiques={boutiques}
+        showFree={Boolean(invSettings?.bundleComponentHasFreeColumn)}
+        lockHost={kitEditorMode === 'define'}
+        onSaved={async () => {
+          await reload()
+          onUpdated?.()
+        }}
+      />
     </Sheet>
   )
 }
@@ -1724,169 +1826,5 @@ function InlineNumber({
         void onSave(next).catch(() => setDraft(value == null ? '' : String(value)))
       }}
     />
-  )
-}
-
-function BundleEditor({
-  canManage,
-  variant,
-  busy,
-  onSave,
-}: {
-  canManage: boolean
-  variant: VariantRow
-  busy: boolean
-  onSave: (
-    variantId: string,
-    components: Array<{ componentVariantId: string; qty: number; free?: boolean }>,
-  ) => Promise<void>
-}) {
-  const { token } = useAuth()
-  const { t } = useI18n()
-  const [bundleSearch, setBundleSearch] = useState('')
-  const search = useVariantSearch({
-    token,
-    query: bundleSearch,
-    stockable: true,
-    minLength: 2,
-    enabled: bundleSearch.trim().length >= 2,
-  })
-  const bundleHits = search.items
-  const searchOpen = bundleSearch.trim().length >= 2
-  const isBundle = Boolean(variant.isBundle || (variant.bundleComponents?.length ?? 0) > 0)
-  const [packOn, setPackOn] = useState(isBundle)
-  useEffect(() => setPackOn(isBundle), [isBundle, variant.id])
-
-  return (
-    <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-heading-md">{t('productsUi.detail.bundle.title')}</h3>
-          <p className={cn('mt-0.5 text-body-sm', dt.secondary)}>
-            {t('productsUi.detail.bundle.desc')}
-          </p>
-        </div>
-        <Switch
-          checked={packOn}
-          disabled={!canManage || busy}
-          onCheckedChange={(v) => {
-            setPackOn(v)
-            if (!v) {
-              void onSave(variant.id, [])
-            }
-          }}
-        />
-      </div>
-      {packOn ? (
-        <div className="mt-3 space-y-2">
-          <ul className="space-y-1 text-body-sm">
-            {(variant.bundleComponents ?? []).map((c) => (
-              <li key={c.componentVariantId} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate">
-                  {c.componentVariant?.title ?? c.componentVariantId}
-                  {c.componentVariant?.sku ? ` (${c.componentVariant.sku})` : ''}
-                </span>
-                <span className={cn('tabular-nums', dt.nums)}>×{c.qty}</span>
-                {canManage ? (
-                  <label className="inline-flex items-center gap-1 text-body-xs text-content-secondary">
-                    <Checkbox
-                      checked={Boolean(c.free)}
-                      disabled={busy}
-                      onCheckedChange={(checked) => {
-                        const next = (variant.bundleComponents ?? []).map((x) => ({
-                          componentVariantId: x.componentVariantId,
-                          qty: x.qty,
-                          free: x.componentVariantId === c.componentVariantId ? checked === true : Boolean(x.free),
-                        }))
-                        void onSave(variant.id, next)
-                      }}
-                    />
-                    <span title={t('packs.freeHint')}>{t('packs.free')}</span>
-                  </label>
-                ) : c.free ? (
-                  <span className="text-body-xs text-content-secondary">{t('packs.free')}</span>
-                ) : null}
-                {canManage ? (
-                  <button
-                    type="button"
-                    className="text-button text-red-600"
-                    disabled={busy}
-                    onClick={() => {
-                      const next = (variant.bundleComponents ?? [])
-                        .filter((x) => x.componentVariantId !== c.componentVariantId)
-                        .map((x) => ({
-                          componentVariantId: x.componentVariantId,
-                          qty: x.qty,
-                          free: Boolean(x.free),
-                        }))
-                      void onSave(variant.id, next)
-                    }}
-                  >
-                    {t('productsUi.detail.bundle.remove')}
-                  </button>
-                ) : null}
-              </li>
-            ))}
-            {!variant.bundleComponents?.length ? (
-              <li className={dt.secondary}>{t('productsUi.detail.bundle.none')}</li>
-            ) : null}
-          </ul>
-          {canManage ? (
-            <div className="space-y-2">
-              <input
-                type="search"
-                name="app-search"
-                autoComplete="off"
-                className="h-9 w-full rounded-lg border border-neutral-200 px-2.5 text-body-sm dark:border-white/10 dark:bg-white/[0.04]"
-                placeholder={t('productsUi.detail.bundle.addPh')}
-                value={bundleSearch}
-                onChange={(e) => setBundleSearch(e.target.value)}
-              />
-              {searchOpen ? (
-                <div className="overflow-hidden rounded-lg border border-neutral-200 text-body-sm dark:border-white/10">
-                  <SearchResults
-                    query={bundleSearch}
-                    isPending={search.isPending}
-                    isFetching={search.isFetching}
-                    isFetched={search.isFetched}
-                    itemCount={bundleHits.filter((h) => h.id !== variant.id).length}
-                    isError={search.isError}
-                    onRetry={() => void search.refetch()}
-                    rowKind="product"
-                    listProps={{ className: 'max-h-28 overflow-auto' }}
-                  >
-                    {bundleHits
-                      .filter((h) => h.id !== variant.id)
-                      .map((h) => (
-                        <li key={h.id}>
-                          <button
-                            type="button"
-                            className="flex w-full px-2 py-1.5 text-left hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
-                            onClick={() => {
-                              const next = [
-                                ...(variant.bundleComponents ?? []).map((x) => ({
-                                  componentVariantId: x.componentVariantId,
-                                  qty: x.qty,
-                                  free: Boolean(x.free),
-                                })),
-                                { componentVariantId: h.id, qty: 1, free: false },
-                              ]
-                              void onSave(variant.id, next)
-                              setBundleSearch('')
-                            }}
-                          >
-                            {h.product.title} — {h.title}
-                            {h.sku ? ` · ${h.sku}` : ''}
-                          </button>
-                        </li>
-                      ))}
-                  </SearchResults>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
   )
 }

@@ -1,10 +1,23 @@
+import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
+
+function shownComponentName(c: {
+  title?: string
+  componentTitle?: string
+  productTitle?: string
+}): string {
+  const variant = c.title || c.componentTitle || ''
+  if (c.productTitle) return displayProductTitle(c.productTitle, variant)
+  if (isDefaultVariantTitle(variant)) return ''
+  return displayProductTitle(variant, null, variant)
+}
+
 /** Kit composition shown on the order drawer: « 2× Gélules + 1× Gel ». */
 export function kitCompositionLabel(
-  components: Array<{ title?: string; qty?: number; componentTitle?: string }>,
+  components: Array<{ title?: string; qty?: number; componentTitle?: string; productTitle?: string }>,
 ): string {
   return components
-    .map((c) => `${c.qty ?? 1}× ${c.title || c.componentTitle || ''}`.trim())
-    .filter((s) => s !== '1×' && s !== '×')
+    .map((c) => `${c.qty ?? 1}× ${shownComponentName(c)}`.trim())
+    .filter((s) => s !== '1×' && s !== '×' && !s.endsWith('×'))
     .join(' + ')
 }
 
