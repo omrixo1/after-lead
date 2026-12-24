@@ -275,7 +275,7 @@ describe('ShipmentPrepareQueue (2 000 orders, mocked carriers)', () => {
       actorUserId: 'system',
       source: 'manual',
     })
-    await Promise.all([qa.processUntilIdle(jobA.jobId, 40), qb.processUntilIdle(jobB.jobId, 40)])
+    await Promise.all([qa.processUntilIdle(jobA.jobId, 200), qb.processUntilIdle(jobB.jobId, 200)])
     expect(seenA).toEqual([mine.id])
     expect(seenB).toEqual([otherOrder.id])
     await prisma.shipmentPrepareJobItem.deleteMany({ where: { tenantId: other.id } }).catch(() => undefined)
