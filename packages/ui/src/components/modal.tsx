@@ -115,6 +115,7 @@ function ModalHeader({
   title,
   description,
   onClose,
+  hideClose = false,
   tone = "default",
   className,
   children,
@@ -125,6 +126,8 @@ function ModalHeader({
   title: React.ReactNode
   description?: React.ReactNode
   onClose?: () => void
+  /** Hide the × (blocking dialogs that must be saved). */
+  hideClose?: boolean
   tone?: "default" | "danger"
   className?: string
   children?: React.ReactNode
@@ -179,7 +182,7 @@ function ModalHeader({
         )}
         {children}
       </div>
-      {onClose ? (
+      {hideClose ? null : onClose ? (
         <button
           type="button"
           data-slot="modal-close"

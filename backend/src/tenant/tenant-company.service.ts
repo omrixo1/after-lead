@@ -166,7 +166,7 @@ export class TenantCompanyService {
     return readDocumentLocale(this.prisma, tenantId)
   }
 
-  /** Warehouse address usable as sender: gouvernorat + délégation. Street is optional. */
+  /** Warehouse address usable as sender: street + city/délégation + gouvernorat. */
   warehouseAddressReady(wh: {
     governorate?: string | null
     city?: string | null

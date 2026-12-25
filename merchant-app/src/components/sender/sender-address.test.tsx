@@ -18,12 +18,20 @@ import { SenderAddressDialog } from './SenderAddressDialog'
 const api = vi.hoisted(() => ({
   fetchWarehouses: vi.fn(),
   updateWarehouse: vi.fn(),
+  fetchCompany: vi.fn(),
+  patchCompany: vi.fn(),
 }))
 
 vi.mock('@/lib/inventory-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/inventory-api')>()),
   fetchWarehouses: api.fetchWarehouses,
   updateWarehouse: api.updateWarehouse,
+}))
+
+vi.mock('@/lib/company-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/company-api')>()),
+  fetchCompany: api.fetchCompany,
+  patchCompany: api.patchCompany,
 }))
 
 const incomplete: WarehouseRow = {
@@ -41,11 +49,12 @@ const incomplete: WarehouseRow = {
   externalLocationId: null,
 }
 
-const filledNoStreet: WarehouseRow = {
+const filled: WarehouseRow = {
   ...incomplete,
   governorate: 'Tunis',
   city: 'Bab Bhar',
-  address: null,
+  address: '12 rue de Marseille',
+  phone: '92447177',
 }
 
 const authStub: AuthContextValue = {
@@ -113,7 +122,7 @@ function TransmitHarness() {
   return (
     <>
       <SenderAddressBlocker onComplete={() => setOpen(true)} />
-      <SenderAddressDialog token="test-token" open={open} onOpenChange={setOpen} />
+      <SenderAddressDialog token="test-token" open={open} lockClose onOpenChange={setOpen} />
     </>
   )
 }
@@ -126,7 +135,16 @@ beforeEach(() => {
   warehouses = [{ ...incomplete }]
   api.fetchWarehouses.mockReset()
   api.updateWarehouse.mockReset()
+  api.fetchCompany.mockReset()
+  api.patchCompany.mockReset()
   api.fetchWarehouses.mockImplementation(async () => warehouses)
+  api.fetchCompany.mockResolvedValue({
+    tradeName: 'Dolera',
+    legalName: 'Dolera SARL',
+    phone: '92447177',
+    postalCode: '1000',
+  })
+  api.patchCompany.mockResolvedValue({})
   api.updateWarehouse.mockImplementation(async (_token: string, id: string, patch: Partial<WarehouseRow>) => {
     warehouses = warehouses.map((w) => (w.id === id ? { ...w, ...patch } : w))
     return warehouses.find((w) => w.id === id)!
@@ -145,8 +163,8 @@ afterEach(() => {
 })
 
 describe('sender address UI', () => {
-  it('saves gouvernorat + délégation without street, closes, and does not reopen', async () => {
-    warehouses = [{ ...filledNoStreet }]
+  it('saves free sender fields, closes, and hides the banner', async () => {
+    warehouses = [{ ...filled }]
     function Page() {
       const [open, setOpen] = useState(true)
       return (
@@ -159,16 +177,15 @@ describe('sender address UI', () => {
     render(<Page />)
     await waitFor(() => {
       expect(api.fetchWarehouses).toHaveBeenCalled()
-      expect(document.querySelector('[data-testid="address-street"]')).not.toBeNull()
+      expect(document.querySelector('[data-testid="sender-address"]')).not.toBeNull()
     })
-    await act(async () => {
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-    expect((document.querySelector('[data-testid="address-street"]') as HTMLInputElement).value).toBe('')
+    expect((document.querySelector('[data-testid="sender-address"]') as HTMLInputElement).value).toBe(
+      '12 rue de Marseille',
+    )
+    expect(document.querySelector('[data-testid="sender-preview"]')?.textContent).toContain('Dolera')
 
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-footer"] button')].find(
-      (b) => b.textContent === 'Compléter',
+      (b) => b.textContent === 'Enregistrer',
     )
     expect(confirm).toBeTruthy()
     await act(async () => {
@@ -180,7 +197,7 @@ describe('sender address UI', () => {
     expect(api.updateWarehouse.mock.calls[0][2]).toMatchObject({
       governorate: 'Tunis',
       city: 'Bab Bhar',
-      address: null,
+      address: '12 rue de Marseille',
     })
     await waitFor(() => {
       expect(document.querySelector('[role="dialog"]')).toBeNull()
@@ -262,5 +279,6 @@ describe('sender address UI', () => {
       expect(document.querySelector('[role="dialog"]')).not.toBeNull()
     })
     expect(document.body.textContent).toContain('Adresse d’expédition')
+    expect(document.querySelector('[data-slot="modal-close"]')).toBeNull()
   })
 })

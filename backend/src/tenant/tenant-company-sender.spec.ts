@@ -5,10 +5,10 @@ import { TenantCompanyService } from './tenant-company.service'
 describe('warehouse sender address', () => {
   const svc = new TenantCompanyService({} as never, {} as never)
 
-  it('is ready with gouvernorat + délégation; street is optional', () => {
+  it('is ready with street + city + gouvernorat', () => {
     expect(svc.warehouseAddressReady(null)).toBe(false)
     expect(svc.warehouseAddressReady({ governorate: 'Tunis', city: '', address: '12 rue' })).toBe(false)
-    expect(svc.warehouseAddressReady({ governorate: 'Tunis', city: 'Bab Bhar', address: '  ' })).toBe(true)
+    expect(svc.warehouseAddressReady({ governorate: 'Tunis', city: 'Bab Bhar', address: '  ' })).toBe(false)
     expect(svc.warehouseAddressReady({ governorate: 'Tunis', city: 'Bab Bhar', address: '12 rue de Marseille' })).toBe(
       true,
     )

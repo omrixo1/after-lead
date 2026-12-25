@@ -252,7 +252,9 @@ export function WmsWavePage({ mode: modeProp }: { mode?: 'sort' | 'pack' }) {
         ) : null
       }
     >
-      {token ? <SenderAddressDialog token={token} open={senderOpen} onOpenChange={setSenderOpen} /> : null}
+      {token ? (
+        <SenderAddressDialog token={token} open={senderOpen} lockClose onOpenChange={setSenderOpen} />
+      ) : null}
       <div className="mb-4 flex flex-wrap gap-2">
         {wave && !wave.assignedUserId ? (
           <Button type="button" size="sm" onClick={() => void onClaim()} disabled={busy}>

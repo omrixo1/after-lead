@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { toast } from '@afterlead/ui'
+import { MapPin } from 'lucide-react'
+import { SkeletonBar, toast } from '@afterlead/ui'
 
-import { AddressFields } from '@/components/address/AddressFields'
-import { addressIssues, EMPTY_ADDRESS, type AddressValue } from '@/components/address/address-model'
+import { SenderAddressFields } from '@/components/sender/SenderAddressFields'
 import {
   Modal,
   ModalBody,
@@ -11,60 +11,121 @@ import {
   ModalFooter,
   ModalHeader,
 } from '@/components/ui/dialog'
+import { fetchCompany, patchCompany } from '@/lib/company-api'
 import { fetchWarehouses, updateWarehouse } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
-import { defaultSenderWarehouse, invalidateSenderAddressQueries } from '@/lib/sender-address'
+import {
+  defaultSenderWarehouse,
+  EMPTY_SENDER_ADDRESS,
+  invalidateSenderAddressQueries,
+  isSenderAddressComplete,
+  type SenderAddressDraft,
+} from '@/lib/sender-address'
+import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 
-/** Modal: fill the default warehouse sender address (gov + délégation; street optional). */
+function DialogSkeleton() {
+  return (
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(160px,200px)]" aria-hidden>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className={i === 2 ? 'sm:col-span-2' : undefined}>
+            <SkeletonBar width={72} className="mb-1.5" />
+            <SkeletonBar width="100%" />
+          </div>
+        ))}
+      </div>
+      <div className="rounded-[10px] border border-neutral-200 px-3 py-2.5 dark:border-neutral-700">
+        <SkeletonBar width={64} className="mb-2" />
+        <SkeletonBar width="90%" />
+      </div>
+    </div>
+  )
+}
+
+/** Modal: fill the default warehouse sender address with free-text fields. */
 export function SenderAddressDialog({
   token,
   open,
   onOpenChange,
   onSaved,
+  lockClose = false,
 }: {
   token: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved?: () => void
+  /** Transmit / print blockers: × and Esc stay closed until the address is saved. */
+  lockClose?: boolean
 }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const scope = useQueryScope()
   const [warehouseId, setWarehouseId] = useState<string | null>(null)
-  const [address, setAddress] = useState<AddressValue>(EMPTY_ADDRESS)
+  const [draft, setDraft] = useState<SenderAddressDraft>(EMPTY_SENDER_ADDRESS)
+  const [loadedName, setLoadedName] = useState('')
+  const [loadedPostal, setLoadedPostal] = useState('')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    void fetchWarehouses(token).then((list) => {
-      const def = defaultSenderWarehouse(list)
-      if (!def) return
-      setWarehouseId(def.id)
-      setAddress({
-        ...EMPTY_ADDRESS,
-        shippingGov: def.governorate ?? '',
-        shippingCity: def.city ?? '',
-        shippingAddress: def.address ?? '',
+    let cancelled = false
+    setTried(false)
+    setLoading(true)
+    void Promise.all([fetchWarehouses(token), fetchCompany(token).catch(() => null)])
+      .then(([list, company]) => {
+        if (cancelled) return
+        const def = defaultSenderWarehouse(list)
+        const name = company?.tradeName?.trim() || company?.legalName?.trim() || ''
+        const postal = company?.postalCode?.trim() || ''
+        setWarehouseId(def?.id ?? null)
+        setLoadedName(name)
+        setLoadedPostal(postal)
+        setDraft({
+          name,
+          phone: def?.phone?.trim() || company?.phone?.trim() || '',
+          address: def?.address ?? '',
+          city: def?.city ?? '',
+          governorate: def?.governorate ?? '',
+          postalCode: postal,
+        })
       })
-    })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [open, token])
 
-  const issues = addressIssues(address, { requireDelegation: true })
-  const invalid = issues.governorate || issues.delegation
+  function requestClose(next: boolean) {
+    if (!next && lockClose) return
+    onOpenChange(next)
+  }
 
   async function save() {
     setTried(true)
-    if (!warehouseId || invalid) return
+    if (!warehouseId || !isSenderAddressComplete(draft)) return
     setBusy(true)
     try {
       await updateWarehouse(token, warehouseId, {
-        governorate: address.shippingGov,
-        city: address.shippingCity,
-        address: address.shippingAddress.trim() || null,
+        governorate: draft.governorate.trim(),
+        city: draft.city.trim(),
+        address: draft.address.trim(),
+        phone: draft.phone.trim() || null,
       })
+      const name = draft.name.trim()
+      const postal = draft.postalCode.trim()
+      if (name !== loadedName || postal !== loadedPostal) {
+        await patchCompany(token, {
+          ...(name !== loadedName ? { tradeName: name || null } : {}),
+          ...(postal !== loadedPostal ? { postalCode: postal || null } : {}),
+        })
+      }
       await invalidateSenderAddressQueries(qc, scope)
+      if (scope) void qc.invalidateQueries({ queryKey: queryKeys.config.settings(scope, 'company') })
       toast.success(t('sender.saved'))
       onSaved?.()
       onOpenChange(false)
@@ -76,21 +137,33 @@ export function SenderAddressDialog({
   }
 
   return (
-    <Modal open={open} onOpenChange={onOpenChange}>
-      <ModalContent size="md">
+    <Modal open={open} onOpenChange={requestClose}>
+      <ModalContent
+        size="md"
+        onEscapeKeyDown={(event) => {
+          if (lockClose) event.preventDefault()
+        }}
+        onPointerDownOutside={(event) => {
+          if (lockClose) event.preventDefault()
+        }}
+      >
         <ModalHeader
+          icon={<MapPin className="size-4" strokeWidth={2} />}
           title={t('sender.modalTitle')}
           description={t('sender.modalDesc')}
-          onClose={() => onOpenChange(false)}
+          truncateDescription
+          hideClose={lockClose}
+          onClose={lockClose ? undefined : () => onOpenChange(false)}
         />
         <ModalBody>
-          <AddressFields value={address} onChange={setAddress} requireDelegation showErrors={tried} details={false} />
+          {loading ? <DialogSkeleton /> : <SenderAddressFields value={draft} onChange={setDraft} showErrors={tried} />}
         </ModalBody>
         <ModalFooter
-          cancelLabel={t('common.cancel')}
-          onCancel={() => onOpenChange(false)}
-          confirmLabel={t('sender.complete')}
+          cancelLabel={lockClose ? undefined : t('common.cancel')}
+          onCancel={lockClose ? undefined : () => onOpenChange(false)}
+          confirmLabel={t('common.save')}
           confirmLoading={busy}
+          confirmDisabled={loading}
           onConfirm={() => void save()}
         />
       </ModalContent>

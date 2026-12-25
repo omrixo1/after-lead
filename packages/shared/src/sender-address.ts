@@ -1,6 +1,6 @@
 /**
- * Warehouse sender address is complete with gouvernorat + délégation.
- * Street is optional: carriers and labels fall back to « Délégation, Gouvernorat ».
+ * Warehouse sender address is complete with street + city/délégation + gouvernorat.
+ * Used by the missing-address banner, transmit blocker, and sender dialog.
  */
 export function isSenderAddressComplete(
   wh:
@@ -12,5 +12,5 @@ export function isSenderAddressComplete(
     | null
     | undefined,
 ): boolean {
-  return Boolean(wh?.governorate?.trim() && wh?.city?.trim())
+  return Boolean(wh?.address?.trim() && wh?.city?.trim() && wh?.governorate?.trim())
 }

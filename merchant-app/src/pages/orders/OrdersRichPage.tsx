@@ -6821,6 +6821,7 @@ export function OrdersRichPage() {
         <SenderAddressDialog
           token={token}
           open={senderOpen}
+          lockClose
           onOpenChange={setSenderOpen}
           onSaved={() => {
             void refreshPreparePrerequisites()

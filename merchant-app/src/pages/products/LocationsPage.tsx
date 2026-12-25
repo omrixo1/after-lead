@@ -28,13 +28,6 @@ import {
   ModalFooter,
   ModalHeader,
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
@@ -55,7 +48,6 @@ import {
   type WarehouseRow,
 } from '@/lib/inventory-api'
 import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
-import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import {
@@ -66,7 +58,8 @@ import {
 import { px, useProductsToast } from '@/pages/products/products-shared'
 import { WMS_VISUAL_DESIGNER } from '@/lib/wms-features'
 import { WmsLocationsPanel } from '@/pages/wms/WmsLocationsPanel'
-import { DelegationCombobox } from '@/components/address/DelegationCombobox'
+import { SenderAddressFields } from '@/components/sender/SenderAddressFields'
+import { isSenderAddressComplete } from '@/lib/sender-address'
 
 /** Warehouse list. `embedded` hides Products chrome when shown under Stock & entrepôts tabs. */
 export function LocationsPage({ embedded = false }: { embedded?: boolean } = {}) {
@@ -86,6 +79,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
   const [mappings, setMappings] = useState<ChannelWarehouseMapping[]>([])
   const [editor, setEditor] = useState<Partial<WarehouseRow> | null>(null)
   const [edBusy, setEdBusy] = useState(false)
+  const [edTried, setEdTried] = useState(false)
   const [edError, setEdError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [syncBusy, setSyncBusy] = useState(false)
@@ -168,6 +162,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
   function openEditor(row?: WarehouseRow) {
     if (boutiqueMode && !row) return
     setEdError(null)
+    setEdTried(false)
     if (row) {
       setEditor({ ...row })
     } else {
@@ -178,7 +173,8 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
   async function submitEditor() {
     if (!token || !editor) return
     const channelLocked = Boolean(boutiqueMode && editor.externalLocationId)
-    if (!channelLocked && (!editor.name?.trim() || !editor.governorate?.trim() || !editor.city?.trim())) return
+    setEdTried(true)
+    if (!channelLocked && (!editor.name?.trim() || !isSenderAddressComplete(editor))) return
     setEdBusy(true)
     setEdError(null)
     try {
@@ -779,65 +775,32 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                     className={px.input}
                   />
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <ModalFieldLabel>{t('products.locations.form.governorate')}</ModalFieldLabel>
-                    <Select
-                      value={editor?.governorate || '__none__'}
-                      onValueChange={(v) =>
-                        setEditor((p) => (p ? { ...p, governorate: v === '__none__' ? '' : v } : p))
-                      }
-                    >
-                      <SelectTrigger className="h-9 w-full">
-                        <SelectValue placeholder={t('products.locations.form.choose')} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">{t('products.locations.form.choose')}</SelectItem>
-                        {editor?.governorate &&
-                        !(TN_GOVERNORATES as readonly string[]).includes(editor.governorate) ? (
-                          <SelectItem value={editor.governorate}>{govLabel(editor.governorate)}</SelectItem>
-                        ) : null}
-                        {TN_GOVERNORATES.map((g) => (
-                          <SelectItem key={g} value={g}>
-                            {govLabel(g)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <ModalFieldLabel htmlFor="loc-city">{t('address.delegation')}</ModalFieldLabel>
-                    <DelegationCombobox
-                      id="loc-city"
-                      overlay
-                      governorate={editor?.governorate ?? ''}
-                      value={editor?.city ?? ''}
-                      onChange={(name) => setEditor((p) => (p ? { ...p, city: name } : p))}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <ModalFieldLabel htmlFor="loc-address">
-                      {t('products.locations.form.address')}
-                      <span className="ms-1 font-normal text-neutral-500">({t('address.optional')})</span>
-                    </ModalFieldLabel>
-                    <input
-                      id="loc-address"
-                      value={editor?.address ?? ''}
-                      onChange={(e) => setEditor((p) => (p ? { ...p, address: e.target.value } : p))}
-                      className={px.input}
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <ModalFieldLabel htmlFor="loc-phone">{t('products.locations.form.phone')}</ModalFieldLabel>
-                    <input
-                      id="loc-phone"
-                      value={editor?.phone ?? ''}
-                      onChange={(e) => setEditor((p) => (p ? { ...p, phone: e.target.value } : p))}
-                      className={px.input}
-                      dir="ltr"
-                    />
-                  </div>
-                </div>
+                <SenderAddressFields
+                  showIdentity={false}
+                  showPreview={false}
+                  showErrors={edTried}
+                  value={{
+                    name: '',
+                    phone: editor?.phone ?? '',
+                    address: editor?.address ?? '',
+                    city: editor?.city ?? '',
+                    governorate: editor?.governorate ?? '',
+                    postalCode: '',
+                  }}
+                  onChange={(next) =>
+                    setEditor((p) =>
+                      p
+                        ? {
+                            ...p,
+                            phone: next.phone,
+                            address: next.address,
+                            city: next.city,
+                            governorate: next.governorate,
+                          }
+                        : p,
+                    )
+                  }
+                />
               </>
             )}
 
@@ -889,14 +852,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
             cancelLabel={t('common.cancel')}
             onCancel={() => setEditor(null)}
             confirmLabel={editor?.id ? t('products.locations.saveLocation') : t('products.locations.createLocation')}
-            confirmDisabled={
-              edBusy ||
-              (channelLockedEditor
-                ? false
-                : !editor?.name?.trim() ||
-                  !editor?.governorate?.trim() ||
-                  !editor?.city?.trim())
-            }
+            confirmDisabled={edBusy || (!channelLockedEditor && !editor?.name?.trim())}
             confirmLoading={edBusy}
             onConfirm={() => void submitEditor()}
           />

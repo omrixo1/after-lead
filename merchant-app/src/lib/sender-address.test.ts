@@ -24,13 +24,13 @@ afterEach(() => {
 })
 
 describe('isSenderAddressComplete', () => {
-  it('is true with gouvernorat + délégation and no street', () => {
-    expect(isSenderAddressComplete({ governorate: 'Tunis', city: 'Bab Bhar', address: '' })).toBe(true)
-    expect(isSenderAddressComplete({ governorate: 'Tunis', city: 'Bab Bhar', address: null })).toBe(true)
+  it('is true with street + city + gouvernorat', () => {
+    expect(isSenderAddressComplete({ governorate: 'Tunis', city: 'Bab Bhar', address: '12 rue' })).toBe(true)
   })
 
-  it('is false without gouvernorat or délégation', () => {
+  it('is false without street, city or gouvernorat', () => {
     expect(isSenderAddressComplete(null)).toBe(false)
+    expect(isSenderAddressComplete({ governorate: 'Tunis', city: 'Bab Bhar', address: '' })).toBe(false)
     expect(isSenderAddressComplete({ governorate: 'Tunis', city: '', address: '12 rue' })).toBe(false)
     expect(isSenderAddressComplete({ governorate: '', city: 'Bab Bhar', address: '12 rue' })).toBe(false)
   })
