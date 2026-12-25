@@ -37,6 +37,7 @@ const pg = require('pg')
 const CONCURRENT_MIGRATIONS = [
   '20261215150000_stock_variants_indexes',
   '20261219100100_fk_indexes',
+  '20261224220000_order_phone_normalized_idx',
 ]
 
 /**

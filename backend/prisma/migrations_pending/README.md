@@ -25,22 +25,6 @@ Data copy lots → manifests. Parked (data risk / needs review).
 
 Tenant archive columns. Parked until product OK.
 
-### `20261221180000_bundle_component_free`
-
-`BundleComponent.free` — kit component « gratuit » (cost only, no revenue share). Additive, default false. Parked until product OK.
-
-### `20261222130000_disable_legacy_call_outcomes`
-
-JSON-only: set `enabled: false` on `rejected`, `out_of_zone`, `product_unavailable`, `delivery_refuse` in `TenantConfirmationSettings.callOutcomeRules` when `enabled` is missing. No schema change. Parked until product OK. Runtime defaults already hide these four.
-
-### `20261222190000_handout_pack_plan_mixed`
-
-`WmsHandout.packPlanMixed` JSONB nullable. Kit assembly plan `[{ templateId, parcels }]` for Dotations. Additive. Parked until product OK. Do not add the column to `schema.prisma` until the DB has it.
-
-### `20261224220000_order_phone_normalized_idx`
-
-`Order.phoneNormalized` + backfill from `customerPhone` + `CREATE INDEX CONCURRENTLY` on `(tenantId, phoneNormalized, createdAt)` for the confirmation 48 h same-phone lookup. Additive column; backfill writes existing rows. Parked until product OK. Do not add the column or index to `schema.prisma` until the DB has them. Apply the concurrent index by hand (`psql` / DIRECT_URL), not inside a Prisma transaction.
-
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
 - HR phases 1–3
@@ -49,8 +33,11 @@ JSON-only: set `enabled: false` on `rejected`, `out_of_zone`, `product_unavailab
 - `inventory_movement_balance_after` (column + empty-DB backfill; **`apply_reconcile` skipped** — nothing to reconcile)
 - `enable_rls_public`
 - `stock_variants_indexes`, `fk_indexes` (CONCURRENTLY — applied by hand on sogddoq)
+- `bundle_component_free`, `disable_legacy_call_outcomes`, `handout_pack_plan_mixed`,
+  `order_phone_normalized_idx` (CONCURRENTLY via prisma-migrate-deploy.mjs),
+  `order_free_special_options`
 
-Fresh DBs cannot use bare `prisma migrate deploy` for those two (Prisma wraps each
+Fresh DBs cannot use bare `prisma migrate deploy` for CONCURRENTLY migrations (Prisma wraps each
 migration in a transaction → P3018). Use `node backend/scripts/prisma-migrate-deploy.mjs`
 (db-test-setup, db-local, CI, prod migrate script). SQL files stay unchanged so
 prod checksums match.
