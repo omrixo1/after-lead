@@ -35,7 +35,6 @@ import {
   type HandoutListItem,
 } from '@/lib/wms-handout-api'
 
-import { ParcelModeChip } from '@/pages/wms/ParcelModeChip'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutFinishDialog, type FinishDraftSnapshot } from './HandoutFinishDialog'
 import { HandoutOpenDialog } from './HandoutOpenDialog'
@@ -272,7 +271,6 @@ export function WmsDotationsPage() {
       <PageHeader
         title={t('wmsHandout.title')}
         help={t('wmsHandout.subtitle')}
-        meta={<ParcelModeChip />}
         className="mb-0"
         primaryAction={
           <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>

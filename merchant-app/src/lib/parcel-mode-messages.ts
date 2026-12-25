@@ -1,5 +1,5 @@
 /**
- * Entrepôt › Colis prêts uniquement (À étiqueter, Colis prêts, mode chip) — FR / EN / AR.
+ * Entrepôt › Colis prêts uniquement (À étiqueter, Colis prêts) — FR / EN / AR.
  * Spread into `i18n.ts` messages so MessageKey stays unified.
  */
 export const PARCEL_MODE_I18N = {
@@ -7,6 +7,8 @@ export const PARCEL_MODE_I18N = {
     'nav.wms.toLabel': 'À étiqueter',
     'nav.wms.readyBags': 'Colis prêts',
     'parcelMode.chip': 'Mode colis prêts',
+    'parcelMode.headerSep': ' · ',
+    'parcelMode.change': 'Changer',
     'parcelMode.toLabel.title': 'À étiqueter',
     'parcelMode.toLabel.help': 'Commandes confirmées avec leur colis réservé. Imprimez les étiquettes, puis scannez le sac et l’étiquette.',
     'parcelMode.kpi.free': 'Colis prêts libres',
@@ -44,6 +46,8 @@ export const PARCEL_MODE_I18N = {
     'nav.wms.toLabel': 'To label',
     'nav.wms.readyBags': 'Ready parcels',
     'parcelMode.chip': 'Ready-parcel mode',
+    'parcelMode.headerSep': ' · ',
+    'parcelMode.change': 'Change',
     'parcelMode.toLabel.title': 'To label',
     'parcelMode.toLabel.help': 'Confirmed orders with their reserved bag. Print the labels, then scan the bag and the label.',
     'parcelMode.kpi.free': 'Free ready bags',
@@ -81,6 +85,8 @@ export const PARCEL_MODE_I18N = {
     'nav.wms.toLabel': 'للملصق',
     'nav.wms.readyBags': 'طرود جاهزة',
     'parcelMode.chip': 'وضع الطرود الجاهزة',
+    'parcelMode.headerSep': ' · ',
+    'parcelMode.change': 'تغيير',
     'parcelMode.toLabel.title': 'للملصق',
     'parcelMode.toLabel.help': 'طلبات مؤكدة مع كيسها المحجوز. اطبع الملصقات ثم امسح الكيس والملصق.',
     'parcelMode.kpi.free': 'أكياس جاهزة حرة',

@@ -76,7 +76,6 @@ import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrum
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { resolveNav } from '@/lib/nav-config'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
-import { ParcelModeChip } from '@/pages/wms/ParcelModeChip'
 import { AccountSwitcher } from '@/components/layout/account-switcher'
 import { KeyboardShortcutsHost } from '@/components/layout/keyboard-shortcuts-dialog'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
@@ -195,7 +194,6 @@ function SidebarSection({
                   <RollingNumber value={badge} />
                 </span>
               ) : null}
-              {id === 'warehouse' ? <ParcelModeChip /> : null}
             </span>
           }
           className="min-w-0 flex-1"

@@ -1191,7 +1191,7 @@ export function WmsToLabelSkeleton() {
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-2">
           <SkeletonBar width={140} className="h-6" />
-          <SkeletonBar width={280} className="max-w-full" />
+          <SkeletonBar width={168} className="max-w-full" />
         </div>
         <SkeletonBar width={160} className="h-8 rounded-lg" />
       </div>

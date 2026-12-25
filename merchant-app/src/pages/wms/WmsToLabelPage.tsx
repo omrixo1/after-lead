@@ -20,7 +20,7 @@ import {
   type ParcelStation,
 } from '@/lib/wms-handout-api'
 
-import { ParcelModeChip } from './ParcelModeChip'
+import { ParcelModeHeaderMeta } from './ParcelModeHeaderMeta'
 
 /** Entrepôt › À étiqueter (PARCEL_ONLY). */
 export function WmsToLabelPage() {
@@ -92,7 +92,7 @@ export function WmsToLabelPage() {
       <PageHeader
         title={t('parcelMode.toLabel.title')}
         help={t('parcelMode.toLabel.help')}
-        meta={<ParcelModeChip />}
+        meta={<ParcelModeHeaderMeta />}
         className="mb-0"
         primaryAction={
           <Button size="sm" onClick={() => void printAll()} disabled={!orderIds.length || busy} loading={busy}>
