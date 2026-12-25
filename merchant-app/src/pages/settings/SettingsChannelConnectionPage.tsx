@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { usePageBreadcrumbDetail } from '@/components/layout/page-breadcrumb-detail'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -151,7 +151,7 @@ export function SettingsChannelConnectionPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, channelId])
 
-  usePageBreadcrumbDetail(overview?.channel.name ?? null)
+  usePageLocationDetail(overview?.channel.name ?? null)
 
   if (loading) return <ConnectionSkeleton />
   if (!canManage) {

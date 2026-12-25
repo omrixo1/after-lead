@@ -76,6 +76,7 @@ import {
 import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { useAtMost1600, useBelow1280, useBelowLg, useBelowMd } from '@/components/layout/use-breakpoint'
 import { OrdersHeaderActions } from '@/pages/orders/orders-header-actions'
@@ -1826,6 +1827,13 @@ export function OrdersRichPage() {
   const colsStageRef = useRef<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(() => searchParams.get('order'))
   const [detail, setDetail] = useState<OrderDetail | null>(null)
+  const orderCrumb =
+    openId && detail
+      ? `#${String(detail.externalNumber ?? detail.id).replace(/^#/, '')}`
+      : openId
+        ? `#${openId.slice(-6)}`
+        : null
+  usePageLocationDetail(orderCrumb)
   const [whDialogOrderId, setWhDialogOrderId] = useState<string | null>(null)
   const [carrierDialog, setCarrierDialog] = useState<{ ids: string[]; currentId: string | null } | null>(null)
   /** « N commandes sans livreur »: asked before printing, then the print goes on with those ids. */

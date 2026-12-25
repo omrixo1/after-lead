@@ -5,6 +5,7 @@ import { Check, ClipboardCopy } from 'lucide-react'
 import { shopifyUserFacingError } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { Button } from '@/components/ui/button'
 import {
   fetchConnectionRequest,
@@ -151,6 +152,7 @@ export function ConnectionRequestDetailPage() {
   const prompt = usePrompt()
   const navigate = useNavigate()
   const [row, setRow] = useState<ConnectionRequestRow | null>(null)
+  usePageLocationDetail(row?.tenant?.name ?? null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [clientId, setClientId] = useState('')

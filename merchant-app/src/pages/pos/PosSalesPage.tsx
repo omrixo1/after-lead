@@ -6,6 +6,7 @@ import { IndexTable as DataTable, type DataTableColumn, useConfirm } from '@afte
 import { Button } from '@/components/ui/button'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { useI18n } from '@/lib/i18n'
 import { useRetainedValue } from '@afterlead/ui'
 import { formatPosMoney } from '@/lib/pos-money'
@@ -200,6 +201,7 @@ export function PosSaleDetailPage() {
   const deviceKey = usePosDeviceKey()
   const navigate = useNavigate()
   const [sale, setSale] = useState<PosSale | null>(null)
+  usePageLocationDetail(sale?.number ?? null)
 
   useEffect(() => {
     if (!token || !id) return

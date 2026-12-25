@@ -4,6 +4,7 @@ import { SkeletonTable, SkeletonText, FilterSelect, FilterSelectItem } from '@af
 import { ArrowLeft, Copy, Plug, RefreshCw, RotateCcw, Stethoscope, Store, Webhook } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { DataTable, DataTableCell, DataTableRow, dt as tone, dtFont, type DataColumn } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { ConfirmModal, Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
@@ -58,6 +59,7 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
   const { t, locale } = useI18n()
   const { token, user } = useAuth()
   const [meta, setMeta] = useState<AppCatalogItem | null>(null)
+  usePageLocationDetail(meta?.displayName ?? null)
   const [tenantId, setTenantId] = useState('')
   const [tenants, setTenants] = useState<Array<{ id: string; name: string; slug: string }>>([])
   const [rows, setRows] = useState<AppConnectionRow[]>([])

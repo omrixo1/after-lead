@@ -27,6 +27,7 @@ export const ACCOUNT_SWITCHER_I18N = {
     'shortcuts.scanner': 'Ouvrir le scanner',
     'shortcuts.bug': 'Signaler un bug',
     'shortcuts.help': 'Afficher les raccourcis',
+    'shortcuts.back': 'Revenir en arrière',
   },
   en: {
     'acct.trigger': 'Store and account',
@@ -55,6 +56,7 @@ export const ACCOUNT_SWITCHER_I18N = {
     'shortcuts.scanner': 'Open the scanner',
     'shortcuts.bug': 'Report a bug',
     'shortcuts.help': 'Show the shortcuts',
+    'shortcuts.back': 'Go back',
   },
   ar: {
     'acct.trigger': 'المتجر والحساب',
@@ -83,5 +85,6 @@ export const ACCOUNT_SWITCHER_I18N = {
     'shortcuts.scanner': 'فتح الماسح',
     'shortcuts.bug': 'الإبلاغ عن خطأ',
     'shortcuts.help': 'عرض الاختصارات',
+    'shortcuts.back': 'الرجوع',
   },
 } as const

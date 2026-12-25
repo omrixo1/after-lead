@@ -22,7 +22,7 @@ import {
 } from '@/lib/apps-api'
 import { useI18n } from '@/lib/i18n'
 import { SHIPPING_SETTINGS_KEYS } from '@/lib/integrations'
-import { usePageBreadcrumbDetail } from '@/components/layout/page-breadcrumb-detail'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import {
   fetchConnectionUsage,
   fetchIntegrationsCatalog,
@@ -313,7 +313,7 @@ export function SettingsIntegrationDetailPage() {
   const blockReason = deleteState?.usage?.blockReason ?? null
   const firstChannel = deleteState?.usage?.salesChannels[0] ?? null
 
-  usePageBreadcrumbDetail(entry?.displayName ?? null)
+  usePageLocationDetail(entry?.displayName ?? null)
 
   // Shipping carriers live under Livraison.
   if (SHIPPING_SETTINGS_KEYS.has(provider)) {

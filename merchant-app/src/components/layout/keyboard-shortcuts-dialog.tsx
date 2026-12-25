@@ -7,6 +7,7 @@ import {
   ACCOUNT_SWITCHER_SHORTCUT,
   SHORTCUT_ASK_AI,
   SHORTCUT_BUG,
+  SHORTCUT_BACK,
   SHORTCUT_HELP,
   isHelpKeyClaimed,
   SHORTCUT_SCANNER,
@@ -16,6 +17,7 @@ import {
 } from '@/lib/keyboard-shortcuts'
 
 const SHORTCUT_ROWS: ReadonlyArray<{ label: MessageKey; keys: string }> = [
+  { label: 'shortcuts.back', keys: SHORTCUT_BACK },
   { label: 'shortcuts.search', keys: SHORTCUT_SEARCH },
   { label: 'shortcuts.askAi', keys: SHORTCUT_ASK_AI },
   { label: 'shortcuts.sidebar', keys: SIDEBAR_TOGGLE_SHORTCUT },

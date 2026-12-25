@@ -71,8 +71,7 @@ import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { isApiDown, subscribeApiReachability } from '@/lib/api-reachability'
 import { NavProgressBar } from '@/components/layout/NavProgressBar'
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
-import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
-import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
+import { PageLocationDetailProvider } from '@/components/layout/page-location-detail'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { resolveNav } from '@/lib/nav-config'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
@@ -878,8 +877,7 @@ export function AppShell() {
                 className="flex h-full min-h-0 flex-1 flex-col"
                 data-route-frame=""
               >
-                <PageBreadcrumbDetailProvider>
-                  <PageBreadcrumb />
+                <PageLocationDetailProvider>
                   <Suspense
                     fallback={
                       <RouteSkeleton
@@ -890,7 +888,7 @@ export function AppShell() {
                   >
                     {outlet}
                   </Suspense>
-                </PageBreadcrumbDetailProvider>
+                </PageLocationDetailProvider>
               </MotionPage>
             </div>
           </main>

@@ -34,7 +34,7 @@ import {
   type CarrierAccount,
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
-import { usePageBreadcrumbDetail } from '@/components/layout/page-breadcrumb-detail'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { cn } from '@/lib/utils'
 import { IntigoSettingsPanel } from '@/pages/settings/IntigoSettingsPanel'
 import {
@@ -54,7 +54,7 @@ const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 function ShipperConnectPanel() {
   const { token, user } = useAuth()
   const { t } = useI18n()
-  usePageBreadcrumbDetail('Shipper')
+  usePageLocationDetail('Shipper')
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const [account, setAccount] = useState<ShipperAccount | null>(null)
   const [loading, setLoading] = useState(true)
@@ -302,7 +302,7 @@ function ShipperConnectPanel() {
 
 function IntigoAppPage() {
   const { t } = useI18n()
-  usePageBreadcrumbDetail('Intigo')
+  usePageLocationDetail('Intigo')
   return (
     <section className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6" style={{ fontFamily: 'var(--font-sans)' }}>
       <Link
@@ -325,7 +325,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
 
 function GenericFulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
   const { token, user } = useAuth()
-  usePageBreadcrumbDetail(meta.displayName)
+  usePageLocationDetail(meta.displayName)
   const { t } = useI18n()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()

@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Copy, Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { apiTextOr } from '@/lib/api-text'
 import { useI18n, getAppLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
@@ -558,6 +559,7 @@ export function MerchantDetailPage() {
     setSearchParams(next === 'infos' ? {} : { tab: next }, { replace: true })
   }
   const [tenant, setTenant] = useState<PlatformTenantDetail | null>(null)
+  usePageLocationDetail(tenant?.name ?? null)
   const [members, setMembers] = useState<PlatformTenantMember[]>([])
   const [invitations, setInvitations] = useState<PlatformTenantInvitation[]>([])
   const [lastInviteLink, setLastInviteLink] = useState<string | null>(null)

@@ -7,6 +7,7 @@ import { ModalBody, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
 import { formatAppDateTime, formatAppTime } from '@/lib/date-format'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { movementDisplayKindLabel } from '@/lib/stock-movement-types'
 import type { MovementDisplayKind } from '@/lib/inventory-api'
@@ -197,6 +198,9 @@ export function HandoutDrawer({
   const gap = h ? h.totals.held + h.totals.lost : 0
   const isOpen = h?.status === 'OPEN'
   const locationsOff = useLocationsOff()
+  usePageLocationDetail(
+    h?.code ? t('products.movements.ref.handout', { id: h.code }) : h ? h.worker.name : null,
+  )
 
   return (
     <Sheet open={Boolean(handoutId)} onOpenChange={(v) => !v && onClose()}>

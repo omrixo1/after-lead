@@ -14,6 +14,7 @@ import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
@@ -261,6 +262,7 @@ export function ProductDetailSheet({
         source: channelProviderLabel ? `${channelName} (${channelProviderLabel})` : channelName,
       })
     : null
+  usePageLocationDetail(open && data?.title ? String(data.title) : null)
 
   useEffect(() => {
     setHasOfferCandidates(false)

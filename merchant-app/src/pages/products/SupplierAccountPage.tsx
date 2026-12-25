@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { formatAppDateShort, formatAppDateTime } from '@/lib/date-format'
 import { stableLogoColor } from '@/lib/workspace-logo-color'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { IndexTable as DataTable, type DataTableColumn } from '@afterlead/ui'
@@ -223,6 +224,7 @@ export function SupplierAccountPage() {
   const { ok, manage } = useProcurementGate(token ?? null)
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(true)
+  usePageLocationDetail(detail?.name != null ? String(detail.name) : null)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [ribFull, setRibFull] = useState<string | null>(null)

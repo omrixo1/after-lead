@@ -23,6 +23,7 @@ export const SHORTCUT_ASK_AI = IS_MAC ? '⌘J' : 'Ctrl+J'
 export const SHORTCUT_SCANNER = IS_MAC ? '⌘B' : 'Ctrl+B'
 export const SHORTCUT_BUG = IS_MAC ? '⌘⇧B' : 'Ctrl+Shift+B'
 export const SHORTCUT_HELP = '?'
+export const SHORTCUT_BACK = IS_MAC ? '⌘[' : 'Ctrl+['
 
 /** Store shortcuts: ⌘1…⌘9 / Ctrl+1…9 go to the n-th store of the account menu. */
 export const STORE_SHORTCUT_MAX = 9

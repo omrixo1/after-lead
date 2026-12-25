@@ -2,18 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 
 import { MotionPage, useScrollRestoration } from '@afterlead/ui'
-import {
-  Activity,
-  Bug,
-  Building2,
-  Inbox,
-  LayoutDashboard,
-  Link2,
-  ScrollText,
-  Sparkles,
-  Users,
-} from 'lucide-react'
-
 import { isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AdminBugReportButton } from '@/components/bug-report/AdminBugReportButton'
@@ -23,56 +11,14 @@ import {
   sidebarFadeClass,
   useSidebarCollapsed,
 } from '@/components/layout/shell-frame'
+import { PageLocationDetailProvider } from '@/components/layout/page-location-detail'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import { fetchConnectionRequestsCount } from '@/lib/connection-requests-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { ADMIN_HOME, ADMIN_NAV_GROUPS } from '@/lib/nav-config'
 import { cn } from '@/lib/utils'
-
-type AdminNavItem = {
-  to: string
-  key: MessageKey
-  icon: typeof LayoutDashboard
-  end?: boolean
-  badge?: boolean
-}
-
-type AdminNavGroup = {
-  id: string
-  labelKey: MessageKey
-  items: AdminNavItem[]
-}
-
-const NAV_GROUPS: AdminNavGroup[] = [
-  {
-    id: 'ops',
-    labelKey: 'nav.group.operations',
-    items: [
-      { to: '/merchants', key: 'nav.merchants', icon: Building2 },
-      { to: '/requests', key: 'nav.requests', icon: Inbox, badge: true },
-      { to: '/bug-reports', key: 'nav.bugReports', icon: Bug },
-    ],
-  },
-  {
-    id: 'platform',
-    labelKey: 'nav.group.platform',
-    items: [
-      { to: '/integrations', key: 'nav.apps', icon: Link2 },
-      { to: '/ai', key: 'nav.ai', icon: Sparkles },
-      { to: '/monitoring', key: 'nav.monitoring', icon: Activity },
-    ],
-  },
-  {
-    id: 'admin',
-    labelKey: 'nav.group.administration',
-    items: [
-      { to: '/admins', key: 'nav.admins', icon: Users },
-      { to: '/audit', key: 'nav.audit', icon: ScrollText },
-      { to: '/settings/company', key: 'nav.company', icon: Building2 },
-    ],
-  },
-]
 
 function adminNavClass({ isActive, collapsed }: { isActive: boolean; collapsed: boolean }) {
   return cn(
@@ -122,24 +68,24 @@ export function AdminShell() {
                 aria-label={t('nav.platform')}
               >
                 <NavLink
-                  to="/"
+                  to={ADMIN_HOME.to}
                   end
-                  title={t('nav.platform')}
+                  title={t(ADMIN_HOME.labelKey as MessageKey)}
                   className={({ isActive }) => adminNavClass({ isActive, collapsed })}
                 >
-                  <LayoutDashboard />
+                  <ADMIN_HOME.icon />
                   {collapsed ? (
-                    <span className="sr-only">{t('nav.platform')}</span>
+                    <span className="sr-only">{t(ADMIN_HOME.labelKey as MessageKey)}</span>
                   ) : (
-                    <span className={sidebarFadeClass(false)}>{t('nav.platform')}</span>
+                    <span className={sidebarFadeClass(false)}>{t(ADMIN_HOME.labelKey as MessageKey)}</span>
                   )}
                 </NavLink>
 
-                {NAV_GROUPS.map((group) => (
+                {ADMIN_NAV_GROUPS.map((group) => (
                   <div key={group.id} className="mt-2 flex flex-col gap-[2px]">
                     {!collapsed ? (
                       <p className="px-[8px] pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
-                        {t(group.labelKey)}
+                        {t(group.labelKey as MessageKey)}
                       </p>
                     ) : null}
                     {group.items.map((item) => (
@@ -147,12 +93,12 @@ export function AdminShell() {
                         key={item.to}
                         to={item.to}
                         end={item.end}
-                        title={t(item.key)}
+                        title={t(item.labelKey as MessageKey)}
                         className={({ isActive }) => adminNavClass({ isActive, collapsed })}
                       >
                         <item.icon />
                         {collapsed ? (
-                          <span className="sr-only">{t(item.key)}</span>
+                          <span className="sr-only">{t(item.labelKey as MessageKey)}</span>
                         ) : (
                           <span
                             className={cn(
@@ -160,7 +106,7 @@ export function AdminShell() {
                               'flex min-w-0 flex-1 items-center gap-2',
                             )}
                           >
-                            <span className="min-w-0 truncate">{t(item.key)}</span>
+                            <span className="min-w-0 truncate">{t(item.labelKey as MessageKey)}</span>
                             {item.badge && requestCount > 0 ? (
                               <span className="ms-auto rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-neutral-950">
                                 {requestCount}
@@ -181,12 +127,14 @@ export function AdminShell() {
           </>
         }
       >
+        <PageLocationDetailProvider>
         <ShellTopbar />
         <main ref={mainRef} className="min-h-0 flex-1 overflow-auto p-5">
           <MotionPage routeKey={location.pathname}>
             <Outlet />
           </MotionPage>
         </main>
+        </PageLocationDetailProvider>
       </ShellFrame>
     </div>
   )

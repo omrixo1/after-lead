@@ -6,6 +6,8 @@ const messages = {
   fr: {
     'lang.label': 'Langue : {code}',
     'nav.platform': 'Tableau de bord',
+    'nav.back': 'Retour',
+    'nav.location': 'Emplacement',
     'nav.group.operations': 'Opérations',
     'nav.group.platform': 'Plateforme',
     'nav.group.administration': 'Administration',
@@ -702,6 +704,8 @@ const messages = {
   en: {
     'lang.label': 'Language: {code}',
     'nav.platform': 'Dashboard',
+    'nav.back': 'Back',
+    'nav.location': 'Location',
     'nav.group.operations': 'Operations',
     'nav.group.platform': 'Platform',
     'nav.group.administration': 'Administration',
@@ -1398,6 +1402,8 @@ const messages = {
   ar: {
     'lang.label': 'اللغة: {code}',
     'nav.platform': 'لوحة التحكم',
+    'nav.back': 'رجوع',
+    'nav.location': 'الموقع',
     'nav.group.operations': 'العمليات',
     'nav.group.platform': 'المنصة',
     'nav.group.administration': 'الإدارة',

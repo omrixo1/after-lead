@@ -12,8 +12,8 @@ import { SkeletonBar } from '@afterlead/ui'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { LayoutContentOutlet } from '@/components/layout/LayoutContentOutlet'
-import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
-import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
+import { PageLocationDetailProvider } from '@/components/layout/page-location-detail'
+import { ShellLocation } from '@/components/layout/shell-location'
 import { useAuth } from '@/auth/auth-context'
 import { POS_NAV } from '@/lib/nav-config'
 import {
@@ -209,14 +209,16 @@ export function PosLayout() {
               {t('pos.offlineBanner')}
             </div>
           ) : null}
-          <PageBreadcrumbDetailProvider>
-            <PageBreadcrumb />
+          <PageLocationDetailProvider>
+            <header className="flex h-12 shrink-0 items-center border-b border-surface-border-subtle px-4">
+              <ShellLocation />
+            </header>
             <LayoutContentOutlet
               fallback={<PosContentSkeleton />}
               className="flex min-h-0 flex-1 flex-col"
               outletContext={{ online }}
             />
-          </PageBreadcrumbDetailProvider>
+          </PageLocationDetailProvider>
         </div>
       </div>
     </TooltipProvider>

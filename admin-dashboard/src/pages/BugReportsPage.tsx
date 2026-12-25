@@ -4,6 +4,7 @@ import { Bug, ChevronLeft } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/auth/auth-context'
+import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { getApiFetchBase } from '@/lib/api-base'
 import {
   addBugReportNote,
@@ -176,6 +177,7 @@ export function BugReportDetailPage() {
   const { token } = useAuth()
   const { idOrRef = '' } = useParams()
   const [report, setReport] = useState<BugReportDetail | null>(null)
+  usePageLocationDetail(report?.ref ?? null)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [reply, setReply] = useState('')

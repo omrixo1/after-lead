@@ -6,7 +6,7 @@ import { DataTable, DataTableCell, DataTableRow, EmptyState, PageHeader, dt } fr
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-/** WMS scan station page: full width, header and (?) help. Breadcrumb comes from PageBreadcrumb. */
+/** WMS scan station page: full width, header and (?) help. Location lives in the top bar. */
 export function WmsStation({
   title,
   help,

@@ -1,6 +1,6 @@
 /**
- * Single navigation source: sidebar sections, Réglages left menu, and page tabs.
- * Menus and breadcrumbs both read this tree.
+ * Single navigation source: sidebar sections, Réglages left menu, page tabs,
+ * and the top-bar location path.
  */
 import { matchPath } from 'react-router-dom'
 
@@ -59,6 +59,15 @@ export type ResolvedCrumb = {
   labelKey?: MessageKey
   label?: string
   to: string | null
+  kind?: 'tab' | 'detail'
+}
+
+export type TopBarTrail = {
+  crumbs: ResolvedCrumb[]
+  detail: boolean
+  backTo: string | null
+  sectionId: string
+  sectionLabelKey: MessageKey
 }
 
 export type NavResolution = {
@@ -676,6 +685,7 @@ export function resolveNav(
       id: `${parent?.id ?? 'tab'}.${hit.tab.id}`,
       labelKey: hit.tab.labelKey,
       to: tabHref(parent?.to ?? loc.pathname, hit.tab),
+      kind: 'tab',
     })
   }
 
@@ -685,17 +695,19 @@ export function resolveNav(
         id: 'settings.brands.canaux',
         labelKey: 'settings.channelsGroup.tab.salesChannels',
         to: '/app/settings/marques?tab=canaux',
+        kind: 'tab',
       })
     }
   }
 
   const params = hit.params
-  if (params.provider) crumbs.push(providerCrumb(params.provider, detail))
+  if (params.provider) crumbs.push({ ...providerCrumb(params.provider, detail), kind: 'detail' })
   else if (params.channelId) {
     crumbs.push({
       id: 'detail:channel',
       label: detail || params.channelId,
       to: null,
+      kind: 'detail',
     })
   } else if (
     params.id ||
@@ -715,9 +727,9 @@ export function resolveNav(
       params.warehouseId ??
       params.conversationId ??
       ''
-    crumbs.push({ id: 'detail:item', label: detail || raw, to: null })
+    crumbs.push({ id: 'detail:item', label: detail || raw, to: null, kind: 'detail' })
   } else if (detail) {
-    crumbs.push({ id: 'detail:name', label: detail, to: null })
+    crumbs.push({ id: 'detail:name', label: detail, to: null, kind: 'detail' })
   }
 
   if (crumbs.length === 0) {
@@ -755,27 +767,122 @@ export function crumbLabel(
   return crumb.id
 }
 
+function readSearchParam(search: string, key: string): string | null {
+  const raw = search.startsWith('?') ? search.slice(1) : search
+  const value = new URLSearchParams(raw).get(key)
+  return value?.trim() ? value : null
+}
+
+function sectionHref(sectionId: string): string | null {
+  return APP_NAV.find((node) => node.id === sectionId)?.to ?? null
+}
+
+function pageCrumbsOf(crumbs: readonly ResolvedCrumb[]): ResolvedCrumb[] {
+  return crumbs.filter((crumb) => crumb.kind !== 'tab' && crumb.kind !== 'detail')
+}
+
 /**
- * Trail as displayed. In Réglages a tab named like its section is not repeated
- * (« Settings › My account », not « … › My account › My account »).
- * Compares translated labels: the two can come from different keys.
+ * Shopify-style top-bar path. Tabs never appear. Section landings show the
+ * section name only. Other pages show section › page. Detail records show
+ * section › item, with a back target to the parent list.
  */
-export function displayCrumbs(
-  nav: Pick<NavResolution, 'crumbs' | 'sectionId'>,
+export function topBarTrail(
+  pathname: string,
+  search = '',
+  detail?: string | null,
+): TopBarTrail {
+  const loc = canonicalizeLocation(pathname, search)
+  const nav = resolveNav(pathname, search, detail)
+  const sectionTo = sectionHref(nav.sectionId)
+  const sectionCrumb: ResolvedCrumb = {
+    id: nav.sectionId,
+    labelKey: nav.sectionLabelKey,
+    to: sectionTo,
+  }
+
+  if (nav.sectionId === 'home' && loc.pathname === '/app') {
+    return {
+      crumbs: [{ ...sectionCrumb, to: null }],
+      detail: false,
+      backTo: null,
+      sectionId: nav.sectionId,
+      sectionLabelKey: nav.sectionLabelKey,
+    }
+  }
+
+  const pages = pageCrumbsOf(nav.crumbs)
+  const pathDetail = nav.crumbs.find((crumb) => crumb.kind === 'detail')
+  const orderId = loc.pathname === '/app/orders' ? readSearchParam(loc.search, 'order') : null
+  const handoutQuery =
+    loc.pathname === '/app/wms/dotations' ? readSearchParam(loc.search, 'h') : null
+  const queryDetail = orderId || handoutQuery
+  const detailCrumb: ResolvedCrumb | null = pathDetail
+    ? { ...pathDetail, label: detail?.trim() || pathDetail.label, to: null }
+    : queryDetail
+      ? { id: 'detail:query', label: detail?.trim() || queryDetail, to: null, kind: 'detail' }
+      : detail?.trim()
+        ? { id: 'detail:name', label: detail.trim(), to: null, kind: 'detail' }
+        : null
+
+  const parentPage = [...pages].reverse().find((crumb) => crumb.to) ?? pages[pages.length - 1]
+  const backTo = parentPage?.to ?? sectionTo
+
+  if (detailCrumb) {
+    return {
+      crumbs: [
+        { ...sectionCrumb, to: sectionTo ?? '/app' },
+        { ...detailCrumb, to: null },
+      ],
+      detail: true,
+      backTo: backTo ?? sectionTo,
+      sectionId: nav.sectionId,
+      sectionLabelKey: nav.sectionLabelKey,
+    }
+  }
+
+  const landing = Boolean(sectionTo && loc.pathname === sectionTo)
+  const leaf = pages[pages.length - 1]
+  if (landing || !leaf || leaf.id === nav.sectionId) {
+    return {
+      crumbs: [{ ...sectionCrumb, to: null }],
+      detail: false,
+      backTo: null,
+      sectionId: nav.sectionId,
+      sectionLabelKey: nav.sectionLabelKey,
+    }
+  }
+
+  return {
+    crumbs: [
+      { ...sectionCrumb, to: sectionTo ?? '/app' },
+      { ...leaf, to: null },
+    ],
+    detail: false,
+    backTo: null,
+    sectionId: nav.sectionId,
+    sectionLabelKey: nav.sectionLabelKey,
+  }
+}
+
+/** Drop a page crumb that repeats its section (« Commandes », not « Commandes › Commandes »). */
+export function displayTopBarCrumbs(
+  trail: TopBarTrail,
   t: (key: MessageKey) => string,
 ): ResolvedCrumb[] {
-  if (nav.sectionId !== 'settings') return nav.crumbs
-  const out: ResolvedCrumb[] = []
-  for (const crumb of nav.crumbs) {
-    const previous = out[out.length - 1]
-    if (previous && crumbLabel(previous, t) === crumbLabel(crumb, t)) {
-      // The section takes over the dropped crumb's role (current page when it was last).
-      if (!crumb.to) out[out.length - 1] = { ...previous, to: null }
-      continue
-    }
-    out.push(crumb)
+  if (trail.detail || trail.crumbs.length < 2) return trail.crumbs
+  const [section, page] = trail.crumbs
+  if (section && page && crumbLabel(section, t) === crumbLabel(page, t)) {
+    return [{ ...section, to: null }]
   }
-  return out
+  return trail.crumbs
+}
+
+/** Displayed top-bar labels after dropping a page that repeats its section. */
+export function topBarLabels(
+  trail: TopBarTrail,
+  t: (key: MessageKey) => string,
+): string[] {
+  return displayTopBarCrumbs(trail, t).map((crumb) => crumbLabel(crumb, t))
 }
 
 export {

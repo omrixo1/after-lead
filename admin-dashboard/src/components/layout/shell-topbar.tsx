@@ -1,71 +1,43 @@
-import {
-  Activity,
-  Bug,
-  Building2,
-  Inbox,
-  LayoutDashboard,
-  Link2,
-  ScrollText,
-  Search,
-  Sparkles,
-  Users,
-} from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 import { hasPlatformPermission } from '@/auth/access'
 import { Button } from '@/components/ui/button'
 import { shopifyFont } from '@/components/layout/shell-frame'
+import { ShellLocation } from '@/components/layout/shell-location'
 import { useAuth } from '@/auth/auth-context'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { ADMIN_NAV_ITEMS } from '@/lib/nav-config'
 import type { PlatformPermission } from '@/auth/types'
 
-const PAGE_TITLES: { prefix: string; key: MessageKey; icon: typeof LayoutDashboard }[] = [
-  { prefix: '/merchants', key: 'nav.merchants', icon: Building2 },
-  { prefix: '/requests', key: 'nav.requests', icon: Inbox },
-  { prefix: '/bug-reports', key: 'nav.bugReports', icon: Bug },
-  { prefix: '/integrations', key: 'nav.apps', icon: Link2 },
-  { prefix: '/monitoring', key: 'nav.monitoring', icon: Activity },
-  { prefix: '/admins', key: 'nav.admins', icon: Users },
-  { prefix: '/ai', key: 'nav.ai', icon: Sparkles },
-  { prefix: '/audit', key: 'nav.audit', icon: ScrollText },
-  { prefix: '/settings/company', key: 'nav.company', icon: Building2 },
-  { prefix: '/', key: 'nav.platform', icon: LayoutDashboard },
-]
+const SEARCH_PERMISSION: Partial<Record<string, PlatformPermission>> = {
+  '/merchants': 'TENANTS_READ',
+  '/requests': 'TENANTS_READ',
+  '/integrations': 'TENANTS_READ',
+  '/admins': 'USERS_READ',
+  '/audit': 'AUDIT_READ',
+}
 
 const SEARCH_LINKS: {
   to: string
   key: MessageKey
   permission?: PlatformPermission
-}[] = [
-  { to: '/', key: 'nav.platform' },
-  { to: '/merchants', key: 'nav.merchants', permission: 'TENANTS_READ' },
-  { to: '/requests', key: 'nav.requests', permission: 'TENANTS_READ' },
-  { to: '/bug-reports', key: 'nav.bugReports' },
-  { to: '/integrations', key: 'nav.apps', permission: 'TENANTS_READ' },
-  { to: '/monitoring', key: 'nav.monitoring' },
-  { to: '/admins', key: 'nav.admins', permission: 'USERS_READ' },
-  { to: '/ai', key: 'nav.ai' },
-  { to: '/audit', key: 'nav.audit', permission: 'AUDIT_READ' },
-  { to: '/settings/company', key: 'nav.company' },
-]
+}[] = ADMIN_NAV_ITEMS.map((item) => ({
+  to: item.to,
+  key: item.labelKey as MessageKey,
+  permission: SEARCH_PERMISSION[item.to],
+}))
 
 export function ShellTopbar() {
-  const { pathname } = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
   const { t } = useI18n()
   const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
-  const match = PAGE_TITLES.find(
-    (entry) =>
-      entry.prefix === '/'
-        ? pathname === '/'
-        : pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`),
-  )
   const needle = query.trim().toLowerCase()
   const results = SEARCH_LINKS.filter((link) => {
     if (link.permission && !hasPlatformPermission(user, link.permission)) return false
@@ -95,14 +67,7 @@ export function ShellTopbar() {
       className="grid h-12 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,420px)_minmax(0,1fr)] items-center gap-3 border-b border-[#e3e3e3] px-4 text-[13px] leading-[20px] font-[450] tracking-normal text-[#303030] antialiased dark:border-white/10 dark:text-white"
       style={shopifyFont}
     >
-      {match ? (
-        <h1 className="flex min-w-0 items-center gap-2 text-[14px] leading-[20px] font-[650] text-[#303030] dark:text-white">
-          <match.icon className="size-4 shrink-0 text-[#616161]" aria-hidden />
-          <span className="truncate">{t(match.key)}</span>
-        </h1>
-      ) : (
-        <span />
-      )}
+      <ShellLocation />
       <div className="relative min-w-0">
         <label className="relative block w-full">
           <Search className="pointer-events-none absolute start-[10px] top-1/2 size-4 -translate-y-1/2 text-[#8a8a8a]" />

@@ -33,8 +33,8 @@ import { Button } from '@/components/ui/button'
 import { DialogDescription, DialogTitle, Modal, ModalContent } from '@/components/ui/dialog'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { PageBreadcrumb } from '@/components/layout/PageBreadcrumb'
-import { PageBreadcrumbDetailProvider } from '@/components/layout/page-breadcrumb-detail'
+import { PageLocationDetailProvider, usePageLocationDetail } from '@/components/layout/page-location-detail'
+import { ShellLocation } from '@/components/layout/shell-location'
 import { cn } from '@/lib/utils'
 
 import '@/components/ask-ai/ask-ai.css'
@@ -75,6 +75,7 @@ export function AiFullscreenPage() {
   /** Accueil type référence : pas encore de messages ni de brouillon. */
   const showWelcome =
     session.messages.length === 0 && !session.draft.trim()
+  usePageLocationDetail(routeId ? localizeConversationTitle(session.title, t) : null)
 
   const suggestions = useMemo(
     () =>
@@ -192,6 +193,7 @@ export function AiFullscreenPage() {
   }
 
   return (
+    <PageLocationDetailProvider>
     <Modal open onOpenChange={(next) => !next && exitFullscreen()}>
       <ModalContent
         size="lg"
@@ -391,10 +393,8 @@ export function AiFullscreenPage() {
 
       {/* Main */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
-        <PageBreadcrumbDetailProvider>
-          <PageBreadcrumb className="px-4 pt-2" />
-        </PageBreadcrumbDetailProvider>
-        <header className="relative z-20 flex shrink-0 items-center justify-end px-4 py-2">
+        <header className="relative z-20 flex shrink-0 items-center justify-between gap-3 px-4 py-2">
+          <ShellLocation />
           <button
             type="button"
             className="inline-flex size-8 items-center justify-center rounded-lg text-[var(--ask-ai-muted)] hover:bg-[var(--ask-ai-card-hover)] hover:text-[var(--ask-ai-fg)]"
@@ -492,6 +492,7 @@ export function AiFullscreenPage() {
       </div>
       </ModalContent>
     </Modal>
+    </PageLocationDetailProvider>
   )
 }
 
