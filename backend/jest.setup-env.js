@@ -31,6 +31,14 @@ process.env.OAUTH_STATE_SECRET =
   process.env.OAUTH_STATE_SECRET || 'jest-only-oauth-state-secret'
 process.env.TURNSTILE_SECRET_KEY =
   process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA'
+// Nest AuthModule constructs GoogleStrategy at boot (getOrThrow). CI has no backend/.env,
+// so local runs must not depend on Prisma loading those keys from the developer .env.
+process.env.GOOGLE_CLIENT_ID =
+  process.env.GOOGLE_CLIENT_ID || 'jest-only-google-client-id'
+process.env.GOOGLE_CLIENT_SECRET =
+  process.env.GOOGLE_CLIENT_SECRET || 'jest-only-google-client-secret'
+process.env.GOOGLE_CALLBACK_URL =
+  process.env.GOOGLE_CALLBACK_URL || 'http://127.0.0.1:5001/auth/google/callback'
 process.env.DISABLE_BACKGROUND_JOBS = process.env.DISABLE_BACKGROUND_JOBS || 'true'
 
 try {

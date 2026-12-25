@@ -2,8 +2,9 @@
  * Smoke: production Nest build must redirect GET /auth/google to Google OAuth
  * (302 → accounts.google.com), never 500 from a broken passport import.
  *
- * Requires GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_CALLBACK_URL
- * (and a reachable DATABASE_URL for bootstrap). Skips if unset.
+ * Opt-in only (`RUN_GOOGLE_AUTH_PROD_SMOKE=1`). Jest now always sets dummy
+ * Google OAuth keys so Nest can boot on CI; those placeholders must not spawn
+ * `dist/main.js` (NODE_ENV=production would load backend/.env).
  */
 import { spawn } from 'node:child_process'
 import * as fs from 'node:fs'
@@ -43,9 +44,7 @@ function get(url: string): Promise<{
 }
 
 describe('GET /auth/google (production dist)', () => {
-  const run =
-    process.env.RUN_GOOGLE_AUTH_PROD_SMOKE === '1' ||
-    (hasGoogleEnv() && fs.existsSync(DIST_MAIN))
+  const run = process.env.RUN_GOOGLE_AUTH_PROD_SMOKE === '1'
 
   ;(run ? it : it.skip)(
     'responds 302 to accounts.google.com (not 500)',
