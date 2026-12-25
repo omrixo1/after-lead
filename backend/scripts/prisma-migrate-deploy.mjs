@@ -222,11 +222,26 @@ function failedConcurrentName(out) {
   return null
 }
 
+function schemaFromUrl(url) {
+  try {
+    const schema = new URL(url).searchParams.get('schema')
+    if (schema && /^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) return schema
+  } catch {
+    /* default public */
+  }
+  return 'public'
+}
+
 async function main() {
   const url = dbUrl()
   const client = new pg.Client({ connectionString: url })
   await client.connect()
   try {
+    const schema = schemaFromUrl(url)
+    if (schema !== 'public') {
+      await client.query(`CREATE SCHEMA IF NOT EXISTS ${schema}`)
+      await client.query(`SET search_path TO ${schema}`)
+    }
     await ensureSupabaseStubRoles(client)
 
     const maxRounds = 10

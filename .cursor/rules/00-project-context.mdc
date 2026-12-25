@@ -30,15 +30,15 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
  - Manual UI tests and screenshots: ONLY on `vea` / `wms-demo-test` (or the wms-demo/demo tenant). Never on real client tenants.
   - Any change to existing prod data: read-only report first, then wait for my explicit OK.
 - Never print secrets (.env values, tokens, keys). Show hosts only.
-- Deploy: every push to main auto-deploys via GitHub Actions. main must always be deployable: push only verified commits.
-- Work directly on main in the main working copy. No feature branches or worktrees. Commit small and often (one logical change per commit).
+- Deploy: every push to main auto-deploys via GitHub Actions, and only after Verify succeeds on that same commit. main must always be deployable: push only verified commits.
+- Work directly on main in the main working copy. No feature branches or worktrees. Commit per task (1–3 commits), not per file.
 - Tell me before pushing anything that needs a migration (list the migrations and their SQL), and wait for my OK: the push applies them to Supabase.
 - NEVER commit code that reads or writes a new column/table (schema.prisma change, regenerated client) before its migration SQL has been shown to me and applied to the DB the local API uses. Local dev runs on the prod DB, so an unapplied migration 500s the dev API. Order: show SQL -> my OK -> backup -> apply by hand + `prisma migrate resolve --applied` -> only then commit the code that uses it. If I have not replied yet, keep the code uncommitted/unstaged and do not regenerate the client against it.
 - Dev API logs a `[schema-drift]` error at startup listing missing columns and pending migrations (disable with SCHEMA_DRIFT_CHECK=0). Treat it as a blocker.
 
 # Working rules
-- One task at a time. If I send a new message while you're working, finish or safely checkpoint the current task (verify + commit) before starting the new one, and say so.
-- Before saying "done": run the FULL npm run verify (not only tsc). Commit in logical commits, push, report. "Done" means verified + committed + pushed.
+- One task at a time. If I send a new message while you're working, finish or safely checkpoint the current task (verify:quick + commit) before starting the new one, and say so.
+- Before saying "done": run npm run verify:quick; the full verify runs in CI before deploy. Commit per task (1–3 commits), not per file. Don't re-run the full suite after each small fix. Push, report. "Done" means verify:quick + committed + pushed.
 - Don't weaken tests to make them pass. If you change a test, explain why in the report.
 - Don't silently reduce scope (e.g. replacing a requested feature with a simpler one). If something is too big, say so and propose phases.
 - Ask me before: destructive DB changes, deleting features/pages, changing auth/permissions logic, adding paid services, or large dependency additions.

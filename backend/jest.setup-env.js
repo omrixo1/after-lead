@@ -8,12 +8,14 @@
 'use strict'
 
 const { assertTestDatabase } = require('./scripts/lib/assert-test-db.cjs')
+const { workerSchemaName, withWorkerSchema } = require('./scripts/lib/jest-worker-schema.cjs')
 
 const LOCAL_TEST = 'postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'
+const WORKER_URL = withWorkerSchema(LOCAL_TEST, workerSchemaName(process.env.JEST_WORKER_ID))
 
 process.env.NODE_ENV = 'test'
-process.env.DATABASE_URL = LOCAL_TEST
-process.env.DIRECT_URL = LOCAL_TEST
+process.env.DATABASE_URL = WORKER_URL
+process.env.DIRECT_URL = WORKER_URL
 process.env.PRISMA_USE_DIRECT_URL = '1'
 delete process.env.ALLOW_REMOTE_DB
 // A dev-machine allowlist must never leak into unit tests (jobs scope specs set it explicitly).

@@ -1,13 +1,15 @@
 name: Verify (builds + tests)
 
-# Rien ne se merge au rouge : ce workflow doit être vert sur chaque PR.
-# Il exécute exactement `npm run verify` (build backend, tests backend,
-# build merchant-app + vitest, build admin-dashboard).
+# Rien ne se merge / déploie au rouge : ce workflow doit être vert sur chaque PR
+# et sur chaque push vers main. deploy.yml attend ce workflow (même commit).
+# Il exécute exactement `npm run verify` (build backend, tests backend e2e
+# contre le Postgres de service, build merchant-app + vitest, build admin-dashboard).
 
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   verify:

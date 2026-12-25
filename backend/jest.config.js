@@ -11,6 +11,7 @@ module.exports = {
   testEnvironment: 'node',
   /** Avant tout import PrismaClient / Nest */
   setupFiles: ['<rootDir>/../jest.setup-env.js'],
-  /** Les suites e2e partagent afterlead_test : au-delà, elles se marchent dessus. */
-  maxWorkers: 2,
+  /** One cloned schema per worker (`jest_1` …) so e2e suites can run in parallel. */
+  globalSetup: '<rootDir>/../jest.global-setup.cjs',
+  maxWorkers: process.env.JEST_MAX_WORKERS || 4,
 }
