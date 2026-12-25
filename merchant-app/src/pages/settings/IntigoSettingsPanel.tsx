@@ -417,15 +417,24 @@ export function IntigoSettingsPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[220px] flex-1">
           <Input
-            type={showKey ? 'text' : 'password'}
+            type="text"
             value={apiKey}
             onChange={(e) => {
               setApiKey(e.target.value)
               setKeyError(null)
             }}
-            className="h-[36px] pe-10"
-            autoComplete="new-password"
+            className={cn(
+              'h-[36px] pe-10',
+              !showKey && 'font-sans tracking-normal [-webkit-text-security:disc] [text-security:disc]',
+            )}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
             name="intigo-api-key"
+            data-1p-ignore=""
+            data-lpignore="true"
+            data-form-type="other"
             placeholder={t('settings.integrations.intigo.keyPlaceholder')}
             aria-label={t('settings.integrations.intigo.keyLabel')}
           />
