@@ -39,6 +39,7 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
 # Working rules
 - One task at a time. If I send a new message while you're working, finish or safely checkpoint the current task (verify:quick + commit) before starting the new one, and say so.
 - Before saying "done": run npm run verify:quick; the full verify runs in CI before deploy. Commit per task (1–3 commits), not per file. Don't re-run the full suite after each small fix. Push, report. "Done" means verify:quick + committed + pushed.
+- Write new tests only when the prompt asks for them or when the change touches stock, money, reservations, order status or migrations. UI/layout/copy changes: no new tests, verify:quick only. Never run the full suite or e2e locally unless I ask.
 - Don't weaken tests to make them pass. If you change a test, explain why in the report.
 - Don't silently reduce scope (e.g. replacing a requested feature with a simpler one). If something is too big, say so and propose phases.
 - Ask me before: destructive DB changes, deleting features/pages, changing auth/permissions logic, adding paid services, or large dependency additions.

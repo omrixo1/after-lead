@@ -9,6 +9,10 @@ module.exports = {
   collectCoverageFrom: ['**/*.(t|j)s'],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',
+  testPathIgnorePatterns: [
+    '/node_modules/',
+    ...(process.env.VERIFY_QUICK === '1' ? ['\\.e2e\\.spec\\.ts$'] : []),
+  ],
   /** Avant tout import PrismaClient / Nest */
   setupFiles: ['<rootDir>/../jest.setup-env.js'],
   /** One cloned schema per worker (`jest_1` …) so e2e suites can run in parallel. */
