@@ -595,6 +595,11 @@ export function ShippingCarriersTab() {
                       {t('livreur.badge.test')}
                     </span>
                   ) : null}
+                  {a.carrierKey === 'intigo' && a.intigoEnvironment === 'staging' ? (
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                      {t('settings.integrations.intigo.stagingChip')}
+                    </span>
+                  ) : null}
                   {selected ? (
                     <span className="rounded-full bg-primary px-2 py-0.5 text-badge text-primary-foreground">
                       {t('livreur.badge.default')}

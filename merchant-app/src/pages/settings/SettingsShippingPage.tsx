@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 
-import { AsyncBoundary } from '@afterlead/ui'
+import { AsyncBoundary, SkeletonBar } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
+import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
 import { Time24Input } from '@/components/ui/time-24-input'
-import {
-  companySenderSummary,
-  fetchCompany,
-  missingSenderFieldLabels,
-  type TenantCompany,
-} from '@/lib/company-api'
 import { useInvalidateConfig, useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
+import {
+  EMPTY_SENDER_ADDRESS,
+  formatSenderPreview,
+  isSenderAddressComplete,
+  senderAddressIssues,
+} from '@/lib/sender-address'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
+  fetchCarrierAccounts,
   patchShippingSettings,
   type LabelFormat,
   type ShippingSettings,
@@ -90,7 +93,9 @@ export function SettingsShippingPage() {
   const tab = searchParams.get('tab') === 'transporteurs' ? 'transporteurs' : 'options'
   const [settings, setSettings] = useState<ShippingSettings | null>(null)
   const [baseline, setBaseline] = useState<ShippingSettings | null>(null)
-  const [company, setCompany] = useState<TenantCompany | null>(null)
+  const senderQ = useSenderAddressStatus()
+  const [senderOpen, setSenderOpen] = useState(false)
+  const [intigoStaging, setIntigoStaging] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const loading = shippingQ.isPending && !shippingQ.data && !settings
@@ -115,6 +120,22 @@ export function SettingsShippingPage() {
   }, [shippingQ.data])
 
   useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void fetchCarrierAccounts(token)
+      .then((res) => {
+        if (cancelled) return
+        setIntigoStaging(res.items.some((a) => a.carrierKey === 'intigo' && a.intigoEnvironment === 'staging'))
+      })
+      .catch(() => {
+        if (!cancelled) setIntigoStaging(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+
+  useEffect(() => {
     if (shippingQ.isError) {
       setLoadError(
         shippingQ.error instanceof Error ? shippingQ.error.message : t('shippingUi.settings.loadError'),
@@ -128,11 +149,8 @@ export function SettingsShippingPage() {
     setSettings(null)
     setBaseline(null)
     try {
-      const [res, co] = await Promise.all([
-        shippingQ.refetch(),
-        fetchCompany(token).catch(() => null),
-      ])
-      setCompany(co)
+      const res = await shippingQ.refetch()
+      void senderQ.refetch()
       if (res.data) {
         const norm = normalizeSettings(res.data)
         setSettings(norm)
@@ -141,14 +159,7 @@ export function SettingsShippingPage() {
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : t('shippingUi.settings.loadError'))
     }
-  }, [token, shippingQ, t])
-
-  useEffect(() => {
-    if (!token) return
-    void fetchCompany(token)
-      .then(setCompany)
-      .catch(() => setCompany(null))
-  }, [token])
+  }, [token, shippingQ, senderQ, t])
 
   async function save() {
     if (!token || !settings || !canManage) return
@@ -182,8 +193,26 @@ export function SettingsShippingPage() {
     )
   }
 
-  const senderSummary = companySenderSummary(company)
-  const senderReady = company?.senderReady === true
+  const warehouse = senderQ.data?.warehouse ?? null
+  const senderDraft = warehouse
+    ? {
+        name: warehouse.name ?? '',
+        phone: warehouse.phone ?? '',
+        address: warehouse.address ?? '',
+        city: warehouse.city ?? '',
+        governorate: warehouse.governorate ?? '',
+        postalCode: '',
+      }
+    : EMPTY_SENDER_ADDRESS
+  const senderSummary = formatSenderPreview(senderDraft) || '—'
+  const senderReady = isSenderAddressComplete(warehouse)
+  const senderIssues = senderAddressIssues(senderDraft)
+  const missingSender = [
+    senderIssues.address ? t('sender.address') : null,
+    senderIssues.city ? t('sender.city') : null,
+    senderIssues.governorate ? t('sender.governorate') : null,
+  ].filter((label): label is string => Boolean(label))
+  const senderPending = senderQ.isPending && !senderQ.data
 
   return (
     <div className={sx.page}>
@@ -201,6 +230,14 @@ export function SettingsShippingPage() {
         }
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
+      {intigoStaging ? (
+        <p
+          role="status"
+          className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[11.5px] font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300"
+        >
+          {t('settings.integrations.intigo.stagingChip')}
+        </p>
+      ) : null}
 
       {tab === 'transporteurs' ? (
         <ShippingCarriersTab />
@@ -293,31 +330,47 @@ export function SettingsShippingPage() {
           tip={t('shippingUi.settings.senderHelp')}
         >
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-3 dark:border-neutral-700 dark:bg-neutral-950/60">
-            <p className="text-body-md text-neutral-800 dark:text-neutral-100">
-              {t('shippingUi.settings.senderLine', { sender: senderSummary })}
-            </p>
-            <Link
-              to="/app/settings/entreprise"
-              className="mt-1.5 inline-block text-body-md text-primary hover:underline"
-            >
-              {t('shippingUi.settings.editInCompany')}
-            </Link>
+            {senderPending ? (
+              <div className="grid gap-2" aria-hidden>
+                <SkeletonBar width="88%" />
+                <SkeletonBar width={120} />
+              </div>
+            ) : (
+              <>
+                <p className="text-body-md text-neutral-800 dark:text-neutral-100">
+                  {t('shippingUi.settings.senderLine', { sender: senderSummary })}
+                </p>
+                {canManage && token ? (
+                  <button
+                    type="button"
+                    className="mt-1.5 inline-block text-body-md text-primary hover:underline"
+                    onClick={() => setSenderOpen(true)}
+                  >
+                    {t('shippingUi.settings.editSender')}
+                  </button>
+                ) : null}
+              </>
+            )}
           </div>
-          {!senderReady ? (
+          {!senderPending && !senderReady ? (
             <div
               role="status"
               className="mt-3 flex gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-body-md text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>
-                {t('shippingUi.settings.companyIncomplete')}
-                {company && missingSenderFieldLabels(company, t).length
-                  ? ` (${missingSenderFieldLabels(company, t).join(', ')})`
-                  : ''}
+                {t('shippingUi.settings.senderIncomplete')}
+                {missingSender.length ? ` (${missingSender.join(', ')})` : ''}
                 . {t('shippingUi.settings.printBlocked')}{' '}
-                <Link to="/app/settings/entreprise" className="font-medium underline">
-                  {t('shippingUi.settings.completeInCompany')}
-                </Link>
+                {canManage && token ? (
+                  <button
+                    type="button"
+                    className="font-medium underline"
+                    onClick={() => setSenderOpen(true)}
+                  >
+                    {t('shippingUi.settings.completeSender')}
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : null}
@@ -420,6 +473,9 @@ export function SettingsShippingPage() {
           onSave={() => void save()}
           onCancel={() => setSettings(baseline)}
         />
+      ) : null}
+      {token ? (
+        <SenderAddressDialog token={token} open={senderOpen} onOpenChange={setSenderOpen} />
       ) : null}
     </div>
   )

@@ -54,6 +54,13 @@ export function intigoBaseUrl(environment: IntigoEnvironment): string {
   return environment === 'staging' ? INTIGO_STAGING_BASE : INTIGO_PRODUCTION_BASE
 }
 
+/** When set, every Intigo HTTP call uses this host and ignores per-account Production/Staging. */
+export function intigoForcedApiBase(): string | null {
+  const raw = process.env.INTIGO_API_BASE?.trim()
+  if (!raw) return null
+  return raw.replace(/\/$/, '') || null
+}
+
 export const INTIGO_DEFAULT_SETTINGS: IntigoSettings = {
   labelMode: 'intigo',
   environment: 'production',

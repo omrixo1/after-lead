@@ -102,6 +102,8 @@ export type CarrierAccount = {
   credentialsStatus?: 'ok' | 'refused' | 'untested'
   credentialsCheckedAt?: string | null
   credentialsLastError?: string | null
+  /** Intigo only: saved Production/Staging. */
+  intigoEnvironment?: 'production' | 'staging' | null
 }
 
 export type CarrierAssignmentRule = {

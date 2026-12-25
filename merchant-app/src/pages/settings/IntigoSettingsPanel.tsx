@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { Eye, EyeOff } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { apiMessageText } from '@/lib/api-text'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   connectIntigo,
   createIntigoPaymentRequest,
@@ -152,6 +154,8 @@ export function IntigoSettingsPanel() {
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [apiKey, setApiKey] = useState('')
+  const [showKey, setShowKey] = useState(false)
+  const [forcedApiBase, setForcedApiBase] = useState<string | null>(null)
   const [env, setEnv] = useState<Env>('production')
   const [keyError, setKeyError] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState(false)
@@ -177,6 +181,7 @@ export function IntigoSettingsPanel() {
     if (!token) return
     fetchIntigoAccount(token)
       .then((state) => {
+        setForcedApiBase(state.forcedApiBase?.trim() || null)
         if (state.connected) {
           setAccount(state)
           setSettings(state.settings)
@@ -222,7 +227,8 @@ export function IntigoSettingsPanel() {
       (settings.packageSize !== savedSettings.packageSize ||
         settings.allowHighCod !== savedSettings.allowHighCod ||
         (settings.shopUrl ?? '') !== (savedSettings.shopUrl ?? '') ||
-        settings.pollingMinutes !== savedSettings.pollingMinutes),
+        settings.pollingMinutes !== savedSettings.pollingMinutes ||
+        settings.environment !== savedSettings.environment),
   )
   useUnsavedGuard(settingsDirty && canManage)
 
@@ -266,6 +272,7 @@ export function IntigoSettingsPanel() {
     void run(async () => {
       await connectIntigo(token, apiKey.trim(), { environment: env })
       setApiKey('')
+      setShowKey(false)
       setEditingKey(false)
       setEditSection(null)
       showSuccess(t('settings.integrations.intigo.keySaved'))
@@ -309,6 +316,7 @@ export function IntigoSettingsPanel() {
       const res = await patchIntigoSettings(token, account.accountId, settings)
       setSettings(res.settings)
       setSavedSettings(res.settings)
+      setEnv(res.settings.environment === 'staging' ? 'staging' : 'production')
       showSuccess(t('settings.integrations.intigo.saved'))
     })
   }
@@ -406,27 +414,32 @@ export function IntigoSettingsPanel() {
 
   const keyForm = (
     <div className="mt-2.5 grid gap-2">
-      <EnvSeg
-        value={env}
-        onChange={(v) => {
-          setEnv(v)
-          setKeyError(null)
-        }}
-        tip={t('settings.integrations.intigo.environmentTip')}
-      />
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="password"
-          value={apiKey}
-          onChange={(e) => {
-            setApiKey(e.target.value)
-            setKeyError(null)
-          }}
-          className={cn(inputClass, 'flex-1')}
-          autoComplete="off"
-          placeholder={t('settings.integrations.intigo.keyPlaceholder')}
-          aria-label={t('settings.integrations.intigo.keyLabel')}
-        />
+        <div className="relative min-w-[220px] flex-1">
+          <Input
+            type={showKey ? 'text' : 'password'}
+            value={apiKey}
+            onChange={(e) => {
+              setApiKey(e.target.value)
+              setKeyError(null)
+            }}
+            className="h-[36px] pe-10"
+            autoComplete="new-password"
+            name="intigo-api-key"
+            placeholder={t('settings.integrations.intigo.keyPlaceholder')}
+            aria-label={t('settings.integrations.intigo.keyLabel')}
+          />
+          <IconButton
+            type="button"
+            icon={showKey ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+            label={t(showKey ? 'settings.integrations.intigo.keyHide' : 'settings.integrations.intigo.keyShow')}
+            variant="ghost"
+            size="icon"
+            className="absolute end-0.5 top-1/2 size-8 -translate-y-1/2 text-neutral-500"
+            onClick={() => setShowKey((v) => !v)}
+            aria-pressed={showKey}
+          />
+        </div>
         <Button
           type="button"
           size="sm"
@@ -437,6 +450,21 @@ export function IntigoSettingsPanel() {
           {t('settings.integrations.intigo.testAndSave')}
         </Button>
       </div>
+      <details>
+        <summary className="cursor-pointer py-1 text-body-md text-neutral-500">
+          {t('settings.integrations.intigo.advancedOptions')}
+        </summary>
+        <div className="pt-1.5">
+          <EnvSeg
+            value={env}
+            onChange={(v) => {
+              setEnv(v)
+              setKeyError(null)
+            }}
+            tip={t('settings.integrations.intigo.environmentTip')}
+          />
+        </div>
+      </details>
       {keyError ? (
         <p className="text-button text-red-600 dark:text-red-400">✕ {keyError}</p>
       ) : null}
@@ -591,14 +619,15 @@ export function IntigoSettingsPanel() {
       <header className="flex flex-wrap items-center gap-3">
         <IntegrationLogo provider="intigo" displayName="Intigo" logo="/apps/intigo.png" />
         <h1 className="text-settings-title text-neutral-900 dark:text-neutral-50">Intigo</h1>
+        {hasKey && settings?.environment === 'staging' ? (
+          <Chip tone="amber">{t('settings.integrations.intigo.stagingChip')}</Chip>
+        ) : null}
         {showConnected ? (
           <>
             <IntegrationStatusPill status="connected" />
-            <Chip tone={settings?.environment === 'staging' ? 'amber' : 'neutral'}>
-              {settings?.environment === 'staging'
-                ? t('settings.integrations.intigo.environmentStaging')
-                : t('settings.integrations.intigo.environmentProduction')}
-            </Chip>
+            {settings?.environment === 'staging' ? null : (
+              <Chip tone="neutral">{t('settings.integrations.intigo.environmentProduction')}</Chip>
+            )}
             <span className="flex-1" />
             {canManage ? (
               <Button type="button" variant="ghost" size="sm" className="text-neutral-500" disabled={busy} onClick={onDisconnect}>
@@ -617,7 +646,15 @@ export function IntigoSettingsPanel() {
           />
         )}
       </header>
-      {showConnected && settings?.environment === 'staging' ? (
+      {forcedApiBase ? (
+        <Input
+          readOnly
+          value={t('settings.integrations.intigo.forcedUrl', { url: forcedApiBase })}
+          aria-label={t('settings.integrations.intigo.forcedUrl', { url: forcedApiBase })}
+          className="h-[36px]"
+        />
+      ) : null}
+      {hasKey && settings?.environment === 'staging' ? (
         <Banner tone="warning" title={t('settings.integrations.intigo.stagingBanner')} />
       ) : null}
 
@@ -831,8 +868,19 @@ export function IntigoSettingsPanel() {
                 </SettingsField>
                 <details>
                   <summary className="cursor-pointer py-2.5 text-body-md text-neutral-500">
-                    {t('settings.integrations.intigo.advanced')}
+                    {t('settings.integrations.intigo.advancedOptions')}
                   </summary>
+                  <div className="mb-3">
+                    <EnvSeg
+                      value={settings.environment === 'staging' ? 'staging' : 'production'}
+                      onChange={(v) => {
+                        if (!canManage) return
+                        setSettings({ ...settings, environment: v })
+                        setEnv(v)
+                      }}
+                      tip={t('settings.integrations.intigo.environmentTip')}
+                    />
+                  </div>
                   <SettingsField label={t('settings.integrations.intigo.backupCheck')} kind="select">
                     <select
                       className={sx.control}
@@ -929,7 +977,10 @@ export function IntigoSettingsPanel() {
         <SettingsDirtyBar
           dirty={settingsDirty}
           saving={busy}
-          onCancel={() => setSettings(savedSettings)}
+          onCancel={() => {
+            setSettings(savedSettings)
+            setEnv(savedSettings?.environment === 'staging' ? 'staging' : 'production')
+          }}
           onSave={persistSettings}
         />
       ) : null}

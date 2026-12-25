@@ -26,7 +26,7 @@ import { TenantContextService } from '../../common/tenant/tenant-context.service
 import { IntigoService, type IntigoPickupSyncRow } from './intigo.service'
 import { IntigoActionsService } from './intigo-actions.service'
 import { IntigoWebhookService } from './intigo-webhook.service'
-import type { IntigoSettings } from './intigo-settings'
+import { intigoForcedApiBase, type IntigoSettings } from './intigo-settings'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -92,8 +92,9 @@ export class IntigoController {
   @Get('account')
   async account(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const forcedApiBase = intigoForcedApiBase()
     const account = await this.intigo.findAccount(tenantId)
-    if (!account) return { connected: false as const }
+    if (!account) return { connected: false as const, forcedApiBase }
     const hasCredentials = Boolean(this.intigo.apiKeyOf(account))
     const resolved = await this.webhooks.resolveWebhookPublicBase()
     let pickupSync: IntigoPickupSyncRow[] = []
@@ -113,6 +114,7 @@ export class IntigoController {
       active: account.active,
       isDefault: account.isDefault,
       hasCredentials,
+      forcedApiBase,
       settings: this.intigo.settingsOf(fresh),
       pickupSync,
       webhook: {

@@ -6,6 +6,7 @@ import express from 'express'
 
 import { AppModule } from './app.module'
 import { getJobsScope, jobsAllowlistWarning } from './common/background-jobs'
+import { intigoForcedApiBase } from './shipping/intigo/intigo-settings'
 import { testServerRefusal } from './common/dev-api-port'
 import type { RequestWithRawBody } from './common/raw-body'
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter'
@@ -135,6 +136,13 @@ async function bootstrap() {
   if (jobsWarning) {
     // eslint-disable-next-line no-console
     console.warn(jobsWarning)
+  }
+  const forcedIntigo = intigoForcedApiBase()
+  if (forcedIntigo) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[intigo] INTIGO_API_BASE is set — all Intigo calls use ${forcedIntigo} (account Production/Staging is ignored)`,
+    )
   }
 }
 

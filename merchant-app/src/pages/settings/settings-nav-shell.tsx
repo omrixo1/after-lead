@@ -57,9 +57,11 @@ export function SettingsNavHeader({
           ref={inputRef}
           placeholder={t('settings.nav.search')}
           aria-label={t('settings.nav.search')}
-          autoComplete="off"
-          className={settingsNavSx.search}
+          className={cn(settingsNavSx.search, '[&::-webkit-search-cancel-button]:hidden')}
           {...inputProps}
+          type="search"
+          name="settings-search"
+          autoComplete="off"
         />
       </label>
       {companyTo ? (

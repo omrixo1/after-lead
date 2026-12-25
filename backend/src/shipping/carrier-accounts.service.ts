@@ -46,6 +46,8 @@ export type CarrierAccountView = {
   credentialsStatus: CarrierCredentialsStatus
   credentialsCheckedAt: string | null
   credentialsLastError: string | null
+  /** Intigo only: saved Production/Staging. Null for other carriers. */
+  intigoEnvironment: 'production' | 'staging' | null
 }
 
 /** carrierKey of « Mes propres livreurs » (in-house delivery: After Lead label, store name on it). */
@@ -569,6 +571,8 @@ export class CarrierAccountsService {
           credentialsLastError: c.lastError,
         }
       })(),
+      intigoEnvironment:
+        r.carrierKey === 'intigo' ? parseIntigoSettings(r.settingsJson).environment : null,
     }
   }
 }

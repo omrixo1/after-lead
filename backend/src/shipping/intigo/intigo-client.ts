@@ -14,10 +14,10 @@ import {
   type IntigoStatusItem,
 } from './intigo.types'
 import { formatApiText } from '@afterlead/shared'
-import { INTIGO_PRODUCTION_BASE } from './intigo-settings'
+import { INTIGO_PRODUCTION_BASE, intigoForcedApiBase } from './intigo-settings'
 
 /** @deprecated Prefer per-account `intigoBaseUrl(environment)`. Env override still wins for tests. */
-export const INTIGO_BASE = process.env.INTIGO_API_BASE?.replace(/\/$/, '') || INTIGO_PRODUCTION_BASE
+export const INTIGO_BASE = intigoForcedApiBase() || INTIGO_PRODUCTION_BASE
 
 export type IntigoFetchResponse = {
   status: number
@@ -78,7 +78,7 @@ export class IntigoClient {
     baseUrl?: string,
   ) {
     this.baseUrl =
-      process.env.INTIGO_API_BASE?.replace(/\/$/, '') ||
+      intigoForcedApiBase() ||
       baseUrl?.replace(/\/$/, '') ||
       INTIGO_PRODUCTION_BASE
   }

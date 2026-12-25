@@ -52,7 +52,7 @@ export type IntigoWebhookInfo = {
 }
 
 export type IntigoAccountState =
-  | { connected: false }
+  | { connected: false; forcedApiBase?: string | null }
   | {
       connected: true
       accountId: string
@@ -60,6 +60,8 @@ export type IntigoAccountState =
       active: boolean
       isDefault: boolean
       hasCredentials: boolean
+      /** Set when the server env `INTIGO_API_BASE` overrides Production/Staging. */
+      forcedApiBase?: string | null
       settings: IntigoSettings
       pickupSync?: IntigoPickupSyncRow[]
       webhook?: IntigoWebhookInfo
