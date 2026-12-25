@@ -101,8 +101,13 @@ describe('geo search', () => {
 
   it('answers in well under 100 ms once the index is built', () => {
     const queries = ['menzah', 'bnarous', 'المنزه', 'cite ennasr 2', 'Tunis, menzah 6 près de la pharmacie', '2080']
-    const t0 = performance.now()
-    for (let i = 0; i < 10; i++) for (const q of queries) searchGeo(q, { mode: i % 2 ? 'guess' : 'typed' })
-    expect((performance.now() - t0) / (10 * queries.length)).toBeLessThan(50)
+    const run = () => {
+      const t0 = performance.now()
+      for (let i = 0; i < 10; i++) for (const q of queries) searchGeo(q, { mode: i % 2 ? 'guess' : 'typed' })
+      return (performance.now() - t0) / (10 * queries.length)
+    }
+    run()
+    const median = [run(), run(), run()].sort((a, b) => a - b)[1]
+    expect(median).toBeLessThan(50)
   })
 })

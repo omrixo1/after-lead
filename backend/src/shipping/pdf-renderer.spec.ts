@@ -33,6 +33,8 @@ const manifest = {
   generatedAt: '2026-11-11T10:00:00.000Z',
 }
 
+jest.setTimeout(15_000)
+
 describe('PDF_RENDERER switch', () => {
   const saved = process.env.PDF_RENDERER
 

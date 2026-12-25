@@ -87,9 +87,17 @@ describe('ShipmentPrepareQueue (2 000 orders, mocked carriers)', () => {
     queue = new ShipmentPrepareQueueService(prisma as never, shipments as never)
   })
 
+  afterEach(() => {
+    // enqueue() schedules a 50 ms kick on this instance. If the next test starts
+    // before it fires, that kick can drain another instance's job with this mock.
+    queue.onModuleDestroy()
+  })
+
   afterAll(async () => {
     const extra = await prisma.tenant.findMany({
-      where: { slug: { startsWith: `prep-q-other-${stamp}` } },
+      where: {
+        OR: [{ slug: { startsWith: `prep-q-other-${stamp}` } }, { slug: { startsWith: `prep-q-mine-${stamp}` } }],
+      },
       select: { id: true },
     })
     for (const row of extra) {
@@ -209,11 +217,37 @@ describe('ShipmentPrepareQueue (2 000 orders, mocked carriers)', () => {
   })
 
   it('processUntilIdle never claims another tenant\'s pending items', async () => {
+    // Dedicated tenants: the suite queue's delayed kick only drains `tenantId`,
+    // so an in-flight kick from the previous test cannot steal these jobs.
+    const mineTenant = await prisma.tenant.create({
+      data: { name: `PrepareQ mine ${stamp}`, slug: `prep-q-mine-${stamp}` },
+    })
     const other = await prisma.tenant.create({
       data: { name: `PrepareQ other ${stamp}`, slug: `prep-q-other-${stamp}` },
     })
+    const mineWh = await prisma.warehouse.create({
+      data: { tenantId: mineTenant.id, name: 'Mine', code: 'MIN', kind: 'INTERNAL', isDefault: true },
+    })
     const otherWh = await prisma.warehouse.create({
       data: { tenantId: other.id, name: 'Autre', code: 'OTH', kind: 'INTERNAL', isDefault: true },
+    })
+    const mine = await prisma.order.create({
+      data: {
+        tenantId: mineTenant.id,
+        status: 'CONFIRMED',
+        source: 'manual',
+        total: 10,
+        shippingFee: 7,
+        isCod: true,
+        externalNumber: `ISO-${stamp}`,
+        customerName: 'I',
+        customerPhone: '98444444',
+        shippingGov: 'Tunis',
+        shippingCity: 'La Marsa',
+        shippingAddress: 'I',
+        warehouseId: mineWh.id,
+        lines: [],
+      },
     })
     const otherOrder = await prisma.order.create({
       data: {
@@ -250,25 +284,12 @@ describe('ShipmentPrepareQueue (2 000 orders, mocked carriers)', () => {
     })
     const qa = new ShipmentPrepareQueueService(prisma as never, mock(seenA) as never)
     const qb = new ShipmentPrepareQueueService(prisma as never, mock(seenB) as never)
-    const mine = await prisma.order.create({
-      data: {
-        tenantId,
-        status: 'CONFIRMED',
-        source: 'manual',
-        total: 10,
-        shippingFee: 7,
-        isCod: true,
-        externalNumber: `ISO-${stamp}`,
-        customerName: 'I',
-        customerPhone: '98444444',
-        shippingGov: 'Tunis',
-        shippingCity: 'La Marsa',
-        shippingAddress: 'I',
-        warehouseId,
-        lines: [],
-      },
+    const jobA = await qa.enqueue({
+      tenantId: mineTenant.id,
+      orderIds: [mine.id],
+      actorUserId: 'system',
+      source: 'manual',
     })
-    const jobA = await qa.enqueue({ tenantId, orderIds: [mine.id], actorUserId: 'system', source: 'manual' })
     const jobB = await qb.enqueue({
       tenantId: other.id,
       orderIds: [otherOrder.id],
@@ -276,12 +297,16 @@ describe('ShipmentPrepareQueue (2 000 orders, mocked carriers)', () => {
       source: 'manual',
     })
     await Promise.all([qa.processUntilIdle(jobA.jobId, 200), qb.processUntilIdle(jobB.jobId, 200)])
+    qa.onModuleDestroy()
+    qb.onModuleDestroy()
     expect(seenA).toEqual([mine.id])
     expect(seenB).toEqual([otherOrder.id])
-    await prisma.shipmentPrepareJobItem.deleteMany({ where: { tenantId: other.id } }).catch(() => undefined)
-    await prisma.shipmentPrepareJob.deleteMany({ where: { tenantId: other.id } }).catch(() => undefined)
-    await prisma.order.deleteMany({ where: { tenantId: other.id } })
-    await prisma.warehouse.deleteMany({ where: { tenantId: other.id } })
-    await prisma.tenant.delete({ where: { id: other.id } }).catch(() => undefined)
+    for (const id of [mineTenant.id, other.id]) {
+      await prisma.shipmentPrepareJobItem.deleteMany({ where: { tenantId: id } }).catch(() => undefined)
+      await prisma.shipmentPrepareJob.deleteMany({ where: { tenantId: id } }).catch(() => undefined)
+      await prisma.order.deleteMany({ where: { tenantId: id } })
+      await prisma.warehouse.deleteMany({ where: { tenantId: id } })
+      await prisma.tenant.delete({ where: { id } }).catch(() => undefined)
+    }
   })
 })

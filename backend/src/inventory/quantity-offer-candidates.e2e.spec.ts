@@ -134,6 +134,7 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
       await prisma.tenant.deleteMany({ where: { id: t } })
     }
     await app.close()
+    await prisma.$disconnect()
   })
 
   it('lists candidates with source, pre-filled base, N, units to merge — and nothing is converted by listing', async () => {

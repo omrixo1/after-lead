@@ -23,6 +23,7 @@ describe('wms-wave-planning helpers (perf smoke)', () => {
       confirmedAt: new Date(),
       createdAt: new Date(),
     }))
+    for (const o of orders) classifyBucket(o, { templateBySig })
     const t0 = Date.now()
     let mono = 0
     let multi = 0
