@@ -41,6 +41,7 @@ export const MOVEMENT_DISPLAY_KINDS = [
   'DAMAGE_LOSS',
   'INTERNAL_TRANSFER',
   'ORDER_RESERVATION',
+  'ORDER_RELEASE',
 ] as const satisfies readonly MovementDisplayKind[]
 
 export type MovementDisplayKindFilter = (typeof MOVEMENT_DISPLAY_KINDS)[number]

@@ -30,6 +30,8 @@ export const CONSISTENCY_KINDS = [
   'withPacker',
   /** A kit variant (isBundle, not a quantity offer) must never hold an InventoryLevel row. */
   'kitLevel',
+  /** A cancelled order still holds a loose reservation or a RESERVED ready bag. */
+  'cancelledOrderReservation',
 ] as const
 export type ConsistencyKind = (typeof CONSISTENCY_KINDS)[number]
 
@@ -386,6 +388,52 @@ export class InventoryConsistencyService {
     for (const l of kitLevels) {
       if (!whName.has(l.warehouseId)) continue
       add({ kind: 'kitLevel', warehouseId: l.warehouseId, variantId: l.variantId, expected: 0, actual: l.onHand })
+    }
+
+    // ── Cancelled orders must hold neither loose units nor a ready bag ──
+    const cancelledLoose = await this.prisma.$queryRaw<
+      Array<{ warehouseId: string; variantId: string; held: number }>
+    >`
+      SELECT m."warehouseId", m."variantId", (-SUM(m.qty))::int AS held
+      FROM "InventoryMovement" m
+      JOIN "Order" o ON o.id = m."orderId"
+      WHERE m."tenantId" = ${tenantId}
+        AND o.status = 'CANCELLED'::"OrderStatus"
+        AND m.type IN ('RESERVE'::"InventoryMovementType", 'RELEASE'::"InventoryMovementType")
+      GROUP BY m."warehouseId", m."variantId"
+      HAVING (-SUM(m.qty)) > 0
+    `
+    for (const r of cancelledLoose) {
+      if (!whName.has(r.warehouseId)) continue
+      add({
+        kind: 'cancelledOrderReservation',
+        warehouseId: r.warehouseId,
+        variantId: r.variantId,
+        expected: 0,
+        actual: Number(r.held),
+      })
+    }
+    const cancelledBags = await this.prisma.$queryRaw<
+      Array<{ warehouseId: string; templateId: string; n: number }>
+    >`
+      SELECT a."warehouseId", a."templateId", COUNT(*)::int AS n
+      FROM "WmsPrepackAllocation" a
+      JOIN "Order" o ON o.id = a."orderId"
+      WHERE a."tenantId" = ${tenantId}
+        AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+        AND o.status = 'CANCELLED'::"OrderStatus"
+      GROUP BY a."warehouseId", a."templateId"
+    `
+    for (const r of cancelledBags) {
+      if (!whName.has(r.warehouseId)) continue
+      add({
+        kind: 'cancelledOrderReservation',
+        warehouseId: r.warehouseId,
+        variantId: null,
+        templateId: r.templateId,
+        expected: 0,
+        actual: r.n,
+      })
     }
 
     // ── Labels for the samples ──

@@ -73,6 +73,8 @@ import {
 } from '@/pages/orders/order-actions'
 import { OrderHistoryTimeline } from '@/pages/orders/OrderHistoryTimeline'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
+import { CANCEL_REASON_LABEL_KEY, type CancelReasonCode } from '@/pages/orders/cancel-order-model'
+import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { ScheduledDeliveryCard } from '@/pages/orders/ScheduledDeliveryCard'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
 import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
@@ -91,6 +93,7 @@ export type OrderDrawerRow = {
   governorate?: string | null
   address: string
   status: OrderUiStatus
+  cancelReason?: string | null
   total: string
   fee: string
   subtotal?: string
@@ -634,6 +637,7 @@ export function OrderDrawer({
   const lineCount = lines.length
   const unitCount = lines.reduce((s, l) => s + l.qty, 0)
   const discountLabelText = translateDiscountLabel(order?.discountLabel, t)
+  const dead = Boolean(order && isDeadOrderStatus(order.status))
 
   const carrierName =
     (detail ? orderCarrierName(detail, '') : '') ||
@@ -791,7 +795,18 @@ export function OrderDrawer({
                     if (entry.kind === 'action') onAction(entry.action, order.internalId)
                   }}
                 />
-                {isCod ? (
+                {isDeadOrderStatus(order.status) ? (
+                  <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-tertiary">
+                    {(() => {
+                      const code = order.cancelReason as CancelReasonCode | null | undefined
+                      const reason =
+                        code && code in CANCEL_REASON_LABEL_KEY ? t(CANCEL_REASON_LABEL_KEY[code]) : null
+                      return reason
+                        ? t('ordersUi.cancelledWithReason', { reason })
+                        : t('ordersUi.cancelledChip')
+                    })()}
+                  </span>
+                ) : isCod ? (
                   <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-secondary">
                     {paid ? t('orderDrawer.codPaid') : t('orderDrawer.codUnpaid')}
                   </span>
@@ -875,6 +890,7 @@ export function OrderDrawer({
                 ) : null}
               </div>
 
+              {dead ? null : (
               <div className="mb-2 flex min-h-[22px] flex-wrap gap-1.5 empty:hidden">
                 {order.externalChangedAt || detail?.externalChangedAt ? (
                   <span className="rounded-md bg-warning-soft px-1.5 py-0.5 text-body-xs text-warning-strong">
@@ -899,8 +915,9 @@ export function OrderDrawer({
                   />
                 ) : null}
               </div>
+              )}
 
-              {order.shipmentLastError ? (
+              {!dead && order.shipmentLastError ? (
                 <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
                   <span>
                     {t('orderDrawer.syncError', {
@@ -915,7 +932,7 @@ export function OrderDrawer({
                 </div>
               ) : null}
 
-              {order.hasUndefinedKit || detail?.hasUndefinedKit ? (
+              {!dead && (order.hasUndefinedKit || detail?.hasUndefinedKit) ? (
                 <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-body-xs text-critical-strong">
                   <span>{t('orderDrawer.undefinedKit')}</span>
                   <Link
@@ -1157,7 +1174,13 @@ export function OrderDrawer({
                         {t('orderDrawer.totalDue')}
                       </span>
                       <span className="border-t border-dashed border-surface-border-subtle pt-1.5 text-end text-body-md font-semibold">
-                        {order.total}
+                        {isDeadOrderStatus(order.status) ? (
+                          <span className="font-normal text-content-tertiary line-through">
+                            {t('orderDrawer.cancelledAmount', { amount: order.total })}
+                          </span>
+                        ) : (
+                          order.total
+                        )}
                       </span>
                     </div>
                   </Card>

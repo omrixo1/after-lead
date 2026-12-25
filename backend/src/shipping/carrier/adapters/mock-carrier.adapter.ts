@@ -66,8 +66,11 @@ export class MockCarrierAdapter implements CarrierAdapter {
     return `TST${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`
   }
 
+  /** When set, the next cancelShipment calls throw (e2e: carrier refuses). */
+  refuseCancel = false
+
   async cancelShipment(): Promise<void> {
-    // Nothing exists on the other side.
+    if (this.refuseCancel) throw new Error('Refus simulé (livreur test)')
   }
 
   mapRawStatus(): OrderStatus | null {

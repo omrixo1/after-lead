@@ -168,6 +168,8 @@ import {
   type OrderFlag,
 } from '@/pages/orders/order-list-cells'
 import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
+import { CANCEL_REASON_LABEL_KEY, type CancelReasonCode } from '@/pages/orders/cancel-order-model'
+import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { splitLineTitle } from '@/lib/variant-display'
 import type { MembershipRole } from '@/auth/types'
 import {
@@ -378,6 +380,7 @@ type OrderRow = {
   governorate?: string | null
   address: string
   status: Status
+  cancelReason?: string | null
   total: string
   /** Amount to collect, as a number (for the COD total of a lot). */
   codValue?: number
@@ -665,6 +668,7 @@ function orderCsvCell(
   helpers: {
     statusLabel: string
     gov: string
+    deadTotal: string
   },
 ): string {
   switch (colId) {
@@ -686,10 +690,11 @@ function orderCsvCell(
     case 'gov':
       return helpers.gov || order.city
     case 'total':
-      return order.total
+      return isDeadOrderStatus(order.status) ? helpers.deadTotal : order.total
     case 'status':
       return helpers.statusLabel
     case 'flags':
+      if (isDeadOrderStatus(order.status)) return ''
       return [
         order.probableDuplicate ? 'duplicate' : null,
         order.hasUndefinedKit ? 'kit' : null,
@@ -991,6 +996,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     governorate: item.governorate || null,
     address: item.address || '',
     status: (API_TO_UI_STATUS[item.status] as Status) || 'pending',
+    cancelReason: item.cancelReason ?? null,
     codValue: resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
     total: moneyLabel(
       resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
@@ -1296,6 +1302,8 @@ function OrderMobileCard({
             currency={money.currency}
             zero={money.zero}
             cod={order.isCod !== false}
+            dead={isDeadOrderStatus(order.status)}
+            original={order.total}
           />
         </span>
       </div>
@@ -1559,6 +1567,8 @@ const OrderListRow = memo(function OrderListRow({
               currency={money.currency}
               zero={money.zero}
               cod={order.isCod !== false}
+              dead={isDeadOrderStatus(order.status)}
+              original={order.total}
             />
           ) : col.id === 'products' ? (
             articlesMixed ? (
@@ -4501,6 +4511,25 @@ export function OrdersRichPage() {
 
   /** Alertes de la ligne, triées par gravité (rouge → neutre). */
   function orderFlags(order: OrderRow): OrderFlag[] {
+    if (isDeadOrderStatus(order.status)) {
+      const code = order.cancelReason as CancelReasonCode | null | undefined
+      const reason =
+        code && code in CANCEL_REASON_LABEL_KEY ? t(CANCEL_REASON_LABEL_KEY[code]) : null
+      const label = reason
+        ? t('ordersUi.cancelledWithReason', { reason })
+        : t('ordersUi.cancelledChip')
+      return [
+        {
+          id: 'cancelled',
+          icon: X,
+          tone: 'neutral',
+          ghost: true,
+          showLabel: true,
+          label,
+          short: label,
+        },
+      ]
+    }
     const flags: OrderFlag[] = []
     const syncError =
       order.status === 'confirmed'
@@ -5279,6 +5308,7 @@ export function OrdersRichPage() {
             orderCsvCell(order, c.id, {
               statusLabel: orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS),
               gov: govLabel(order.governorate),
+              deadTotal: t('ordersUi.deadTotal'),
             }),
           ),
         )
@@ -7183,6 +7213,7 @@ export function OrdersRichPage() {
                 governorate: openOrder.governorate,
                 address: openOrder.address,
                 status: openOrder.status,
+                cancelReason: openOrder.cancelReason ?? null,
                 total: openOrder.total,
                 fee: openOrder.fee,
                 subtotal: openOrder.subtotalLabel,

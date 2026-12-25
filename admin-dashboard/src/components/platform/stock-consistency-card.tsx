@@ -39,6 +39,7 @@ const KIND_LABEL: Record<string, MessageKey> = {
   staging: 'monitoring.stock.kind.staging',
   withPacker: 'monitoring.stock.kind.withPacker',
   kitLevel: 'monitoring.stock.kind.kitLevel',
+  cancelledOrderReservation: 'monitoring.stock.kind.cancelledOrderReservation',
 }
 
 /** Nightly stock consistency check (read-only): latest report per workspace, mismatches first. */

@@ -91,6 +91,7 @@ function detailToDrawerRow(detail: OrderDetail): OrderDrawerRow {
     governorate: detail.governorate,
     address: detail.address || '',
     status: (API_TO_UI_STATUS[detail.status] as OrderUiStatus) || 'pending',
+    cancelReason: detail.cancelReason ?? null,
     total: formatMoney(cod.total, detail.currency),
     fee: formatMoney(cod.fee, detail.currency),
     subtotal: formatMoney(detail.linesSubtotal ?? 0, detail.currency),

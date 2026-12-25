@@ -478,13 +478,33 @@ export function OrderTotalCell({
   currency,
   zero,
   cod,
+  dead,
+  original,
 }: {
   amount: string
   currency?: string
   zero?: boolean
   cod: boolean
+  /** Cancelled / refused before shipping: show a muted dash; original stays on hover. */
+  dead?: boolean
+  original?: string
 }) {
   const { t } = useI18n()
+  if (dead) {
+    const tip = original || [amount, currency].filter(Boolean).join(' ')
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div className={cn('inline-flex flex-col items-end', dt.nums, dt.nowrap)}>
+            <span className={cn('text-body-md font-normal tabular-nums leading-5', dt.tertiary)}>
+              {t('ordersUi.deadTotal')}
+            </span>
+          </div>
+        </TooltipTrigger>
+        <TooltipContent>{tip}</TooltipContent>
+      </Tooltip>
+    )
+  }
   return (
     <div className={cn('inline-flex flex-col items-end', dt.nums, dt.nowrap)}>
       <span className={cn('inline-flex items-baseline gap-1 leading-5', zero ? dt.tertiary : dt.primary)}>

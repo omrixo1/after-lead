@@ -505,7 +505,13 @@ export class ReservationModeService {
     actorUserId: string,
   ) {
     const lines = order.lines as StoredOrderLine[]
-    await this.stock.releaseOrder({ tenantId, orderId: order.id, lines, actorUserId })
+    await this.stock.releaseOrder({
+      tenantId,
+      orderId: order.id,
+      lines,
+      actorUserId,
+      reason: storedReason('releaseModeChange').reason,
+    })
     await this.prepack.releaseForOrder(tenantId, order.id)
 
     const reserved = await this.prepack.tryReserveAtConfirm({

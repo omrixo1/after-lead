@@ -104,6 +104,10 @@ const KIND_ICON: Record<
   },
   ORDER_RESERVATION: {
     Icon: Package,
+    className: 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200',
+  },
+  ORDER_RELEASE: {
+    Icon: Package,
     className: 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
   },
   OTHER: {
@@ -544,7 +548,9 @@ export function MovementsPage() {
                           const qtyInternal =
                             scope === 0 &&
                             Math.abs(r.qty) > 0 &&
-                            (kind === 'INTERNAL_TRANSFER' || kind === 'PREPACK' || kind === 'ORDER_RESERVATION')
+                            (kind === 'INTERNAL_TRANSFER' || kind === 'PREPACK')
+                          const qtyReserve = kind === 'ORDER_RESERVATION'
+                          const qtyRelease = kind === 'ORDER_RELEASE'
                           return (
                             <li key={r.id}>
                               <button
@@ -598,7 +604,15 @@ export function MovementsPage() {
                                   {fromToLabel(r, t)}
                                 </span>
                                 <span className="text-end tabular-nums">
-                                  {qtyInternal ? (
+                                  {qtyReserve ? (
+                                    <span className="font-medium text-amber-800 dark:text-amber-300">
+                                      {t('products.movements.qtyReserve', { qty: Math.abs(r.qty) })}
+                                    </span>
+                                  ) : qtyRelease ? (
+                                    <span className="text-muted-foreground">
+                                      {t('products.movements.qtyRelease', { qty: Math.abs(r.qty) })}
+                                    </span>
+                                  ) : qtyInternal ? (
                                     <span className="text-muted-foreground">
                                       {t('products.movements.qtyInternal', { qty: Math.abs(r.qty) })}
                                     </span>

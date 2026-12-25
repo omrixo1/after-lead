@@ -96,6 +96,7 @@ export type OrderListItem = {
     }>
   }
   status: OrderStatusApi
+  cancelReason?: string | null
   stageId?: string | null
   stageName?: string | null
   stageNameI18n?: StageNameI18n | null

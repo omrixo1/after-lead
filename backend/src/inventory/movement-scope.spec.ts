@@ -84,7 +84,7 @@ describe('movement-scope', () => {
       }),
     ).toBe('INTERNAL_TRANSFER')
     expect(classifyMovementDisplayKind({ type: 'RESERVE', scopeQty: 0 })).toBe('ORDER_RESERVATION')
-    expect(classifyMovementDisplayKind({ type: 'RELEASE', scopeQty: 0 })).toBe('ORDER_RESERVATION')
+    expect(classifyMovementDisplayKind({ type: 'RELEASE', scopeQty: 0 })).toBe('ORDER_RELEASE')
     expect(
       classifyMovementDisplayKind({
         type: 'MOVE',

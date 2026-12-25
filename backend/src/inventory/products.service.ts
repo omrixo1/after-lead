@@ -30,6 +30,7 @@ import {
 } from './stock-position'
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
+import { storedReason } from '../common/stored-reason'
 import { excludeOpeningOffsetMovementsWhere } from './movement-opening-offset'
 import {
   classifyMovementDisplayKind,
@@ -2258,13 +2259,28 @@ export class ProductsService {
       heldByUserId: true,
     } as const
 
+    const bagEvents = await this.listBagReservationEvents({
+      tenantId: args.tenantId,
+      type: args.type,
+      kinds,
+      warehouseId: args.warehouseId,
+      variantIds,
+      actorUserId: args.actorUserId,
+      handoutId: args.handoutId,
+      from,
+      to,
+    })
+    const mergeBags = bagEvents.length > 0
+    const movementSkip = mergeBags ? 0 : (page - 1) * pageSize
+    const movementTake = mergeBags ? page * pageSize : pageSize
+
     const [total, rows, summaryRows] = await Promise.all([
       this.prisma.inventoryMovement.count({ where }),
       this.prisma.inventoryMovement.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        skip: movementSkip,
+        take: movementTake,
         include: {
           warehouse: { select: { id: true, name: true, code: true } },
           locationFrom: { select: locSelect },
@@ -2302,6 +2318,9 @@ export class ProductsService {
       if (r.handoutId) handoutIds.add(r.handoutId)
       if (r.locationFrom?.heldByUserId) holderIds.add(r.locationFrom.heldByUserId)
       if (r.locationTo?.heldByUserId) holderIds.add(r.locationTo.heldByUserId)
+    }
+    for (const e of bagEvents) {
+      if (e.orderId) orderIds.add(e.orderId)
     }
     const userIds = [...new Set([...actorIds, ...holderIds])]
     const [actors, orders, handouts] = await Promise.all([
@@ -2495,14 +2514,203 @@ export class ProductsService {
       }
     })
 
+    const bagRows = bagEvents.map((e) => ({
+      ...e,
+      orderRef: e.orderId ? orderMap.get(e.orderId) ?? e.orderRef : e.orderRef,
+    }))
+    const merged = mergeBags
+      ? [...items, ...bagRows].sort((a, b) => {
+          const dt = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          return dt !== 0 ? dt : String(b.id).localeCompare(String(a.id))
+        })
+      : items
+    const pageItems = mergeBags ? merged.slice((page - 1) * pageSize, page * pageSize) : merged
+
     return {
-      items,
-      total,
+      items: pageItems,
+      total: total + bagRows.length,
       page,
       pageSize,
       balanceAfterAvailable: false,
       summary: { inbound, outbound, adjustments },
     }
+  }
+
+  /** Ready-bag reserve / release events, shown next to shelf RESERVE / RELEASE rows. */
+  private async listBagReservationEvents(args: {
+    tenantId: string
+    type?: string
+    kinds: MovementDisplayKind[]
+    warehouseId?: string
+    variantIds?: string[]
+    actorUserId?: string
+    handoutId?: string
+    from: Date | null
+    to: Date | null
+  }) {
+    if (args.handoutId || args.actorUserId) return []
+    if (args.type && args.type !== 'RESERVE' && args.type !== 'RELEASE') return []
+    const wantReserve =
+      (!args.kinds.length || args.kinds.includes('ORDER_RESERVATION')) && args.type !== 'RELEASE'
+    const wantRelease =
+      (!args.kinds.length || args.kinds.includes('ORDER_RELEASE')) && args.type !== 'RESERVE'
+    if (!wantReserve && !wantRelease) return []
+
+    const dateOr: Prisma.WmsPrepackAllocationWhereInput[] = []
+    const reservedAt =
+      args.from || args.to
+        ? {
+            ...(args.from && !Number.isNaN(args.from.getTime()) ? { gte: args.from } : {}),
+            ...(args.to && !Number.isNaN(args.to.getTime()) ? { lte: args.to } : {}),
+          }
+        : undefined
+    if (wantReserve) dateOr.push(reservedAt ? { reservedAt } : {})
+    if (wantRelease) {
+      dateOr.push({
+        releasedAt: reservedAt ?? { not: null },
+      })
+    }
+
+    const rows = await this.prisma.wmsPrepackAllocation.findMany({
+      where: {
+        tenantId: args.tenantId,
+        ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
+        ...(args.variantIds
+          ? { template: { lines: { some: { variantId: { in: args.variantIds } } } } }
+          : {}),
+        OR: dateOr,
+      },
+      orderBy: { reservedAt: 'desc' },
+      take: 2000,
+      include: {
+        order: { select: { id: true, externalNumber: true, status: true } },
+        template: {
+          select: {
+            id: true,
+            name: true,
+            lines: {
+              take: 1,
+              select: {
+                variantId: true,
+                variant: {
+                  select: {
+                    id: true,
+                    title: true,
+                    sku: true,
+                    product: { select: { id: true, title: true, imageUrl: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    })
+
+    const inRange = (d: Date | null) => {
+      if (!d) return false
+      if (args.from && !Number.isNaN(args.from.getTime()) && d < args.from) return false
+      if (args.to && !Number.isNaN(args.to.getTime()) && d > args.to) return false
+      return true
+    }
+
+    const warehouseIds = [...new Set(rows.map((r) => r.warehouseId))]
+    const warehouses = warehouseIds.length
+      ? await this.prisma.warehouse.findMany({
+          where: { id: { in: warehouseIds }, tenantId: args.tenantId },
+          select: { id: true, name: true, code: true },
+        })
+      : []
+    const warehouseMap = new Map(warehouses.map((w) => [w.id, w]))
+
+    const out: Array<{
+      id: string
+      type: 'RESERVE' | 'RELEASE'
+      displayKind: MovementDisplayKind
+      qty: number
+      scopeQty: number
+      reason: string | null
+      reasonCode: string | null
+      reasonParams: null
+      createdAt: string
+      orderId: string | null
+      orderRef: string | null
+      handoutId: null
+      handoutRef: null
+      handoutWorkerName: null
+      actorUserId: null
+      actorName: null
+      stockAfter: null
+      balanceAfter: null
+      warehouseId: string
+      warehouseName: string | null
+      warehouseCode: string | null
+      locationFrom: null
+      locationTo: null
+      variantId: string
+      variantTitle: string
+      sku: string | null
+      productId: string
+      productTitle: string
+      imageUrl: string | null
+    }> = []
+
+    for (const r of rows) {
+      const line = r.template.lines[0]
+      const variant = line?.variant
+      if (!variant) continue
+      const base = {
+        scopeQty: 0,
+        reasonParams: null as null,
+        orderId: r.orderId,
+        orderRef: r.order.externalNumber ?? r.order.id,
+        handoutId: null as null,
+        handoutRef: null as null,
+        handoutWorkerName: null as null,
+        actorUserId: null as null,
+        actorName: null as null,
+        stockAfter: null as null,
+        balanceAfter: null as null,
+        warehouseId: r.warehouseId,
+        warehouseName: warehouseMap.get(r.warehouseId)?.name ?? null,
+        warehouseCode: warehouseMap.get(r.warehouseId)?.code ?? null,
+        locationFrom: null as null,
+        locationTo: null as null,
+        variantId: variant.id,
+        variantTitle: variant.title,
+        sku: variant.sku,
+        productId: variant.product.id,
+        productTitle: r.template.name || variant.product.title,
+        imageUrl: variant.product.imageUrl,
+      }
+      if (wantReserve && inRange(r.reservedAt)) {
+        out.push({
+          ...base,
+          id: `bag-res-${r.id}`,
+          type: 'RESERVE',
+          displayKind: 'ORDER_RESERVATION',
+          qty: -1,
+          reason: null,
+          reasonCode: null,
+          createdAt: r.reservedAt.toISOString(),
+        })
+      }
+      if (wantRelease && r.releasedAt && inRange(r.releasedAt)) {
+        const cancelled = r.order.status === 'CANCELLED'
+        const reason = storedReason(cancelled ? 'releaseCancel' : 'releaseEdit')
+        out.push({
+          ...base,
+          id: `bag-rel-${r.id}`,
+          type: 'RELEASE',
+          displayKind: 'ORDER_RELEASE',
+          qty: 1,
+          reason: reason.reason,
+          reasonCode: reason.reasonCode,
+          createdAt: r.releasedAt.toISOString(),
+        })
+      }
+    }
+    return out
   }
 
   /** Prisma where fragment for UI display kinds (approximate; refined client-side if needed). */
@@ -2578,9 +2786,30 @@ export class ProductsService {
           })
           break
         case 'ORDER_RESERVATION':
+          or.push({ type: 'RESERVE' })
+          break
+        case 'ORDER_RELEASE':
+          or.push({ type: 'RELEASE' })
+          break
         case 'OTHER':
           or.push({
-            type: { in: ['RESERVE', 'RELEASE'] },
+            type: {
+              notIn: [
+                'RECEIVE',
+                'SHIP',
+                'RETURN_IN',
+                'DAMAGED',
+                'ADJUST',
+                'RESERVE',
+                'RELEASE',
+                'MOVE',
+                'PICK',
+                'PUTAWAY',
+                'TRANSFER',
+                'TRANSFER_IN',
+                'TRANSFER_OUT',
+              ],
+            },
           })
           break
         default:

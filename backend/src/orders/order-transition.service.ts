@@ -230,16 +230,19 @@ export class OrderTransitionService implements OnModuleInit {
       JOIN "Order" o ON o.id = a."orderId"
       WHERE a."orderId" = ${orderId} AND a."tenantId" = ${ctx.tenantId} AND ${STAGED_BAG_SQL}
     `
-    if (!staged[0]?.n) return
+    const atCarrier = Boolean(
+      order.shipmentSyncedAt && order.trackingNumber && order.carrier && order.carrier !== CARRIER_NONE,
+    )
+    const cancelling = toStatus === OrderStatus.CANCELLED
+    // Staged bags need a carrier cancel before restore. A transmitted shipment is also cancelled
+    // when the order itself is cancelled, even if no bag was scanned yet.
+    if (!staged[0]?.n && !(cancelling && atCarrier)) return
     this.assertAllowed(order.status, toStatus, ctx)
     const byPerson = !AUTOMATIC_SOURCES.has(ctx.source)
     if (HANDED_OVER_STATUSES.has(order.status)) {
       if (byPerson) throw new BadRequestException(apiMessage('prepack.bagsAtCarrier'))
       return
     }
-    const atCarrier = Boolean(
-      order.shipmentSyncedAt && order.trackingNumber && order.carrier && order.carrier !== CARRIER_NONE,
-    )
     if (!atCarrier) return
     try {
       const { ShipmentService } = await import('../shipping/shipment.service')
@@ -756,6 +759,10 @@ export class OrderTransitionService implements OnModuleInit {
           actorUserId: ctx.actorUserId ?? undefined,
           tx,
           skipLocal: opts.channelMode,
+          reason:
+            appliedStatus === OrderStatus.CANCELLED
+              ? storedReason('releaseCancel').reason
+              : storedReason('releaseEdit').reason,
         })
       } else if (stockEffect === 'SHIP') {
         await this.stock.shipOrder({
@@ -787,6 +794,7 @@ export class OrderTransitionService implements OnModuleInit {
               actorUserId: ctx.actorUserId ?? undefined,
               tx,
               skipLocal: opts.channelMode,
+              reason: storedReason('releaseEdit').reason,
             })
           }
         } else {
@@ -1374,6 +1382,7 @@ export class OrderTransitionService implements OnModuleInit {
         orderId: args.orderId,
         lines,
         actorUserId: args.actorUserId,
+        reason: storedReason('releaseEdit').reason,
       }).catch(() => undefined)
       const reserve = await this.prepack.tryReserveAtConfirm({
         tenantId: args.tenantId,
@@ -1411,6 +1420,7 @@ export class OrderTransitionService implements OnModuleInit {
       orderId: args.orderId,
       lines,
       actorUserId: args.actorUserId,
+      reason: storedReason('releaseEdit').reason,
     })
     const reserve = await this.stock.tryReserveOrder({
       tenantId: args.tenantId,

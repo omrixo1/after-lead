@@ -69,6 +69,7 @@ export type MovementDisplayKind =
   | 'DAMAGE_LOSS'
   | 'INTERNAL_TRANSFER'
   | 'ORDER_RESERVATION'
+  | 'ORDER_RELEASE'
   | 'OTHER'
 
 export function classifyMovementDisplayKind(args: {
@@ -79,7 +80,8 @@ export function classifyMovementDisplayKind(args: {
   scopeQty: number
 }): MovementDisplayKind {
   const type = String(args.type)
-  if (type === 'RESERVE' || type === 'RELEASE') return 'ORDER_RESERVATION'
+  if (type === 'RESERVE') return 'ORDER_RESERVATION'
+  if (type === 'RELEASE') return 'ORDER_RELEASE'
   if (type === 'RECEIVE') return 'RECEIVE_SUPPLIER'
   if (type === 'SHIP') return 'SHIP_SALE'
   if (type === 'RETURN_IN') return 'RETURN_CUSTOMER'
@@ -122,5 +124,6 @@ export const MOVEMENT_DISPLAY_KINDS: MovementDisplayKind[] = [
   'DAMAGE_LOSS',
   'INTERNAL_TRANSFER',
   'ORDER_RESERVATION',
+  'ORDER_RELEASE',
   'OTHER',
 ]

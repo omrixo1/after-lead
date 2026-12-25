@@ -1197,6 +1197,8 @@ export class StockService {
     skipLocal?: boolean
     /** Already resolved by the caller (same order lines) — avoids re-reading inside the tx. */
     preloaded?: { warehouseId: string; demand: Awaited<ReturnType<StockService['expandDemand']>> }
+    /** Stored reason shown on the RELEASE movement (cancel / mode change / edit). */
+    reason?: string | null
   }) {
     const run = async (tx: Tx) => {
       const wh = args.preloaded
@@ -1213,6 +1215,7 @@ export class StockService {
           qty: need.qty,
           orderId: args.orderId,
           actorUserId: args.actorUserId,
+          reason: args.reason,
           fromBucket: 'ENGAGE',
           toBucket: 'DISPONIBLE',
         })
@@ -1259,7 +1262,7 @@ export class StockService {
       ins AS (
         INSERT INTO "InventoryMovement" (
           id, "tenantId", "variantId", "warehouseId", type, qty, "orderId", "reserveCycle",
-          "fromBucket", "toBucket", "actorUserId", "reasonCode", "createdAt"
+          "fromBucket", "toBucket", "actorUserId", reason, "reasonCode", "createdAt"
         )
         SELECT
           'im_' || substr(md5(random()::text || n."orderId" || n."variantId" || n.cycle::text), 1, 22),
@@ -1273,7 +1276,8 @@ export class StockService {
           'ENGAGE',
           'DISPONIBLE',
           ${actorUserId ?? null},
-          'reReserveAfterEdit',
+          ${storedReason('releaseModeChange').reason},
+          'releaseModeChange',
           NOW()
         FROM nets n
         ON CONFLICT ("orderId", "type", "variantId", "reserveCycle")
@@ -1907,6 +1911,7 @@ export class StockService {
               qty,
               orderId: args.orderId,
               actorUserId: args.actorUserId,
+              reason: storedReason('releaseEdit').reason,
               fromBucket: 'ENGAGE',
               toBucket: 'DISPONIBLE',
             })
@@ -2553,6 +2558,7 @@ export class StockService {
           tx,
           skipLocal: false,
           preloaded: { warehouseId: order.warehouseId, demand },
+          reason: storedReason('releaseEdit').reason,
         })
       }
 

@@ -1249,6 +1249,7 @@ export type MovementDisplayKind =
   | 'DAMAGE_LOSS'
   | 'INTERNAL_TRANSFER'
   | 'ORDER_RESERVATION'
+  | 'ORDER_RELEASE'
   | 'OTHER'
 
 export type MovementLocationRef = {
