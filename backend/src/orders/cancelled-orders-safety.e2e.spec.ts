@@ -34,6 +34,20 @@ const password = 'CancelSafe!2026Aa'
 
 type Body = Record<string, unknown>
 
+/** getOverview cache is stored as unknown; e2e reads the KPI fields the dashboard returns. */
+type OverviewSnap = {
+  kpis: {
+    orders: { value: number }
+    pending: number
+    revenue: { value: number }
+    toCollect: { value: number }
+  }
+  attention: {
+    toConfirm: { count: number }
+    counts: { byStatus?: Record<string, number> }
+  }
+}
+
 /**
  * After cancel: shelf reserved restored, ready bags freed, kit components released,
  * transmitted shipments cancelled (or blocked if the carrier refuses), dashboard
@@ -162,6 +176,8 @@ describe('Cancelled orders — stock, carrier, dashboard safety', () => {
       await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId } } })
       await prisma.order.deleteMany({ where: { tenantId } })
       await prisma.bundleComponent.deleteMany({ where: { bundleVariant: { tenantId } } })
+      await prisma.wmsPackTemplateLine.deleteMany({ where: { template: { tenantId } } })
+      await prisma.wmsPackTemplate.deleteMany({ where: { tenantId } })
       await prisma.stockLayer.deleteMany({ where: { tenantId } })
       await prisma.inventoryLevel.deleteMany({ where: { warehouseId } })
       await prisma.warehouseLocation.deleteMany({ where: { tenantId } })
@@ -333,7 +349,12 @@ describe('Cancelled orders — stock, carrier, dashboard safety', () => {
         connectionId: null,
         provider: null,
       }
-      const before = await dash.getOverview({ tenantId, filters, actorUserId: ownerId, actorRole: 'OWNER' })
+      const before = (await dash.getOverview({
+        tenantId,
+        filters,
+        actorUserId: ownerId,
+        actorRole: 'OWNER',
+      })) as OverviewSnap
       const pending = await makeOrder([{ variantId, quantity: 1, title: 'Article CX' }], 30)
       const live = await makeOrder([{ variantId, quantity: 1, title: 'Article CX' }], 50)
       await confirm(live.id)
@@ -360,7 +381,12 @@ describe('Cancelled orders — stock, carrier, dashboard safety', () => {
       await cancel(pending.id)
       await cancel(live.id)
 
-      const after = await dash.getOverview({ tenantId, filters, actorUserId: ownerId, actorRole: 'OWNER' })
+      const after = (await dash.getOverview({
+        tenantId,
+        filters,
+        actorUserId: ownerId,
+        actorRole: 'OWNER',
+      })) as OverviewSnap
       expect(after.kpis.orders.value).toBe(before.kpis.orders.value + 3)
       expect(after.kpis.pending).toBe(before.kpis.pending)
       expect(after.kpis.revenue.value).toBe(before.kpis.revenue.value + 80)

@@ -289,8 +289,9 @@ export class OrderTransitionService implements OnModuleInit {
         boutiqueId: order.boutiqueId,
       })
       if (!account) return
-      await this.prisma.order.update({
-        where: { id: orderId },
+      // Do not overwrite a carrier the merchant set in the same moment as confirm.
+      await this.prisma.order.updateMany({
+        where: { id: orderId, tenantId, carrierAccountId: null },
         data: { carrierAccountId: account.id },
       })
     } catch (err) {
@@ -667,6 +668,14 @@ export class OrderTransitionService implements OnModuleInit {
               ) {
                 await this.prepack.restoreIntactParcelsForOrder({ tenantId: ctx.tenantId, orderId, actorUserId, tx })
               }
+              if (
+                toStatus === OrderStatus.CANCELLED &&
+                opts.reservationMode === 'PARCEL_ONLY' &&
+                this.prepack &&
+                !opts.channelMode
+              ) {
+                await this.prepack.releaseForOrder(ctx.tenantId, orderId, tx)
+              }
               await this.stock.restockOrder({
                 tenantId: ctx.tenantId,
                 orderId,
@@ -674,6 +683,10 @@ export class OrderTransitionService implements OnModuleInit {
                 actorUserId,
                 tx,
                 skipLocal: opts.channelMode,
+                reason:
+                  toStatus === OrderStatus.CANCELLED
+                    ? storedReason('releaseCancel').reason
+                    : storedReason('releaseEdit').reason,
               })
               stockEffect = 'RELEASE'
               break
@@ -752,6 +765,14 @@ export class OrderTransitionService implements OnModuleInit {
           shortages = reserve.shortages
         }
       } else if (stockEffect === 'RELEASE') {
+        if (
+          appliedStatus === OrderStatus.CANCELLED &&
+          opts.reservationMode === 'PARCEL_ONLY' &&
+          this.prepack &&
+          !opts.channelMode
+        ) {
+          await this.prepack.releaseForOrder(ctx.tenantId, orderId, tx)
+        }
         await this.stock.releaseOrder({
           tenantId: ctx.tenantId,
           orderId,

@@ -135,7 +135,8 @@ export class WmsPrepackService implements OnModuleInit {
       ]
       if (keep.includes(change.toStatus)) return
       const freed = await this.releaseForOrder(change.tenantId, change.orderId)
-      if (freed > 0) {
+      // Cancel may already have released the bag inside the transition TX; still promote waiters.
+      if (freed > 0 || change.toStatus === OrderStatus.CANCELLED) {
         // The bag this order held is free again: the oldest waiting confirmed order takes it.
         void this.promoteWhenParcelMode(change.tenantId)
       }

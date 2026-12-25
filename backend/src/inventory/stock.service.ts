@@ -1887,6 +1887,8 @@ export class StockService {
     actorUserId?: string
     tx?: Tx
     skipLocal?: boolean
+    /** RELEASE movement reason; cancel uses releaseCancel, returns keep releaseEdit. */
+    reason?: string | null
   }) {
     const skip =
       args.skipLocal ??
@@ -1911,7 +1913,7 @@ export class StockService {
               qty,
               orderId: args.orderId,
               actorUserId: args.actorUserId,
-              reason: storedReason('releaseEdit').reason,
+              reason: args.reason ?? storedReason('releaseEdit').reason,
               fromBucket: 'ENGAGE',
               toBucket: 'DISPONIBLE',
             })
