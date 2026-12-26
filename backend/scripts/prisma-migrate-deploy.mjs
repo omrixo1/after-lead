@@ -181,6 +181,31 @@ END$$;
   }
 }
 
+const FAILED_JSON_MIGRATION = '20261222130000_disable_legacy_call_outcomes'
+
+async function recoverFailedJsonMigration(client) {
+  // Prod P3018: jsonb_array_length ran on the v2 object envelope because
+  // Postgres does not short-circuit AND. The failed row blocks later deploys.
+  let failed
+  try {
+    failed = await client.query(
+      `SELECT 1
+         FROM "_prisma_migrations"
+        WHERE migration_name = $1
+          AND finished_at IS NULL
+          AND rolled_back_at IS NULL
+        LIMIT 1`,
+      [FAILED_JSON_MIGRATION],
+    )
+  } catch (err) {
+    if (err && err.code === '42P01') return
+    throw err
+  }
+  if (failed.rowCount === 0) return
+  console.log(`Recovering failed migration ${FAILED_JSON_MIGRATION}`)
+  await applySqlFileOutsideTxn(client, FAILED_JSON_MIGRATION)
+}
+
 async function applySqlFileOutsideTxn(client, name) {
   const file = join(ROOT, 'prisma/migrations', name, 'migration.sql')
   if (!existsSync(file)) {
@@ -244,6 +269,7 @@ async function main() {
       await client.query(`SET search_path TO ${schema}`)
     }
     await ensureSupabaseStubRoles(client)
+    await recoverFailedJsonMigration(client)
 
     const maxRounds = 10
     for (let round = 1; round <= maxRounds; round++) {

@@ -25,8 +25,13 @@ SET "callOutcomeRules" = jsonb_set(
         END
         ORDER BY ordinality
       )
-      FROM jsonb_array_elements(s."callOutcomeRules"->'rules')
-        WITH ORDINALITY AS t(elem, ordinality)
+      FROM jsonb_array_elements(
+        CASE
+          WHEN jsonb_typeof(s."callOutcomeRules"->'rules') = 'array'
+            THEN s."callOutcomeRules"->'rules'
+          ELSE '[]'::jsonb
+        END
+      ) WITH ORDINALITY AS t(elem, ordinality)
     ),
     '[]'::jsonb
   )
@@ -52,10 +57,18 @@ SET "callOutcomeRules" = COALESCE(
       END
       ORDER BY ordinality
     )
-    FROM jsonb_array_elements(s."callOutcomeRules")
-      WITH ORDINALITY AS t(elem, ordinality)
+    FROM jsonb_array_elements(
+      CASE
+        WHEN jsonb_typeof(s."callOutcomeRules") = 'array'
+          THEN s."callOutcomeRules"
+        ELSE '[]'::jsonb
+      END
+    ) WITH ORDINALITY AS t(elem, ordinality)
   ),
   '[]'::jsonb
 )
-WHERE jsonb_typeof(s."callOutcomeRules") = 'array'
-  AND jsonb_array_length(s."callOutcomeRules") > 0;
+WHERE CASE
+  WHEN jsonb_typeof(s."callOutcomeRules") = 'array'
+    THEN jsonb_array_length(s."callOutcomeRules") > 0
+  ELSE false
+END;
