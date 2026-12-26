@@ -14,7 +14,7 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine
@@ -32,8 +32,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
       DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
-      # Private ubuntu-latest is 2 vCPU / 8 GB; four Jest workers OOM the Nest e2e run.
-      JEST_MAX_WORKERS: '2'
+      # Private ubuntu-latest is 2 vCPU / 7.7 GB. Two Nest workers still hit the
+      # ~2 GB V8 heap cap; one worker plus a 4 GB heap fits the runner.
+      JEST_MAX_WORKERS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,4 +53,6 @@ jobs:
           npx prisma generate
           node scripts/prisma-migrate-deploy.mjs
       - name: Verify (builds + all test suites)
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         run: npm run verify
