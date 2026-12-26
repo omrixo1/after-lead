@@ -32,9 +32,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
       DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
-      # Private ubuntu-latest is 2 vCPU / 7.7 GB. Two Nest workers still hit the
-      # ~2 GB V8 heap cap; one worker plus a 4 GB heap fits the runner.
-      JEST_MAX_WORKERS: '1'
+      # Private ubuntu-latest is 2 vCPU / 7.7 GB. Two Jest workers; each Nest
+      # e2e file is recycled at 1 GB idle (jest.config.js).
+      JEST_MAX_WORKERS: '2'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -52,7 +52,20 @@ jobs:
         run: |
           npx prisma generate
           node scripts/prisma-migrate-deploy.mjs
-      - name: Verify (builds + all test suites)
+      - name: Verify (shared checks + backend build)
+        run: |
+          npm run build:shared
+          npm run check:shared-exports
+          npm run check:i18n
+          npm run check:ui-primitives
+          npm run check:typography
+          npm run build:api:verify
+      - name: Backend tests
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: npm run verify
+          NODE_OPTIONS: --max-old-space-size=3072
+        run: npm run test:api
+      - name: Verify (merchant + admin)
+        run: |
+          npm run build:app
+          npm run test:app
+          npm run build:admin
