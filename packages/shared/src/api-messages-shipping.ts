@@ -705,6 +705,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Agents cannot change the customer delivery fee',
     ar: 'لا يمكن للوكلاء تعديل رسوم توصيل الحريف',
   },
+  'orders.carrierChangeForbidden': {
+    fr: 'Vous ne pouvez pas changer le livreur',
+    en: 'You cannot change the courier',
+    ar: 'لا يمكنك تغيير الموصل',
+  },
   'orders.zipInvalid': {
     fr: 'Code postal « {value} » invalide : 4 chiffres',
     en: 'Invalid postal code “{value}”: 4 digits',

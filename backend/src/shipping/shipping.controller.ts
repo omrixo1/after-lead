@@ -55,6 +55,7 @@ import {
   statusChangedConflict,
   type SkippedOrder,
 } from '../orders/expected-status'
+import { assertCanChangeCarrier } from '../orders/order-edit-access'
 import { PrismaService } from '../prisma/prisma.service'
 import { IntigoService } from './intigo/intigo.service'
 import { isApiCarrierKey } from './carrier-tracking'
@@ -529,6 +530,7 @@ export class ShippingController {
     @Req() req: AuthedRequest,
     @Body() body: { orderIds: string[]; carrierAccountId?: string },
   ) {
+    if (body.carrierAccountId) assertCanChangeCarrier(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
     return this.shipments.syncBulk(tenantId, ids, {
@@ -570,6 +572,7 @@ export class ShippingController {
       expectedStatus?: Record<string, OrderStatus>
     },
   ) {
+    if (body.carrierAccountId) assertCanChangeCarrier(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
     const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
@@ -824,6 +827,7 @@ export class ShippingController {
     @Req() req: AuthedRequest,
     @Body() body: { orderIds: string[]; carrierAccountId: string },
   ) {
+    assertCanChangeCarrier(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter(Boolean))] : []
     if (!ids.length || !body.carrierAccountId) {

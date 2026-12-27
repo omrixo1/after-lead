@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
+import { canChangeCarrier, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import {
@@ -498,7 +498,8 @@ export function OrderDrawer({
 }: Props) {
   const { t, locale } = useI18n()
   const stageLabel = useStageLabel()
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const carrierEditable = canChangeCarrier(user?.membershipRole)
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
   const narrow = useBelow900()
@@ -1457,7 +1458,7 @@ export function OrderDrawer({
                             carrierUpdatedAt={detail?.carrierUpdatedAt ?? null}
                             uiStatus={order.status}
                             districtFallback={detail?.carrierDistrictFallback ?? null}
-                            deliveryFee={detail?.deliveryFee ?? null}
+                            deliveryFee={carrierEditable ? (detail?.deliveryFee ?? null) : null}
                             deliveryAttempts={detail?.deliveryAttempts ?? 0}
                             exchangeStatusLabel={
                               detail?.exchangeStatusLabel ?? detail?.carrierStatus?.exchangeStatusLabel ?? null

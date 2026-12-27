@@ -135,7 +135,7 @@ import {
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
-import { dateFormatter, type ComputedOffer } from '@afterlead/shared'
+import { canChangeCarrier, canEditCustomerShippingFee, dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
@@ -552,8 +552,8 @@ export function DecisionPanel(props: {
   zoneMissing: boolean
   /** Name of the order's carrier when it does not deliver the chosen place: « Confirmer » is disabled with the reason. */
   outOfZone: string | null
-  /** « Changer de livreur »: opens the carrier menu of the Livraison card. */
-  onChangeCarrier: () => void
+  /** « Changer de livreur »: opens the carrier menu of the Livraison card (absent: the member cannot change it). */
+  onChangeCarrier?: () => void
   /** PARCEL_ONLY: the wait is « Attente colis » (no free bag for the quantity), never « Attente stock ». */
   parcelMode: boolean
   /** « Confirmer sans colis prêt » is OFF and no ready bag matches: the message, and « Confirmer » is disabled. */
@@ -897,7 +897,7 @@ export function DecisionPanel(props: {
                     >
                       {t('confirmationQueue.confirm.completeAddress')}
                     </button>
-                  ) : r.fix === 'carrier' ? (
+                  ) : r.fix === 'carrier' && props.onChangeCarrier ? (
                     <Button
                       type="button"
                       variant="link"
@@ -1070,7 +1070,8 @@ export function DecisionPanel(props: {
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
   const canDefinePacks = canManageApps(user)
-  const canEditCustomerFee = user?.membershipRole !== 'AGENT'
+  const canEditCustomerFee = canEditCustomerShippingFee(user?.membershipRole)
+  const carrierEditable = canChangeCarrier(user?.membershipRole)
   const { t } = useI18n()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -1251,11 +1252,11 @@ export function ConfirmationQueuePage() {
       ? queryKeys.confirmation.geoCoverage(queryScope, carrierPreview?.carrierId ?? '')
       : ['confirmation', 'geoCoverage', 'off'],
     queryFn: ({ signal }) => fetchGeoCarrierCoverage(token!, carrierPreview!.carrierId!, signal),
-    enabled: Boolean(token && queryScope && carrierPreview?.carrierId),
+    enabled: Boolean(token && queryScope && carrierPreview?.carrierId && carrierEditable),
     staleTime: 5 * 60_000,
   })
   const carrierFee =
-    feeGov && feeDelegation
+    carrierEditable && feeGov && feeDelegation
       ? (coverageOfPlace(carrierFeeQ.data, { governorate: feeGov, delegation: feeDelegation })?.fee ?? null)
       : null
   /** The order's carrier when it does not deliver the gouvernorat on the card (unsaved edit included). */
@@ -3387,7 +3388,7 @@ export function ConfirmationQueuePage() {
                     onRemove={removeLine}
                     onAdd={addProduct}
                     onFeeChange={canEditCustomerFee ? (fee) => void patchCurrent({ shippingFee: fee }) : undefined}
-                    carrierFee={canEditCustomerFee ? carrierFee : null}
+                    carrierFee={carrierFee}
                     addOpen={addOpen}
                     onAddOpenChange={setAddOpen}
                     busy={busy}
@@ -3453,7 +3454,16 @@ export function ConfirmationQueuePage() {
                 <div className="flex items-center gap-2">
                   <span className="text-call-title text-foreground">{t('confirmationQueue.totals.delivery')}</span>
                   <div className="ms-auto" data-testid="confirmation-carrier">
-                    {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
+                    {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey && !carrierEditable ? (
+                      <span className="text-body-sm text-content-secondary" data-testid="confirmation-carrier-readonly">
+                        {t('orderCarrier.readOnly', {
+                          name: livreurName(
+                            { carrierKey: carrierPreviewQ.data.carrierKey, name: carrierPreviewQ.data.carrierName },
+                            t,
+                          ),
+                        })}
+                      </span>
+                    ) : carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
                       <LivreurPopover
                         open={carrierMenuOpen}
                         onOpenChange={setCarrierMenuOpen}
@@ -3555,7 +3565,7 @@ export function ConfirmationQueuePage() {
               undefinedKit={Boolean(order.hasUndefinedKit)}
               zoneMissing={zoneMissing}
               outOfZone={outOfZoneCarrier}
-              onChangeCarrier={openCarrierMenu}
+              onChangeCarrier={carrierEditable ? openCarrierMenu : undefined}
               address={addressNow ?? toAddressValue(order)}
               parcelMode={parcelModeNow}
               parcelBlock={parcelBlock}
@@ -3712,10 +3722,14 @@ export function ConfirmationQueuePage() {
                 undefinedKit={Boolean(order.hasUndefinedKit)}
                 zoneMissing={zoneMissing}
                 outOfZone={outOfZoneCarrier}
-                onChangeCarrier={() => {
-                  setMobileSheet(false)
-                  openCarrierMenu()
-                }}
+                onChangeCarrier={
+                  carrierEditable
+                    ? () => {
+                        setMobileSheet(false)
+                        openCarrierMenu()
+                      }
+                    : undefined
+                }
                 address={addressNow ?? toAddressValue(order)}
                 parcelMode={parcelModeNow}
                 parcelBlock={parcelBlock}

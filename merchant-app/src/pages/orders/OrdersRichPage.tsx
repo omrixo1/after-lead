@@ -10,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { formatMoney, linePackDisplay } from '@afterlead/shared'
+import { canChangeCarrier, formatMoney, linePackDisplay } from '@afterlead/shared'
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { shortDate } from '@/lib/tunis-day'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -1263,6 +1263,7 @@ type OrderRowEnv = {
   motionEnabled: boolean
   parcelOnly: boolean
   token: string | null
+  carrierEditable: boolean
   selectColWidthPx: number
   t: ReturnType<typeof useI18n>['t']
   stageLabel: ReturnType<typeof useStageLabel>
@@ -1532,7 +1533,7 @@ const OrderListRow = memo(function OrderListRow({
               const targets = livreurTargets ? livreurTargets.orders : [order]
               return (
                 <div className="flex min-w-0 flex-col items-start gap-1">
-                  {editable && env.token ? (
+                  {editable && env.token && env.carrierEditable ? (
                     <LivreurPopover
                       token={env.token}
                       orderIds={livreurTargets ? livreurTargets.ids : [order.internalId]}
@@ -1744,6 +1745,7 @@ export function OrdersRichPage() {
   const manageApps = canManageApps(user)
   const canForcePrepare = canManageTeam(user)
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
+  const carrierEditable = canChangeCarrier(membershipRole)
   const [searchParams, setSearchParams] = useSearchParams()
 
   const savedPageSize = (() => {
@@ -5202,6 +5204,7 @@ export function OrdersRichPage() {
       motionEnabled,
       parcelOnly,
       token: token ?? null,
+      carrierEditable,
       selectColWidthPx,
       t,
       stageLabel,
@@ -5209,7 +5212,7 @@ export function OrdersRichPage() {
     }),
     // activeCols is rebuilt every render; its ids are the identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeColsKey, showRefCol, phoneUnderClient, rowsStale, motionEnabled, parcelOnly, token, selectColWidthPx, t, stageLabel, govLabel],
+    [activeColsKey, showRefCol, phoneUnderClient, rowsStale, motionEnabled, parcelOnly, token, carrierEditable, selectColWidthPx, t, stageLabel, govLabel],
   )
   const slaHours = listQ.data?.statusSlaHours
   const workflowStagesData = workflowQ.data?.stages
@@ -6292,6 +6295,7 @@ export function OrdersRichPage() {
               const destructive = bulkActions.filter((x) => x.destructive)
               // « Changer de livreur » is its own button (never hidden in « Plus ») while every selected order can still change.
               const canChangeLivreur =
+                carrierEditable &&
                 selectedOrders.length > 0 &&
                 selectedOrders.every((o) => LIVREUR_EDITABLE_STATUSES.has(o.status) && !livreurSentLocked(o))
               const primary = items.slice(0, canChangeLivreur ? 2 : 3)
