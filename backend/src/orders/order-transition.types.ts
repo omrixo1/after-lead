@@ -89,6 +89,8 @@ export type TransitionContext = {
   /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
   targetStageId?: string | null
   cancelReason?: OrderCancelReason | null
+  /** Intigo cancel already ran: do not call the carrier again or clear tracking on a return. */
+  skipCarrierCancel?: boolean
   deliveryFailureReason?: DeliveryFailureReason | null
   returnReason?: OrderReturnReason | null
   /** Report de passage livreur. N’est pas un statut. */

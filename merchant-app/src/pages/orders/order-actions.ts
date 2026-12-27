@@ -2,6 +2,8 @@ import type { MembershipRole } from '@/auth/types'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 
+import { classifyIntigoCancel, isIntigoCarrier, parseIntigoStatusCode } from './intigo-cancel-policy'
+
 /** Statuts UI alignés OrdersRichPage. */
 export type OrderUiStatus =
   | 'pending'
@@ -121,6 +123,9 @@ export type OrderActionContext = {
   scheduleHeld?: boolean
   /** Set once the order was confirmed. Hard delete is only for never-confirmed manual/test orders. */
   confirmedAt?: string | null
+  trackingNumber?: string | null
+  carrierStatusRaw?: string | null
+  carrierKey?: string | null
 }
 
 const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
@@ -233,6 +238,24 @@ function pushDelete(
       needsDialog: 'delete',
     })
   }
+}
+
+function intigoParcelCancellable(order: OrderActionContext): boolean {
+  if (!isIntigoCarrier(order) || !order.trackingNumber) return false
+  return classifyIntigoCancel(parseIntigoStatusCode(order.carrierStatusRaw)).cancellable
+}
+
+function pushIntigoOrderCancel(actions: OrderAction[], order: OrderActionContext) {
+  if (actions.some((a) => a.id === 'cancel')) return
+  if (!intigoParcelCancellable(order)) return
+  actions.push({
+    id: 'cancel',
+    label: tr('orderActions.cancel'),
+    icon: 'x',
+    destructive: true,
+    needsDialog: 'reason',
+    toStatus: 'CANCELLED',
+  })
 }
 
 function sortActions(actions: OrderAction[]): OrderAction[] {
@@ -609,6 +632,7 @@ export function getOrderActions(
       break
   }
 
+  pushIntigoOrderCancel(actions, order)
   return sortActions(actions)
 }
 

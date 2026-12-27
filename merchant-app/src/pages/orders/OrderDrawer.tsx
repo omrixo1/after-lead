@@ -111,6 +111,8 @@ export type OrderDrawerRow = {
   printCount?: number
   labelPrintedAt?: string | null
   carrier?: string
+  carrierKey?: string | null
+  carrierStatusRaw?: string | null
   trackingNumber?: string | null
   shipmentLastError?: string | null
   shipmentSyncedAt?: string | null
@@ -562,6 +564,9 @@ export function OrderDrawer({
         reservationMode,
         openManifestId: openManifestIdOf(detail?.manifest),
         scheduleHeld: detail?.scheduleHeld === true,
+        trackingNumber: order.trackingNumber ?? detail?.trackingNumber,
+        carrierStatusRaw: detail?.carrierStatusRaw ?? order.carrierStatusRaw,
+        carrierKey: order.carrierKey ?? detail?.carrier ?? order.carrier,
       },
       role,
     )

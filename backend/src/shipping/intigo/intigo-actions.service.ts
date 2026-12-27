@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
-import type { CarrierAccount, Order } from '@prisma/client'
+import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
 import { carrierAddressLine } from '@afterlead/shared'
 
 import { apiMessage } from '../../common/api-text'
@@ -7,6 +7,12 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../shipping-cost.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
 import { intigoBordereauFormat } from './intigo-bordereau-format'
+import {
+  classifyIntigoCancel,
+  type IntigoCancelBlockReason,
+  type IntigoCancelKind,
+  parseIntigoStatusCode,
+} from './intigo-cancel-policy'
 import { IntigoService } from './intigo.service'
 import { IntigoApiError, normalizeTnPhone8 } from './intigo.types'
 
@@ -115,12 +121,102 @@ export class IntigoActionsService {
   }
 
   async cancel(tenantId: string, orderId: string, actor: IntigoActor, fetchImpl?: IntigoFetch) {
-    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    const result = await this.cancelParcel(tenantId, orderId, actor, fetchImpl)
+    return { ok: true as const, message: result.message, outcome: result.kind }
+  }
+
+  /**
+   * After Lead order cancel while an Intigo parcel exists: cancel at Intigo first.
+   * Pickup (1100) → caller marks Annulée. Warehouse (2xxx) → Retour en cours until 6900.
+   * Transfer (3xxx) → request sent, order status unchanged.
+   */
+  async cancelForOrderCancel(
+    tenantId: string,
+    orderId: string,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ): Promise<
+    | { handled: false }
+    | { handled: true; kind: IntigoCancelKind; orderTarget: 'CANCELLED' | 'RETURN_IN_TRANSIT' | 'KEEP'; message: string }
+  > {
+    const order = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } })
+    if (!order?.trackingNumber || !order.carrierAccountId) return { handled: false }
+    const account = await this.prisma.carrierAccount.findUnique({ where: { id: order.carrierAccountId } })
+    if (!account || account.carrierKey !== 'intigo') return { handled: false }
+    const result = await this.cancelParcel(tenantId, orderId, actor, fetchImpl)
+    if (result.kind === 'pickup') {
+      return { handled: true, kind: result.kind, orderTarget: 'CANCELLED', message: result.message }
+    }
+    if (result.kind === 'warehouse') {
+      return { handled: true, kind: result.kind, orderTarget: 'RETURN_IN_TRANSIT', message: result.message }
+    }
+    return { handled: true, kind: result.kind, orderTarget: 'KEEP', message: result.message }
+  }
+
+  private blockMessage(reason: IntigoCancelBlockReason | null) {
+    if (reason === 'route') return apiMessage('shipping.intigoCancelBlockedRoute')
+    if (reason === 'delivered') return apiMessage('shipping.intigoCancelBlockedDelivered')
+    if (reason === 'returning') return apiMessage('shipping.intigoCancelBlockedReturning')
+    if (reason === 'cancelled') return apiMessage('shipping.intigoCancelBlockedCancelled')
+    return apiMessage('shipping.intigoCancelBlockedUnknown')
+  }
+
+  private async liveStatusCode(
+    loaded: { order: Order; client: IntigoClient; nid: string },
+  ): Promise<number | null> {
     try {
-      const res = await this.withConflictRetry(loaded, () => loaded.client.cancel(loaded.nid!))
-      return this.afterAction(tenantId, actor, 'cancel', res.message || 'Annulation demandée à Intigo', loaded)
+      const [item] = await loaded.client.bulkStatus([loaded.nid])
+      if (item?.found && item.status != null) return item.status
+    } catch {
+      /* fall back to the last stored code */
+    }
+    return parseIntigoStatusCode(loaded.order.carrierStatusRaw) ?? this.statusCode(loaded.order)
+  }
+
+  private async cancelParcel(
+    tenantId: string,
+    orderId: string,
+    actor: IntigoActor,
+    fetchImpl?: IntigoFetch,
+  ): Promise<{ kind: IntigoCancelKind; message: string }> {
+    const loaded = await this.load(tenantId, orderId, fetchImpl)
+    const before = classifyIntigoCancel(await this.liveStatusCode(loaded))
+    if (!before.cancellable) {
+      throw new BadRequestException(this.blockMessage(before.blockReason))
+    }
+    try {
+      const res = await this.withConflictRetry(loaded, async () => {
+        const again = classifyIntigoCancel(await this.liveStatusCode(loaded))
+        if (!again.cancellable) {
+          throw new BadRequestException(this.blockMessage(again.blockReason))
+        }
+        return loaded.client.cancel(loaded.nid!)
+      })
+      const message =
+        res.message ||
+        (before.kind === 'pickup'
+          ? 'Annulation gratuite, le colis n’a pas été ramassé'
+          : before.kind === 'warehouse'
+            ? 'Retour demandé chez Intigo'
+            : 'Demande d’annulation envoyée — Intigo l’appliquera à l’arrivée')
+      await this.afterAction(tenantId, actor, 'cancel', message, loaded)
+      await this.applyCancelOutcome(loaded.order.id, tenantId, before.kind)
+      return { kind: before.kind, message }
     } catch (err) {
+      if (err instanceof BadRequestException) throw err
       this.rethrowIntigo(err)
+    }
+  }
+
+  /** After a successful cancel, force the After Lead status the Partner V3 transition implies. */
+  private async applyCancelOutcome(orderId: string, tenantId: string, kind: IntigoCancelKind) {
+    const order = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } })
+    if (!order) return
+    if (kind === 'pickup' && order.status !== OrderStatus.CANCELLED) {
+      await this.intigo.applyOrderStatus(order, OrderStatus.CANCELLED, 'intigo cancel pickup')
+    }
+    if (kind === 'warehouse' && order.status !== OrderStatus.RETURN_IN_TRANSIT) {
+      await this.intigo.applyOrderStatus(order, OrderStatus.RETURN_IN_TRANSIT, 'intigo cancel warehouse')
     }
   }
 

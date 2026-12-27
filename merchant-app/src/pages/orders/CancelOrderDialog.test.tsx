@@ -103,4 +103,19 @@ describe('CancelOrderDialog', () => {
     render([{ ...one, scanLock: { by: 'Dali' } }])
     expect(document.body.textContent).toContain('ordersUi.cancelScanLock')
   })
+
+  it('shows the Intigo warehouse return outcome and confirm-return label', () => {
+    render([
+      {
+        ...one,
+        status: 'shipped',
+        trackingNumber: 'NID-1',
+        carrierKey: 'intigo',
+        carrierStatusRaw: '2004',
+      },
+    ])
+    expect(document.body.textContent).toContain('ordersUi.cancelIntigoWarehouse')
+    expect(document.body.textContent).toContain('orders.intigo.cancelConfirmReturn')
+    expect(document.body.textContent).not.toContain('ordersUi.cancelAtCarrier')
+  })
 })

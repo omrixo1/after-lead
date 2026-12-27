@@ -200,7 +200,7 @@ const LIST_SELECT = {
     select: { id: true, name: true, code: true },
   },
   carrierAccountId: true,
-  carrierAccount: { select: { id: true, name: true } },
+  carrierAccount: { select: { id: true, name: true, carrierKey: true } },
   lotId: true,
   lot: { select: { id: true, ref: true, status: true, carrierAccountId: true, manifestId: true, createdAt: true } },
   parcelWaitJson: true,
@@ -2434,9 +2434,9 @@ export class OrdersService {
         (row as { carrierAccountId?: string | null }).carrierAccountId ?? null,
       carrierAccount: (() => {
         const acc = (row as {
-          carrierAccount?: { id: string; name: string } | null
+          carrierAccount?: { id: string; name: string; carrierKey?: string | null } | null
         }).carrierAccount
-        return acc ? { id: acc.id, name: acc.name } : null
+        return acc ? { id: acc.id, name: acc.name, carrierKey: acc.carrierKey ?? null } : null
       })(),
       lotId: (row as { lotId?: string | null }).lotId ?? null,
       lot: (() => {

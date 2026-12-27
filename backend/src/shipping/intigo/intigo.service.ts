@@ -1398,6 +1398,16 @@ export class IntigoService {
     })
   }
 
+  /** Force a lifecycle status after a Partner V3 cancel outcome (pickup → CANCELLED, warehouse → RETURN_IN_TRANSIT). */
+  async applyOrderStatus(order: Order, toStatus: OrderStatus, reason: string): Promise<void> {
+    if (order.status === toStatus) return
+    await this.transitions.transition(order.id, toStatus, {
+      tenantId: order.tenantId,
+      source: 'shipping',
+      reason,
+    })
+  }
+
   /** Relecture du statut d’une commande (après une action). */
   async refreshOrder(order: Order, client: IntigoClient): Promise<void> {
     if (!order.trackingNumber || !order.carrierAccountId) return

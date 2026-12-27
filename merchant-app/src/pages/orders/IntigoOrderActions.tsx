@@ -37,6 +37,12 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
+import {
+  classifyIntigoCancel,
+  intigoCancelOutcomeKey,
+  parseIntigoStatusCode,
+} from './intigo-cancel-policy'
+
 type ActionId =
   | 'relance'
   | 'reportDelay'
@@ -111,7 +117,9 @@ export function IntigoOrderActions({
     exchangePrice: '',
   })
 
-  const code = carrierStatusRaw ? Number(carrierStatusRaw) : null
+  const code = parseIntigoStatusCode(carrierStatusRaw)
+  const cancelPolicy = classifyIntigoCancel(code)
+  const cancelOutcome = t(intigoCancelOutcomeKey(cancelPolicy))
 
   useEffect(() => {
     if (!token || action !== 'reroute') return
@@ -283,12 +291,17 @@ export function IntigoOrderActions({
               {t(ACTION_LABEL[id])}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => pickAction('cancel')}>
-            {t(ACTION_LABEL.cancel)}
-          </DropdownMenuItem>
+          {cancelPolicy.cancellable ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" disabled={busy} onSelect={() => pickAction('cancel')}>
+                {t(ACTION_LABEL.cancel)}
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+      <p className="mt-2 text-body-sm text-content-secondary">{cancelOutcome}</p>
       {notice ? (
         <p
           className={cn(
@@ -329,9 +342,11 @@ export function IntigoOrderActions({
         open={action === 'cancel'}
         onOpenChange={(open) => !open && setAction(null)}
         title={t(ACTION_LABEL.cancel)}
-        description={t('orders.intigo.cancelConfirm')}
+        description={cancelOutcome}
         cancelLabel={t('common.cancel')}
-        confirmLabel={t('orders.intigo.apply')}
+        confirmLabel={
+          cancelPolicy.kind === 'warehouse' ? t('orders.intigo.cancelConfirmReturn') : t(ACTION_LABEL.cancel)
+        }
         loading={busy}
         destructive
         onConfirm={() => submit()}

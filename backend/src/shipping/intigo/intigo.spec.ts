@@ -842,6 +842,74 @@ describe('Intigo 409 — refresh then retry once', () => {
     expect(res).toMatchObject({ ok: true })
     expect(cancelCalls).toBe(2)
   })
+
+  it('refuses cancel when the courier is on the way (4000)', async () => {
+    const order = orderRow({
+      id: 'ord-9',
+      trackingNumber: 'NID-200',
+      carrierAccountId: 'acc-1',
+      carrierStatusRaw: '4000',
+      status: 'OUT_FOR_DELIVERY',
+    })
+    const { prisma } = prismaStub([order])
+    let cancelCalls = 0
+    const { impl } = fetchReturning((url) => {
+      if (url.includes('/cancel')) {
+        cancelCalls += 1
+        return jsonResponse(200, { success: true, nid: 'NID-200', message: 'Annulé' })
+      }
+      if (url.includes('/parcels/status')) {
+        return jsonResponse(200, {
+          success: true,
+          parcels: [{ nid: 'NID-200', found: true, status: 4000, status_label: 'En livraison' }],
+        })
+      }
+      throw new Error(`URL inattendue ${url}`)
+    })
+    const svc = service(prisma)
+    const actions = new IntigoActionsService(prisma as never, svc, costsStub() as never)
+    await expect(actions.cancel('t1', 'ord-9', { userId: 'u1' }, impl)).rejects.toMatchObject({
+      response: { messageCode: 'shipping.intigoCancelBlockedRoute' },
+    })
+    expect(cancelCalls).toBe(0)
+  })
+
+  it('order cancel at 2xxx asks for a return, not Annulée', async () => {
+    const order = orderRow({
+      id: 'ord-9',
+      trackingNumber: 'NID-200',
+      carrierAccountId: 'acc-1',
+      carrierStatusRaw: '2004',
+      status: 'SHIPPED',
+    })
+    const { prisma } = prismaStub([order])
+    const { impl } = fetchReturning((url) => {
+      if (url.includes('/cancel')) {
+        return jsonResponse(200, { success: true, nid: 'NID-200', message: 'Retour' })
+      }
+      if (url.includes('/parcels/status')) {
+        return jsonResponse(200, {
+          success: true,
+          parcels: [{ nid: 'NID-200', found: true, status: 2004, status_label: 'Reçu en dépôt' }],
+        })
+      }
+      if (url.includes('/history')) return jsonResponse(200, { history: [] })
+      if (url.includes('/parcels/NID-200')) {
+        return jsonResponse(200, { nid: 'NID-200', status: 2004, delivery_attempts: 0 })
+      }
+      throw new Error(`URL inattendue ${url}`)
+    })
+    const transitions = { transition: jest.fn(async () => ({})) }
+    const svc = service(prisma, transitions)
+    const actions = new IntigoActionsService(prisma as never, svc, costsStub() as never)
+    const res = await actions.cancelForOrderCancel('t1', 'ord-9', { userId: 'u1' }, impl)
+    expect(res).toMatchObject({ handled: true, kind: 'warehouse', orderTarget: 'RETURN_IN_TRANSIT' })
+    expect(transitions.transition).toHaveBeenCalledWith(
+      'ord-9',
+      'RETURN_IN_TRANSIT',
+      expect.objectContaining({ source: 'shipping' }),
+    )
+  })
 })
 
 describe('Intigo polling cadence', () => {

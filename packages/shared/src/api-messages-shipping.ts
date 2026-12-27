@@ -470,6 +470,31 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Full update only possible while awaiting pickup (status 1000)',
     ar: 'التحديث الكامل متاح فقط أثناء انتظار الاستلام (الحالة 1000)',
   },
+  'shipping.intigoCancelBlockedRoute': {
+    fr: 'Livreur en route : le colis Intigo ne peut plus être annulé',
+    en: 'Courier is on the way: this Intigo parcel can no longer be cancelled',
+    ar: 'الموصّل في الطريق: لم يعد بالإمكان إلغاء طرد Intigo',
+  },
+  'shipping.intigoCancelBlockedDelivered': {
+    fr: 'Colis livré : le colis Intigo ne peut plus être annulé',
+    en: 'Parcel delivered: this Intigo parcel can no longer be cancelled',
+    ar: 'تم التسليم: لم يعد بالإمكان إلغاء طرد Intigo',
+  },
+  'shipping.intigoCancelBlockedReturning': {
+    fr: 'Déjà en retour : le colis Intigo ne peut plus être annulé',
+    en: 'Already returning: this Intigo parcel can no longer be cancelled',
+    ar: 'قيد الإرجاع مسبقاً: لم يعد بالإمكان إلغاء طرد Intigo',
+  },
+  'shipping.intigoCancelBlockedCancelled': {
+    fr: 'Colis Intigo déjà annulé',
+    en: 'Intigo parcel already cancelled',
+    ar: 'طرد Intigo ملغى مسبقاً',
+  },
+  'shipping.intigoCancelBlockedUnknown': {
+    fr: 'Statut Intigo inconnu : actualisez le colis avant d’annuler',
+    en: 'Unknown Intigo status: refresh the parcel before cancelling',
+    ar: 'حالة Intigo غير معروفة: حدّث الطرد قبل الإلغاء',
+  },
   'shipping.intigoRerouteOnly': {
     fr: 'Réacheminement possible uniquement après un échec de livraison (2001 / 2100) ou en préparation retour (6000)',
     en: 'Rerouting only possible after a delivery failure (2001 / 2100) or while preparing a return (6000)',

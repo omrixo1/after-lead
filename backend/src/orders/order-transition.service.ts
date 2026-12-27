@@ -130,6 +130,16 @@ export class OrderTransitionService implements OnModuleInit {
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
     const reservationMode = settings.reservationMode ?? 'SHELF'
 
+    if (
+      !ctx.tx &&
+      toStatus === OrderStatus.CANCELLED &&
+      !AUTOMATIC_SOURCES.has(ctx.source) &&
+      !ctx.skipCarrierCancel
+    ) {
+      const redirected = await this.prepareIntigoOrderCancel(orderId, toStatus, ctx)
+      if (redirected) return redirected
+    }
+
     if (!ctx.tx && BAG_PUT_BACK_STATUSES.has(toStatus)) {
       await this.prepareStagedBagsExit(orderId, toStatus, ctx)
     }
@@ -214,6 +224,71 @@ export class OrderTransitionService implements OnModuleInit {
   }
 
   /**
+   * Person cancel with an Intigo parcel: POST /cancel first. 1100 → Annulée; 2xxx → Retour en cours
+   * until 6900; 3xxx → request sent, status unchanged. Blocked statuses refuse the cancel.
+   */
+  private async prepareIntigoOrderCancel(
+    orderId: string,
+    toStatus: OrderStatus,
+    ctx: TransitionContext,
+  ): Promise<TransitionResult | null> {
+    let actions: {
+      cancelForOrderCancel: (
+        tenantId: string,
+        orderId: string,
+        actor: { userId: string },
+      ) => Promise<
+        | { handled: false }
+        | {
+            handled: true
+            kind: string
+            orderTarget: 'CANCELLED' | 'RETURN_IN_TRANSIT' | 'KEEP'
+            message: string
+          }
+      >
+    } | null = null
+    try {
+      const { IntigoActionsService } = await import('../shipping/intigo/intigo-actions.service')
+      actions = this.moduleRef.get(IntigoActionsService, { strict: false })
+    } catch {
+      return null
+    }
+    if (!actions) return null
+    const outcome = await actions.cancelForOrderCancel(ctx.tenantId, orderId, {
+      userId: ctx.actorUserId ?? 'system',
+    })
+    if (!outcome.handled) return null
+    ctx.skipCarrierCancel = true
+    if (outcome.orderTarget === 'CANCELLED' && ctx.cancelReason) {
+      await this.prisma.order.updateMany({
+        where: { id: orderId, tenantId: ctx.tenantId },
+        data: { cancelReason: ctx.cancelReason },
+      })
+    }
+    if (outcome.orderTarget === 'KEEP') {
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId: ctx.tenantId },
+        select: { status: true, lines: true, isCod: true, stageId: true },
+      })
+      if (!order) throw new NotFoundException('Commande introuvable')
+      return {
+        orderId,
+        fromStatus: order.status,
+        toStatus,
+        stockEffect: 'NONE',
+        appliedStatus: order.status,
+        fromStageId: order.stageId,
+        toStageId: order.stageId,
+        lines: (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[],
+      }
+    }
+    if (outcome.orderTarget === 'RETURN_IN_TRANSIT') {
+      return this.transition(orderId, OrderStatus.RETURN_IN_TRANSIT, ctx)
+    }
+    return null
+  }
+
+  /**
    * Scanned bags (USED, units still in STAGING-OUT) leave the flow: the label was printed and the parcel maybe created
    * at the carrier. Before the handover the parcel is cancelled at the carrier first (a refusal blocks a person, is
    * logged for automatic sources). After the handover a person must record the carrier return instead of cancelling.
@@ -245,6 +320,7 @@ export class OrderTransitionService implements OnModuleInit {
       return
     }
     if (!atCarrier) return
+    if (ctx.skipCarrierCancel) return
     try {
       const { ShipmentService } = await import('../shipping/shipment.service')
       await this.moduleRef.get(ShipmentService, { strict: false }).cancelAtCarrier(ctx.tenantId, orderId)

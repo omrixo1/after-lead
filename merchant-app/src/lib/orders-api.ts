@@ -74,7 +74,7 @@ export type OrderListItem = {
   warehouseId?: string | null
   warehouse?: { id: string; name: string; code: string | null } | null
   carrierAccountId?: string | null
-  carrierAccount?: { id: string; name: string } | null
+  carrierAccount?: { id: string; name: string; carrierKey?: string | null } | null
   linesSummary: {
     title: string
     count: number

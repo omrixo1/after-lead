@@ -100,6 +100,7 @@ import { scanLockText } from '@/pages/orders/label-scan-view'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { CancelOrderDialog, type CancelOrderTarget } from '@/pages/orders/CancelOrderDialog'
+import { isIntigoCarrier } from '@/pages/orders/intigo-cancel-policy'
 import { CodCollectDialog } from '@/pages/orders/CodCollectDialog'
 import { DeleteOrderDialog } from '@/pages/orders/DeleteOrderDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
@@ -398,6 +399,7 @@ type OrderRow = {
   agoCount: number
   sort: number
   carrier: string
+  carrierKey?: string | null
   carrierAccountId?: string | null
   lotId?: string | null
   lotRef?: string | null
@@ -1019,6 +1021,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     ...ago,
     sort: new Date(item.createdAt).getTime(),
     carrier: orderCarrierName(item, '') || '—',
+    carrierKey: item.carrier ?? item.carrierAccount?.carrierKey ?? item.assignedCarrier?.carrierKey ?? null,
     carrierAccountId: item.carrierAccountId ?? item.carrierAccount?.id ?? null,
     lotId: item.lotId ?? item.lot?.id ?? null,
     lotRef: item.lot?.ref ?? null,
@@ -2886,6 +2889,9 @@ export function OrdersRichPage() {
       reservationMode,
       scheduleHeld: order.scheduleHeld,
       confirmedAt: order.confirmedAt,
+      trackingNumber: order.trackingNumber,
+      carrierStatusRaw: order.carrierStatusRaw,
+      carrierKey: order.carrierKey,
     }
   }
 
@@ -3387,6 +3393,12 @@ export function OrdersRichPage() {
       }
       if (res.appliedStatus === 'AWAITING_STOCK' && status === 'confirmed') {
         setBulkNotice(t('ordersUi.movedToAwaitingStock'))
+      }
+      if (status === 'cancelled' && res.appliedStatus === 'RETURN_IN_TRANSIT') {
+        setBulkNotice(t('ordersUi.cancelIntigoReturnKept'))
+      }
+      if (status === 'cancelled' && res.appliedStatus && res.appliedStatus !== 'CANCELLED' && res.appliedStatus !== 'RETURN_IN_TRANSIT') {
+        setBulkNotice(t('ordersUi.cancelIntigoTransitKept'))
       }
       void loadOrders({ silent: true })
     } catch (err) {
@@ -7033,6 +7045,8 @@ export function OrdersRichPage() {
               scanLock: o.scanLock,
               trackingNumber: o.trackingNumber,
               shipmentSyncedAt: o.shipmentSyncedAt,
+              carrierKey: o.carrierKey,
+              carrierStatusRaw: o.carrierStatusRaw,
               products: o.products,
             }),
           )}
@@ -7052,7 +7066,11 @@ export function OrdersRichPage() {
               } else {
                 await runBulkStatus(ids, 'CANCELLED', undefined, result.reason)
               }
-              if (result.cancelShipmentIds.length) await shipCancelSelected(result.cancelShipmentIds)
+              const localCancelIds = result.cancelShipmentIds.filter((id) => {
+                const row = orders.find((o) => o.internalId === id)
+                return !row || !isIntigoCarrier(row)
+              })
+              if (localCancelIds.length) await shipCancelSelected(localCancelIds)
               setCancelDraft(null)
             } finally {
               setCancelBusy(false)

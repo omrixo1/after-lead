@@ -20,6 +20,12 @@ import {
   stockReleaseLines,
   type CancelReasonCode,
 } from './cancel-order-model'
+import {
+  classifyIntigoCancel,
+  intigoCancelOutcomeKey,
+  isIntigoCarrier,
+  parseIntigoStatusCode,
+} from './intigo-cancel-policy'
 
 export type CancelOrderTarget = {
   id: string
@@ -29,6 +35,8 @@ export type CancelOrderTarget = {
   scanLock?: { by: string | null } | null
   trackingNumber?: string | null
   shipmentSyncedAt?: string | null
+  carrierKey?: string | null
+  carrierStatusRaw?: string | null
   products: Array<{ name: string; qty: number; nonPhysical?: boolean }>
 }
 
@@ -64,19 +72,31 @@ export function CancelOrderDialog({
     setTried(false)
   }, [open])
 
-  const atCarrier = orders.filter(parcelAtCarrier)
+  const intigoOrders = orders.filter(
+    (o) => isIntigoCarrier(o) && Boolean(o.trackingNumber?.trim() || o.shipmentSyncedAt),
+  )
+  const atCarrier = orders.filter((o) => parcelAtCarrier(o) && !intigoOrders.includes(o))
   const locked = orders.filter((o) => o.scanLock)
   const stockLines = orders
     .filter((o) => stockHeldStatus(o.status))
     .map((o) => stockReleaseLines(o.products))
     .filter(Boolean)
+  const intigoPolicies = intigoOrders.map((o) => classifyIntigoCancel(parseIntigoStatusCode(o.carrierStatusRaw)))
+  const intigoBlocked = intigoPolicies.some((p) => !p.cancellable)
+  const intigoWarehouse = intigoPolicies.some((p) => p.kind === 'warehouse')
 
   const consequences = useMemo(() => {
     const items: string[] = []
     if (stockLines.length) items.push(t('ordersUi.cancelStockReleased', { lines: stockLines.join(' · ') }))
     if (locked.length) items.push(t('ordersUi.cancelScanLock'))
+    for (const policy of intigoPolicies) {
+      if (policy.kind === 'pickup') items.push(t('ordersUi.cancelIntigoPickup'))
+      else if (policy.kind === 'warehouse') items.push(t('ordersUi.cancelIntigoWarehouse'))
+      else if (policy.kind === 'transit') items.push(t('ordersUi.cancelIntigoTransit'))
+      else items.push(t('ordersUi.cancelIntigoBlocked', { reason: t(intigoCancelOutcomeKey(policy)) }))
+    }
     return items
-  }, [locked.length, stockLines, t])
+  }, [intigoPolicies, locked.length, stockLines, t])
 
   const title =
     orders.length > 1
@@ -104,8 +124,8 @@ export function CancelOrderDialog({
       tone="danger"
       size="md"
       loading={busy}
-      confirmDisabled={busy}
-      confirmLabel={t('orderActions.cancel')}
+      confirmDisabled={busy || intigoBlocked}
+      confirmLabel={intigoWarehouse ? t('orders.intigo.cancelConfirmReturn') : t('orderActions.cancel')}
       cancelLabel={t('common.cancel')}
       onConfirm={submit}
     >

@@ -167,6 +167,23 @@ describe('getOrderActions', () => {
     }
   })
 
+  it('Intigo 2xxx shipped: cancel is available; 4xxx is not', () => {
+    expect(
+      ids('shipped', 'OWNER', {
+        carrierKey: 'intigo',
+        trackingNumber: 'NID-1',
+        carrierStatusRaw: '2004',
+      }),
+    ).toContain('cancel')
+    expect(
+      ids('delivering', 'OWNER', {
+        carrierKey: 'intigo',
+        trackingNumber: 'NID-1',
+        carrierStatusRaw: '4000',
+      }),
+    ).not.toContain('cancel')
+  })
+
   it('delivered: retour ou échange', () => {
     expect(ids('delivered', 'AGENT')).toEqual([
       'request_return',
