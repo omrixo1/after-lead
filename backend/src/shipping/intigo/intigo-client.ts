@@ -7,6 +7,7 @@ import {
   type IntigoParcelByName,
   type IntigoParcelDetail,
   type IntigoParcelListItem,
+  type IntigoParcelListPage,
   type IntigoPaymentRequest,
   type IntigoPickupAddress,
   type IntigoRegionItem,
@@ -200,12 +201,30 @@ export class IntigoClient {
     }
   }
 
-  async searchParcels(search: string): Promise<IntigoParcelListItem[]> {
-    const body = await this.call<{ parcels?: IntigoParcelListItem[] }>(
-      'GET',
-      `/api/v3/parcels/?search=${encodeURIComponent(search)}&page_size=20`,
-    )
-    return body.parcels ?? []
+  async listParcels(opts: {
+    search?: string
+    page?: number
+    pageSize?: number
+  }): Promise<IntigoParcelListPage> {
+    const page = Math.max(1, Math.trunc(opts.page ?? 1))
+    const pageSize = Math.min(100, Math.max(1, Math.trunc(opts.pageSize ?? 100)))
+    const params = new URLSearchParams()
+    if (opts.search?.trim()) params.set('search', opts.search.trim())
+    params.set('page', String(page))
+    params.set('page_size', String(pageSize))
+    const body = await this.call<{
+      parcels?: IntigoParcelListItem[]
+      pagination?: IntigoParcelListPage['pagination']
+    }>('GET', `/api/v3/parcels/?${params.toString()}`)
+    return {
+      parcels: body.parcels ?? [],
+      pagination: body.pagination ?? { page, page_size: pageSize },
+    }
+  }
+
+  async searchParcels(search: string, page = 1, pageSize = 100): Promise<IntigoParcelListItem[]> {
+    const listed = await this.listParcels({ search, page, pageSize })
+    return listed.parcels
   }
 
   async getParcel(nid: string): Promise<IntigoParcelDetail> {
@@ -306,10 +325,18 @@ export class IntigoClient {
       accept_fee: acceptFee,
     })
     if (res.status === 402) {
-      throw new IntigoApiError(402, frenchIntigoError(402, res.body), res.body)
+      const mapped = intigoHttpError(402, res.body)
+      throw new IntigoApiError(402, mapped.message, res.body, mapped.messageCode, mapped.messageParams)
     }
     if (res.status >= 400) {
-      throw new IntigoApiError(res.status, frenchIntigoError(res.status, res.body), res.body)
+      const mapped = intigoHttpError(res.status, res.body)
+      throw new IntigoApiError(
+        res.status,
+        mapped.message,
+        res.body,
+        mapped.messageCode,
+        mapped.messageParams,
+      )
     }
     return res.body as { nid: string; message: string }
   }
@@ -334,6 +361,7 @@ export class IntigoClient {
     package_size?: number
     note?: string
     can_open?: boolean
+    cid?: string
     source: IntigoSource
   }) {
     return this.call<{ nid?: string; parcel?: { nid?: string }; message?: string }>(

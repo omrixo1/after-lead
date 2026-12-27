@@ -381,9 +381,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'رسوم إعادة المحاولة مطلوبة',
   },
   'shipping.intigoInsufficientBalance': {
-    fr: 'Solde Intigo insuffisant',
-    en: 'Insufficient Intigo balance',
-    ar: 'رصيد Intigo غير كافٍ',
+    fr: 'Solde Intigo insuffisant — les colis prépayés (prix 0) sont débités du solde. Rechargez le compte Intigo avant d’envoyer',
+    en: 'Insufficient Intigo balance — prepaid parcels (price 0) are charged against the balance. Top up the Intigo account before sending',
+    ar: 'رصيد Intigo غير كافٍ — الطرود المدفوعة مسبقاً (السعر 0) تُخصم من الرصيد. اشحن حساب Intigo قبل الإرسال',
   },
   'shipping.intigoBalanceBlock': {
     fr: '{carrier} : solde insuffisant — rechargez le compte Intigo avant d’envoyer',
@@ -394,6 +394,21 @@ export const SHIPPING_API_MESSAGES = {
     fr: 'Colis introuvable chez Intigo',
     en: 'Parcel not found at Intigo',
     ar: 'الطرد غير موجود لدى Intigo',
+  },
+  'shipping.intigoCityNotFound': {
+    fr: 'Ville / gouvernorat introuvable chez Intigo — vérifiez l’adresse de livraison',
+    en: 'City / governorate not found at Intigo — check the delivery address',
+    ar: 'المدينة / الولاية غير موجودة لدى Intigo — تحقق من عنوان التسليم',
+  },
+  'shipping.intigoDistrictNotFound': {
+    fr: 'Délégation introuvable chez Intigo — vérifiez la ville et l’adresse',
+    en: 'District not found at Intigo — check the city and address',
+    ar: 'المعتمدية غير موجودة لدى Intigo — تحقق من المدينة والعنوان',
+  },
+  'shipping.intigoStatusConflict': {
+    fr: 'Le statut du colis a changé chez Intigo — actualisation puis nouvel essai',
+    en: 'The parcel status changed at Intigo — refreshed, then retry',
+    ar: 'تغيّرت حالة الطرد لدى Intigo — تم التحديث ثم إعادة المحاولة',
   },
   'shipping.intigoDataRejected': {
     fr: 'Données refusées par Intigo',
@@ -454,6 +469,21 @@ export const SHIPPING_API_MESSAGES = {
     fr: 'Aucune adresse d’enlèvement associée à l’entrepôt — réglez le pickup dans les réglages Intigo',
     en: 'No pickup address linked to the warehouse — set the pickup in Intigo settings',
     ar: 'لا يوجد عنوان استلام مرتبط بالمستودع — اضبط الاستلام في إعدادات Intigo',
+  },
+  'shipping.intigoPickupNotConfigured': {
+    fr: 'Adresse de ramassage Intigo non configurée pour {warehouse}',
+    en: 'Intigo pickup address is not configured for {warehouse}',
+    ar: 'عنوان الاستلام لدى Intigo غير مضبوط لـ {warehouse}',
+  },
+  'shipping.intigoExchangeOriginalMissing': {
+    fr: 'Colis d’origine introuvable — l’échange Intigo exige le NID du colis livré',
+    en: 'Original parcel not found — an Intigo exchange needs the delivered parcel NID',
+    ar: 'الطرد الأصلي غير موجود — يتطلب التبديل لدى Intigo رقم NID للطرد المُسلَّم',
+  },
+  'shipping.intigoWebhookSecretRequired': {
+    fr: 'Jeton webhook Intigo requis — générez le secret avant d’activer les mises à jour',
+    en: 'Intigo webhook token required — generate the secret before enabling updates',
+    ar: 'رمز webhook لـ Intigo مطلوب — ولّد السر قبل تفعيل التحديثات',
   },
   'shipping.intigoAlreadyClosed': {
     fr: 'Colis déjà livré ou clôturé — modification impossible chez Intigo',

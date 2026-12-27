@@ -266,7 +266,11 @@ export type OrderDetail = OrderListItem & {
     stageName: string | null
     stageNameI18n?: StageNameI18n | null
     stageStatus?: OrderStatusApi | null
+    exchangeStatus?: number | null
+    exchangeStatusLabel?: string | null
   } | null
+  exchangeStatus?: number | null
+  exchangeStatusLabel?: string | null
   /** Embedded by GET /orders/:id — no follow-up /orders/phone-stats. */
   phoneStats?: { orders: number; delivered: number; returns: number } | null
   /** Embedded drawer stock strip — no follow-up /inventory/stock/preview. */

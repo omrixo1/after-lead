@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import type { CarrierAccount, Order } from '@prisma/client'
 import { carrierAddressLine } from '@afterlead/shared'
 
@@ -72,6 +72,33 @@ export class IntigoActionsService {
     })
   }
 
+  private rethrowIntigo(err: unknown): never {
+    if (err instanceof IntigoApiError && err.messageCode) {
+      const payload = {
+        message: err.message,
+        messageCode: err.messageCode,
+        ...(err.messageParams ? { messageParams: err.messageParams } : {}),
+      }
+      if (err.status === 409) throw new ConflictException(payload)
+      throw new BadRequestException(payload)
+    }
+    throw err
+  }
+
+  /** 409: refresh parcel status, then retry the action once. */
+  private async withConflictRetry<T>(
+    loaded: { order: Order; client: IntigoClient },
+    fn: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await fn()
+    } catch (err) {
+      if (!(err instanceof IntigoApiError) || err.status !== 409) throw err
+      await this.intigo.refreshOrder(loaded.order, loaded.client).catch(() => undefined)
+      return await fn()
+    }
+  }
+
   private async afterAction(
     tenantId: string,
     actor: IntigoActor,
@@ -89,8 +116,12 @@ export class IntigoActionsService {
 
   async cancel(tenantId: string, orderId: string, actor: IntigoActor, fetchImpl?: IntigoFetch) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
-    const res = await loaded.client.cancel(loaded.nid!)
-    return this.afterAction(tenantId, actor, 'cancel', res.message || 'Annulation demandée à Intigo', loaded)
+    try {
+      const res = await this.withConflictRetry(loaded, () => loaded.client.cancel(loaded.nid!))
+      return this.afterAction(tenantId, actor, 'cancel', res.message || 'Annulation demandée à Intigo', loaded)
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   async changeAddress(
@@ -103,8 +134,14 @@ export class IntigoActionsService {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     this.assertModifiable(loaded.order)
     const address = carrierAddressLine(input.address, loaded.order.shippingCity, loaded.order.shippingGov)
-    const res = await loaded.client.changeAddress(loaded.nid!, { ...input, address })
-    return this.afterAction(tenantId, actor, 'change_address', res.message || 'Adresse modifiée chez Intigo', loaded)
+    try {
+      const res = await this.withConflictRetry(loaded, () =>
+        loaded.client.changeAddress(loaded.nid!, { ...input, address }),
+      )
+      return this.afterAction(tenantId, actor, 'change_address', res.message || 'Adresse modifiée chez Intigo', loaded)
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   async changePhone(
@@ -120,8 +157,12 @@ export class IntigoActionsService {
     if (normalized.length !== 8) {
       throw new BadRequestException(apiMessage('shipping.invalidPhone8'))
     }
-    const res = await loaded.client.changePhone(loaded.nid!, normalized)
-    return this.afterAction(tenantId, actor, 'change_phone', res.message || 'Téléphone modifié chez Intigo', loaded)
+    try {
+      const res = await this.withConflictRetry(loaded, () => loaded.client.changePhone(loaded.nid!, normalized))
+      return this.afterAction(tenantId, actor, 'change_phone', res.message || 'Téléphone modifié chez Intigo', loaded)
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   async changePrice(
@@ -134,8 +175,14 @@ export class IntigoActionsService {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     this.assertModifiable(loaded.order)
     if (!Number.isFinite(price) || price < 0) throw new BadRequestException(apiMessage('shipping.invalidCodAmount'))
-    const res = await loaded.client.changePrice(loaded.nid!, Math.round(price * 1000) / 1000)
-    return this.afterAction(tenantId, actor, 'change_price', res.message || 'Montant COD modifié chez Intigo', loaded)
+    try {
+      const res = await this.withConflictRetry(loaded, () =>
+        loaded.client.changePrice(loaded.nid!, Math.round(price * 1000) / 1000),
+      )
+      return this.afterAction(tenantId, actor, 'change_price', res.message || 'Montant COD modifié chez Intigo', loaded)
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   /** Mise à jour complète — uniquement tant que le colis est en attente d’enlèvement (1000). */
@@ -156,14 +203,18 @@ export class IntigoActionsService {
     if (typeof next.destination_address === 'string' && !next.destination_address.trim()) {
       next.destination_address = carrierAddressLine('', loaded.order.shippingCity, loaded.order.shippingGov)
     }
-    const res = await loaded.client.patchParcel(loaded.nid!, next)
-    return this.afterAction(
-      tenantId,
-      actor,
-      'patch',
-      `Colis mis à jour chez Intigo (${(res.updated_fields ?? []).join(', ') || 'champs transmis'})`,
-      loaded,
-    )
+    try {
+      const res = await this.withConflictRetry(loaded, () => loaded.client.patchParcel(loaded.nid!, next))
+      return this.afterAction(
+        tenantId,
+        actor,
+        'patch',
+        `Colis mis à jour chez Intigo (${(res.updated_fields ?? []).join(', ') || 'champs transmis'})`,
+        loaded,
+      )
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   /**
@@ -180,7 +231,7 @@ export class IntigoActionsService {
   ) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     try {
-      const res = await loaded.client.relance(loaded.nid!, acceptFee)
+      const res = await this.withConflictRetry(loaded, () => loaded.client.relance(loaded.nid!, acceptFee))
       if (acceptFee) {
         await this.shippingCosts.recordRelanceFee(orderId, {
           apiFee: acceptedFee != null && Number.isFinite(acceptedFee) ? acceptedFee : null,
@@ -200,7 +251,7 @@ export class IntigoActionsService {
           ...apiMessage('shipping.intigoRelanceNeedsFee'),
         }
       }
-      throw err
+      this.rethrowIntigo(err)
     }
   }
 
@@ -212,8 +263,12 @@ export class IntigoActionsService {
     fetchImpl?: IntigoFetch,
   ) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
-    const res = await loaded.client.reportDelay(loaded.nid!, reason)
-    return this.afterAction(tenantId, actor, 'report_delay', res.message || 'Retard signalé à Intigo', loaded)
+    try {
+      const res = await this.withConflictRetry(loaded, () => loaded.client.reportDelay(loaded.nid!, reason))
+      return this.afterAction(tenantId, actor, 'report_delay', res.message || 'Retard signalé à Intigo', loaded)
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   async reroute(
@@ -233,8 +288,14 @@ export class IntigoActionsService {
     const phone = normalizeTnPhone8(input.client_phone)
     if (phone.length !== 8) throw new BadRequestException(apiMessage('shipping.invalidPhone8'))
     const address = carrierAddressLine(input.address, loaded.order.shippingCity, loaded.order.shippingGov)
-    const res = await loaded.client.reroute(loaded.nid!, { ...input, client_phone: phone, address })
-    return this.afterAction(tenantId, actor, 'reroute', res.message || 'Colis réacheminé par Intigo', loaded)
+    try {
+      const res = await this.withConflictRetry(loaded, () =>
+        loaded.client.reroute(loaded.nid!, { ...input, client_phone: phone, address }),
+      )
+      return this.afterAction(tenantId, actor, 'reroute', res.message || 'Colis réacheminé par Intigo', loaded)
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   /** Crée un colis d’échange à partir d’un colis livré. */
@@ -252,25 +313,33 @@ export class IntigoActionsService {
       (loaded.order.warehouseId ? settings.pickupByWarehouse[loaded.order.warehouseId] : undefined)
     if (pickupIndex == null) {
       throw new BadRequestException(
-        apiMessage('shipping.intigoNoPickupAddress'),
+        apiMessage('shipping.intigoPickupNotConfigured', {
+          warehouse: loaded.order.warehouseId ?? '—',
+        }),
       )
     }
     const shopUrl = settings.shopUrl ?? ''
-    const res = await loaded.client.exchange({
-      old_parcel_nid: loaded.nid!,
-      exchange_price: Math.round(input.exchange_price * 1000) / 1000,
-      description: input.description.slice(0, 500),
-      pickup_index: pickupIndex,
-      package_size: input.package_size ?? settings.packageSize,
-      source: this.intigo.sourceFor(shopUrl),
-    })
-    const newNid = res.nid ?? res.parcel?.nid ?? null
-    await this.event(loaded.order.id, 'exchange', `Colis d’échange créé chez Intigo${newNid ? ` (${newNid})` : ''}`)
-    await this.audit(tenantId, actor, 'intigo.exchange', 'Colis d’échange créé chez Intigo', loaded.order.id, {
-      nid: loaded.nid,
-      exchangeNid: newNid,
-    })
-    return { ok: true as const, exchangeNid: newNid, message: res.message || 'Colis d’échange créé chez Intigo' }
+    try {
+      const res = await this.withConflictRetry(loaded, () =>
+        loaded.client.exchange({
+          old_parcel_nid: loaded.nid!,
+          exchange_price: Math.round(input.exchange_price * 1000) / 1000,
+          description: input.description.slice(0, 500),
+          pickup_index: pickupIndex,
+          package_size: input.package_size ?? settings.packageSize,
+          source: this.intigo.sourceFor(shopUrl),
+        }),
+      )
+      const newNid = res.nid ?? res.parcel?.nid ?? null
+      await this.event(loaded.order.id, 'exchange', `Colis d’échange créé chez Intigo${newNid ? ` (${newNid})` : ''}`)
+      await this.audit(tenantId, actor, 'intigo.exchange', 'Colis d’échange créé chez Intigo', loaded.order.id, {
+        nid: loaded.nid,
+        exchangeNid: newNid,
+      })
+      return { ok: true as const, exchangeNid: newNid, message: res.message || 'Colis d’échange créé chez Intigo' }
+    } catch (err) {
+      this.rethrowIntigo(err)
+    }
   }
 
   /** Modification adresse / téléphone / montant : statut Intigo < 5000. */

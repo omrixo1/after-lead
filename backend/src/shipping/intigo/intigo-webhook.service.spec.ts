@@ -35,6 +35,21 @@ describe('IntigoWebhookService.ingest (happy path, mocked)', () => {
     )
   }
 
+  it('rejects unsigned calls (accepted=false → 401)', async () => {
+    const prisma = {
+      carrierAccount: {
+        findFirst: jest.fn(async () => account),
+        update: jest.fn(),
+      },
+      intigoWebhookEvent: { create: jest.fn() },
+    }
+    const svc = buildService(prisma)
+    const body = Buffer.from('{"data":{"nid":"N1","new_status":2000}}')
+    const unsigned = await svc.ingest(account.id, body, undefined)
+    expect(unsigned.accepted).toBe(false)
+    expect(prisma.intigoWebhookEvent.create).not.toHaveBeenCalled()
+  })
+
   it('rejects bad signature (accepted=false → 401)', async () => {
     const prisma = {
       carrierAccount: {

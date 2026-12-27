@@ -22,6 +22,7 @@ import {
   type IntigoSettings,
 } from './intigo-settings'
 import { mapIntigoStatus } from './intigo-status-map'
+import { intigoCidForOrder, intigoExchangeRawStatus } from './intigo-cid'
 import { matchCityToGovernorate } from './intigo-regions'
 import {
   pickupSummaryLine,
@@ -740,7 +741,7 @@ export class IntigoService {
           bundleComponents?: Array<{ qty?: number; title?: string }>
         }>)
       : []
-    const description =
+    const products =
       lines
         .map((l) => {
           const base = (l.catalogTitle ?? l.title ?? '').trim() || 'Article'
@@ -755,12 +756,14 @@ export class IntigoService {
           return `${qty}× ${base}`
         })
         .filter((s) => s.trim() !== '×')
-        .join(', ')
-        .slice(0, 500) || 'Colis'
+        .join(', ') || 'Colis'
+    const shopRef = (order.externalNumber ?? '').trim()
+    const description = (shopRef ? `Cmd ${shopRef} — ${products}` : products).slice(0, 500)
     // Same COD as labels/manifests (default fee when shippingFee is 0) — never raw order.total alone.
     const cod = order.isCod ? orderCod(order).total : 0
     const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
     const remark = courierRemark(order.deliveryNote, order.deliveryNotBefore)
+    const additional = [shopRef ? `Commande ${shopRef}` : '', remark].filter(Boolean).join(' — ')
     return {
       recipient_name: order.customerName,
       phone1: normalizeTnPhone8(order.customerPhone),
@@ -772,11 +775,10 @@ export class IntigoService {
       price: Math.round(cod * 1000) / 1000,
       package_size: settings.packageSize,
       description,
-      ...(remark ? { additional_info: remark.slice(0, 500) } : {}),
+      ...(additional ? { additional_info: additional.slice(0, 500) } : {}),
       can_open: order.packageOpen ?? true,
-      is_exchange: Boolean(order.exchangeOfOrderId),
       ...(pickupIndex != null ? { pickup_index: pickupIndex } : {}),
-      cid: order.externalNumber ?? order.id,
+      cid: intigoCidForOrder(order.id),
       source,
     }
   }
@@ -796,6 +798,14 @@ export class IntigoService {
     const client = this.clientFor(account, args.fetchImpl)
     const outcomes = new Map<string, IntigoCreateOutcome>()
     const pending: OrderForParcel[] = []
+    const warehouseIds = [...new Set(orders.map((o) => o.warehouseId).filter((id): id is string => Boolean(id)))]
+    const warehouses = warehouseIds.length
+      ? await this.prisma.warehouse.findMany({
+          where: { tenantId: account.tenantId, id: { in: warehouseIds } },
+          select: { id: true, name: true },
+        })
+      : []
+    const warehouseName = new Map(warehouses.map((w) => [w.id, w.name]))
 
     for (const order of orders) {
       const gov = (order.shippingGov ?? '').trim()
@@ -824,11 +834,24 @@ export class IntigoService {
         continue
       }
       // Only a real Intigo NID counts — After Lead AL… numbers must never short-circuit create.
+      // Parcels already created with the old cid keep the stored NID (no lookup).
       if (order.trackingNumber && !isAfterLeadTracking(order.trackingNumber)) {
         outcomes.set(order.id, {
           ok: true,
           trackingNumber: order.trackingNumber,
           districtFallback: null,
+        })
+        continue
+      }
+      const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+      if (pickupIndex == null) {
+        const name = (order.warehouseId && warehouseName.get(order.warehouseId)) || order.warehouseId || '—'
+        const msg = apiMessage('shipping.intigoPickupNotConfigured', { warehouse: name })
+        outcomes.set(order.id, {
+          ok: false,
+          error: msg.message,
+          messageCode: msg.messageCode,
+          messageParams: msg.messageParams,
         })
         continue
       }
@@ -857,8 +880,14 @@ export class IntigoService {
       pending.push(order)
     }
 
-    for (let i = 0; i < pending.length; i += 50) {
-      const chunk = pending.slice(i, i + 50)
+    const exchangePending = pending.filter((o) => Boolean(o.exchangeOfOrderId))
+    const batchPending = pending.filter((o) => !o.exchangeOfOrderId)
+    for (const order of exchangePending) {
+      outcomes.set(order.id, await this.createExchangeParcel(account, order, client, settings))
+    }
+
+    for (let i = 0; i < batchPending.length; i += 50) {
+      const chunk = batchPending.slice(i, i + 50)
       const shopUrl = await this.shopUrlForOrder(chunk[0]!, settings.shopUrl ?? null)
       const source = this.sourceFor(shopUrl)
       const items = chunk.map((o) => this.buildParcelItem(o, settings, source))
@@ -941,12 +970,80 @@ export class IntigoService {
     return outcomes
   }
 
-  /** Retrouve le nid d’un colis déjà créé via son `cid` (= référence commande). */
-  async findByCid(client: IntigoClient, order: Pick<OrderForParcel, 'externalNumber' | 'id'>): Promise<string | null> {
-    const cid = order.externalNumber ?? order.id
-    const rows = await client.searchParcels(cid)
-    const hit = rows.find((r) => (r.cid ?? '') === cid) ?? rows[0]
-    return hit?.nid ?? null
+  /** Exact `cid` match only — never fall back to the first search row. Pages at 100. */
+  async findByCid(client: IntigoClient, order: Pick<OrderForParcel, 'id'>): Promise<string | null> {
+    const cid = intigoCidForOrder(order.id)
+    const maxPages = 20
+    const scan = async (search?: string): Promise<string | null> => {
+      for (let page = 1; page <= maxPages; page += 1) {
+        const listed = await client.listParcels({ search, page, pageSize: 100 })
+        const hit = listed.parcels.find((r) => (r.cid ?? '') === cid)
+        if (hit?.nid) return hit.nid
+        const totalPages = listed.pagination.total_pages
+        if (listed.parcels.length === 0) return null
+        if (totalPages != null && page >= totalPages) return null
+        if (listed.parcels.length < 100) return null
+      }
+      return null
+    }
+    return scan(cid)
+  }
+
+  private async createExchangeParcel(
+    account: CarrierAccount,
+    order: OrderForParcel,
+    client: IntigoClient,
+    settings: IntigoSettings,
+  ): Promise<IntigoCreateOutcome> {
+    const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+    if (pickupIndex == null) {
+      const msg = apiMessage('shipping.intigoPickupNotConfigured', {
+        warehouse: order.warehouseId ?? '—',
+      })
+      return { ok: false, error: msg.message, messageCode: msg.messageCode, messageParams: msg.messageParams }
+    }
+    const original = order.exchangeOfOrderId
+      ? await this.prisma.order.findFirst({
+          where: { id: order.exchangeOfOrderId, tenantId: order.tenantId },
+          select: { trackingNumber: true },
+        })
+      : null
+    const oldNid = original?.trackingNumber?.trim() ?? ''
+    if (!oldNid || isAfterLeadTracking(oldNid)) {
+      const msg = apiMessage('shipping.intigoExchangeOriginalMissing')
+      return { ok: false, error: msg.message, messageCode: msg.messageCode }
+    }
+    const shopUrl = await this.shopUrlForOrder(order, settings.shopUrl ?? null)
+    const item = this.buildParcelItem(order, settings, this.sourceFor(shopUrl))
+    const price = order.isCod ? orderCod(order).total : 0
+    try {
+      const res = await client.exchange({
+        old_parcel_nid: oldNid,
+        exchange_price: Math.round(price * 1000) / 1000,
+        description: item.description ?? 'Colis',
+        pickup_index: pickupIndex,
+        package_size: settings.packageSize,
+        note: item.additional_info,
+        can_open: order.packageOpen ?? true,
+        cid: intigoCidForOrder(order.id),
+        source: this.sourceFor(shopUrl),
+      })
+      const nid = res.nid ?? res.parcel?.nid ?? null
+      if (!nid) {
+        const msg = apiMessage('shipping.intigoIncompleteResponse')
+        return { ok: false, error: msg.message, messageCode: msg.messageCode }
+      }
+      return { ok: true, trackingNumber: nid, districtFallback: null }
+    } catch (err) {
+      if (err instanceof IntigoApiError) {
+        return {
+          ok: false,
+          error: err.message,
+          messageCode: err.messageCode,
+        }
+      }
+      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+    }
   }
 
   /** Applique l’issue d’une création à la commande (tracking, fallback, erreur). */
@@ -1078,8 +1175,8 @@ export class IntigoService {
   // ————————————————— Polling des statuts —————————————————
 
   /**
-   * Safety-net poll: only when webhooks are silent and parcels have had no
-   * inbox event for 24 h. Cadence defaults to 6 h (settings.pollingMinutes).
+   * Poll parcels in active statuses every 60 min (settings.pollingMinutes, default 60).
+   * Webhooks stay primary; polling is not skipped just because a webhook arrived recently.
    */
   async pollDueAccounts(
     fetchImpl?: IntigoFetch,
@@ -1094,14 +1191,10 @@ export class IntigoService {
       : all
     let polled = 0
     const now = Date.now()
-    const WEBHOOK_SILENT_MS = 6 * 60 * 60 * 1000
     for (const account of accounts) {
       const settings = this.settingsOf(account)
       const last = settings.lastPolledAt ? new Date(settings.lastPolledAt).getTime() : 0
       if (now - last < settings.pollingMinutes * 60_000) continue
-      // Skip if webhooks are healthy (event within 6 h).
-      const lastWh = account.lastWebhookAt?.getTime() ?? 0
-      if (lastWh && now - lastWh < WEBHOOK_SILENT_MS) continue
       try {
         await this.pollAccount(account, fetchImpl)
         polled += 1
@@ -1116,25 +1209,23 @@ export class IntigoService {
 
   async pollAccount(account: CarrierAccount, fetchImpl?: IntigoFetch): Promise<{ checked: number; changed: number }> {
     const client = this.clientFor(account, fetchImpl)
-    const staleBefore = new Date(Date.now() - 24 * 60 * 60 * 1000)
-    // Parcels with a recent webhook event for their NID are skipped (webhook is source of truth).
-    const recentNids = await this.prisma.intigoWebhookEvent.findMany({
-      where: { accountId: account.id, createdAt: { gte: staleBefore } },
-      select: { nid: true },
-      distinct: ['nid'],
-    })
-    const recentSet = new Set(recentNids.map((r) => r.nid))
     const orders = await this.prisma.order.findMany({
       where: {
         tenantId: account.tenantId,
         carrierAccountId: account.id,
         trackingNumber: { not: null },
-        status: { in: ACTIVE_POLL_STATUSES },
+        OR: [
+          { status: { in: ACTIVE_POLL_STATUSES } },
+          {
+            status: OrderStatus.DELIVERED,
+            shipmentEvents: { some: { source: INTIGO_KEY, rawStatus: { startsWith: 'exchange:' } } },
+          },
+        ],
       },
       take: 1000,
       orderBy: { carrierUpdatedAt: 'asc' },
     })
-    const due = orders.filter((o) => o.trackingNumber && !recentSet.has(o.trackingNumber))
+    const due = orders.filter((o) => o.trackingNumber)
     let changed = 0
     for (let i = 0; i < due.length; i += 200) {
       const chunk = due.slice(i, i + 200)
@@ -1146,7 +1237,8 @@ export class IntigoService {
         const item = byNid.get(order.trackingNumber!)
         if (!item || !item.found || item.status == null) continue
         const previous = order.carrierStatusRaw ? Number(order.carrierStatusRaw) : null
-        if (previous === item.status) continue
+        const deliveredExchange = item.status === 5000 && order.status === OrderStatus.DELIVERED
+        if (previous === item.status && !deliveredExchange) continue
         changed += 1
         await this.applyPolledStatus(account, order, item.status, item.status_label, client)
       }
@@ -1191,20 +1283,41 @@ export class IntigoService {
     // Historique détaillé + métriques (tentatives, frais) sur changement.
     const since = order.carrierUpdatedAt
     const [history, detail] = await Promise.all([
-      client.getHistory(order.trackingNumber!).catch(() => []),
+      client.getHistory(order.trackingNumber!).catch(() => [] as Awaited<ReturnType<IntigoClient['getHistory']>>),
       client.getParcel(order.trackingNumber!).catch(() => null),
     ])
     for (const entry of history) {
       const ts = (entry as { timestamp?: string; date?: string }).timestamp ??
         (entry as { date?: string }).date
       if (since && ts && new Date(ts).getTime() <= since.getTime()) continue
-      const entryStatus = (entry.data as { status?: unknown } | undefined)?.status
+      const data = entry.data as
+        | { status?: unknown; exchange_status?: unknown; exchange_status_label?: unknown }
+        | undefined
+      const exchangeCode = data?.exchange_status != null ? Number(data.exchange_status) : NaN
+      if (Number.isFinite(exchangeCode)) {
+        const label =
+          typeof data?.exchange_status_label === 'string' && data.exchange_status_label
+            ? data.exchange_status_label
+            : historyMessage(entry)
+        await this.recordShipmentEvent(
+          order.id,
+          intigoExchangeRawStatus(exchangeCode),
+          order.status === OrderStatus.DELIVERED ? OrderStatus.DELIVERED : mapped.status,
+          label,
+        )
+        continue
+      }
+      const entryStatus = data?.status
       await this.recordShipmentEvent(
         order.id,
         entryStatus != null ? String(entryStatus) : entry.type ?? 'history',
         mapped.status,
         historyMessage(entry),
       )
+    }
+
+    if (detail) {
+      await this.recordExchangeReturn(order, detail)
     }
 
     await this.prisma.order.update({
@@ -1223,7 +1336,11 @@ export class IntigoService {
       await this.shippingCosts.applyApiDeliveryFee(order.id, detail.delivery_fee)
     }
 
-    if (mapped.status !== order.status) {
+    // Exchange / collect stay 5000 once delivered — never move the order off DELIVERED for the return trip.
+    const keepDelivered =
+      order.status === OrderStatus.DELIVERED &&
+      (code === 5000 || Boolean(detail?.is_exchange) || Boolean(detail?.is_collect))
+    if (!keepDelivered && mapped.status !== order.status) {
       const targetStageId = await this.stageMappings.resolveStageId(
         account.tenantId,
         account.id,
@@ -1239,6 +1356,34 @@ export class IntigoService {
         targetStageId,
       })
     }
+  }
+
+  /** Persist the returning item’s exchange_status without changing 5000 / DELIVERED. */
+  private async recordExchangeReturn(
+    order: Order,
+    detail: {
+      is_exchange?: boolean
+      is_collect?: boolean
+      exchange_status?: number | null
+      exchange_status_label?: string | null
+    },
+  ): Promise<void> {
+    const isReturnTrip = Boolean(detail.is_exchange || detail.is_collect || detail.exchange_status != null)
+    if (!isReturnTrip) return
+    const code = detail.exchange_status
+    if (code == null || !Number.isFinite(Number(code))) {
+      await this.recordShipmentEvent(order.id, intigoExchangeRawStatus(0), OrderStatus.DELIVERED, 'Échange')
+      return
+    }
+    const label = (detail.exchange_status_label ?? '').trim() || `Échange ${code}`
+    const raw = intigoExchangeRawStatus(Number(code))
+    const last = await this.prisma.shipmentEvent.findFirst({
+      where: { orderId: order.id, source: INTIGO_KEY, rawStatus: { startsWith: 'exchange:' } },
+      orderBy: { createdAt: 'desc' },
+      select: { rawStatus: true, message: true },
+    })
+    if (last?.rawStatus === raw && last.message === label) return
+    await this.recordShipmentEvent(order.id, raw, OrderStatus.DELIVERED, label)
   }
 
   /** Journalise un événement d’expédition (source Intigo). */

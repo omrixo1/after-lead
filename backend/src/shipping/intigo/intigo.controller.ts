@@ -107,6 +107,7 @@ export class IntigoController {
       }
     }
     const fresh = await this.intigo.requireAccount(tenantId, account.id)
+    const health = await this.webhooks.webhookHealth(fresh)
     return {
       connected: true as const,
       accountId: account.id,
@@ -122,8 +123,17 @@ export class IntigoController {
         hasSecret: Boolean(account.webhookSecretEnc),
         lastWebhookAt: account.lastWebhookAt?.toISOString() ?? null,
         warning: resolved.warning,
+        activeParcels: health.activeParcels,
+        stale: health.stale,
       },
     }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/webhook-test')
+  async testWebhook(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.webhooks.testWebhook(tenantId, id)
   }
 
   @RequirePermission('delivery.manage')

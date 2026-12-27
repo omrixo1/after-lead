@@ -93,6 +93,15 @@ export type IntigoParcelDetail = {
   delivery_attempts: number
   is_delivered: boolean
   is_return: boolean
+  is_exchange?: boolean
+  is_collect?: boolean
+  exchange_status?: number | null
+  exchange_status_label?: string | null
+}
+
+export type IntigoParcelListPage = {
+  parcels: IntigoParcelListItem[]
+  pagination: { total?: number; page?: number; page_size?: number; total_pages?: number }
 }
 
 export type IntigoHistoryEntry = {
@@ -161,9 +170,28 @@ export function intigoHttpError(
     }
   }
   if (status === 404) {
+    const hay = `${fromBody ?? ''} ${typeof body === 'string' ? body : JSON.stringify(body ?? {})}`.toLowerCase()
+    if (/d[ée]l[ée]gation|district/.test(hay)) {
+      return {
+        message: formatApiText({ code: 'shipping.intigoDistrictNotFound' }, 'fr'),
+        messageCode: 'shipping.intigoDistrictNotFound',
+      }
+    }
+    if (/ville|city|quartier|neighborhood|gouvernorat/.test(hay)) {
+      return {
+        message: formatApiText({ code: 'shipping.intigoCityNotFound' }, 'fr'),
+        messageCode: 'shipping.intigoCityNotFound',
+      }
+    }
     return {
       message: fromBody ?? formatApiText({ code: 'shipping.intigoParcelNotFound' }, 'fr'),
       messageCode: 'shipping.intigoParcelNotFound',
+    }
+  }
+  if (status === 409) {
+    return {
+      message: formatApiText({ code: 'shipping.intigoStatusConflict' }, 'fr'),
+      messageCode: 'shipping.intigoStatusConflict',
     }
   }
   if (status === 422) {

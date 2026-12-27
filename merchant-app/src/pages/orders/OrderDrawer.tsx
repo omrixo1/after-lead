@@ -150,6 +150,11 @@ type TabId = 'summary' | 'history'
 
 const PREPACK_STATUSES = new Set(['confirmed', 'stock', 'parcel', 'packing', 'ready'])
 
+function isIntigoPickupMissing(reason: string | null | undefined): boolean {
+  if (!reason) return false
+  return /ramassage Intigo|pickup address is not configured|عنوان الاستلام لدى Intigo/i.test(reason)
+}
+
 /** Floating order sheet chrome (class tokens only — never user-facing copy). */
 /** Overrides Sheet’s inset-y-0 / h-full / right-0 via tailwind-merge (no inset-y-auto — it drops top/bottom). */
 const SHEET_POS = 'top-2 bottom-2 end-2 right-2 h-auto max-h-[calc(100%-1rem)]'
@@ -929,6 +934,14 @@ export function OrderDrawer({
                       {t('orders.prepare.reconnectShop')}
                     </Link>
                   ) : null}
+                  {isIntigoPickupMissing(order.shipmentLastError) ? (
+                    <Link
+                      to="/app/settings/livraison/intigo"
+                      className="font-medium underline underline-offset-2"
+                    >
+                      {t('orderDrawer.intigoPickupSettings')}
+                    </Link>
+                  ) : null}
                 </div>
               ) : null}
 
@@ -1432,6 +1445,9 @@ export function OrderDrawer({
                             districtFallback={detail?.carrierDistrictFallback ?? null}
                             deliveryFee={detail?.deliveryFee ?? null}
                             deliveryAttempts={detail?.deliveryAttempts ?? 0}
+                            exchangeStatusLabel={
+                              detail?.exchangeStatusLabel ?? detail?.carrierStatus?.exchangeStatusLabel ?? null
+                            }
                             onDone={onCarrierActionDone}
                           />
                         </div>

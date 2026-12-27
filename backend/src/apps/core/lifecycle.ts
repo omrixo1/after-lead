@@ -527,6 +527,7 @@ export const LIFECYCLE_EDGES: readonly LifecycleEdge[] = [
   { from: 'OUT_FOR_DELIVERY', to: 'DELIVERY_FAILED', actors: road },
   { from: 'OUT_FOR_DELIVERY', to: 'RETURN_IN_TRANSIT', actors: road },
   { from: 'OUT_FOR_DELIVERY', to: 'POSTPONED', actors: road },
+  { from: 'OUT_FOR_DELIVERY', to: 'CANCELLED', actors: ['carrier', 'fulfillment', 'system'] },
   { from: 'DELIVERY_FAILED', to: 'OUT_FOR_DELIVERY', actors: road },
   { from: 'DELIVERY_FAILED', to: 'RETURN_IN_TRANSIT', actors: road },
   { from: 'DELIVERY_FAILED', to: 'DELIVERED', actors: road },

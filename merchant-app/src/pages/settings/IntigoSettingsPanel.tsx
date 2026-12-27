@@ -15,6 +15,7 @@ import {
   fetchIntigoPaymentRequests,
   fetchIntigoRegions,
   generateIntigoWebhookSecret,
+  testIntigoWebhook,
   patchIntigoSettings,
   syncIntigoPickups,
   syncIntigoRegions,
@@ -295,6 +296,15 @@ export function IntigoSettingsPanel() {
     })
   }
 
+  function onTestWebhook() {
+    if (!token || !account) return
+    void run(async () => {
+      const res = await testIntigoWebhook(token, account.accountId)
+      if (res.ok) showSuccess(t('settings.integrations.intigo.webhookTestOk'))
+      else showError(res.reason || t('settings.integrations.intigo.webhookTestFail'))
+    })
+  }
+
   function onGenerateSecret() {
     if (!token || !account) return
     void run(async () => {
@@ -305,6 +315,8 @@ export function IntigoSettingsPanel() {
         hasSecret: true,
         lastWebhookAt: webhook?.lastWebhookAt ?? null,
         warning: (res.warning as IntigoWebhookInfo['warning']) ?? null,
+        activeParcels: webhook?.activeParcels,
+        stale: webhook?.stale,
       })
       showSuccess(t('settings.integrations.intigo.webhookSecretGenerated'))
     })
@@ -603,15 +615,29 @@ export function IntigoSettingsPanel() {
       ) : (
         <p className="text-body-sm text-neutral-400">{t('settings.integrations.intigo.webhookPasteLine')}</p>
       )}
+      {!webhook?.hasSecret ? (
+        <p className="text-body-sm text-amber-800 dark:text-amber-300">
+          {t('settings.integrations.intigo.webhookTokenRequired')}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {/* Step 3 cannot be Actif before step 1 (API key). */}
         {hasKey && webhook?.lastWebhookAt ? (
           <Chip tone="green">
-            ● {t('settings.integrations.intigo.webhookActive')} · {lastWebhookLabel(webhook.lastWebhookAt)}
+            ● {t('settings.integrations.intigo.webhookLastReceived', { when: lastWebhookLabel(webhook.lastWebhookAt) })}
           </Chip>
         ) : (
           <Chip tone="neutral">○ {t('settings.integrations.intigo.webhookWaiting')}</Chip>
         )}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!account || busy || !canManage || !webhook?.hasSecret}
+          onClick={onTestWebhook}
+        >
+          {t('settings.integrations.intigo.webhookTest')}
+        </Button>
         <span className="flex-1" />
         {webhook?.warning === 'public_unreachable_using_tunnel' || webhook?.warning === 'public_unreachable' ? (
           <Chip tone="amber" title={t('settings.integrations.intigo.tunnelTip')}>
@@ -619,6 +645,9 @@ export function IntigoSettingsPanel() {
           </Chip>
         ) : null}
       </div>
+      {webhook?.stale ? (
+        <Banner tone="warning" title={t('settings.integrations.intigo.webhookStale')} />
+      ) : null}
     </div>
   )
 
@@ -796,14 +825,18 @@ export function IntigoSettingsPanel() {
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
                 {hasKey && webhook?.lastWebhookAt ? (
                   <b className="text-body-md text-emerald-700 dark:text-emerald-400">
-                    ● {t('settings.integrations.intigo.webhookActive')}{' '}
-                    <span className="font-normal text-neutral-400">· {lastWebhookLabel(webhook.lastWebhookAt)}</span>
+                    ● {t('settings.integrations.intigo.webhookLastReceived', {
+                      when: lastWebhookLabel(webhook.lastWebhookAt),
+                    })}
                   </b>
                 ) : (
                   <b className="text-body-md text-neutral-500">
                     ○ {t('settings.integrations.intigo.webhookWaiting')}
                   </b>
                 )}
+                {webhook?.stale ? (
+                  <Banner tone="warning" title={t('settings.integrations.intigo.webhookStale')} />
+                ) : null}
                 <button
                   type="button"
                   className="text-button text-neutral-500 underline-offset-2 hover:underline"

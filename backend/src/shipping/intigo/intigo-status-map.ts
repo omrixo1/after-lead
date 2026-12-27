@@ -2,31 +2,41 @@ import { OrderStatus } from '@prisma/client'
 
 /**
  * Table de correspondance Intigo → statuts After Lead.
- *
- * Exact codes win over ranges. Known event types from Intigo webhooks:
- * - 1000 pickup_pending
- * - 2000 pending_delivery
- * - 2004 in_depot
- * - 3100 in_transit
- * - 4000 out_for_delivery
- * - 5000 delivered
- * - 6000 return_pending
- * - 6900 returned (« Retour reçu ») → RETURNED (restock)
+ * Partner V3.5.0 status table (api.intigo.net/docs). Exact codes win over ranges.
  */
 export const INTIGO_STATUS_EXACT: Record<number, { status: OrderStatus; label: string }> = {
   99: { status: OrderStatus.SHIPPED, label: 'Réacheminé' },
   1000: { status: OrderStatus.AT_FULFILLMENT, label: 'En attente d’enlèvement' },
+  1001: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1002: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1003: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1004: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1005: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1006: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1007: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
+  1008: { status: OrderStatus.AT_FULFILLMENT, label: 'Enlèvement en cours' },
   1100: { status: OrderStatus.CANCELLED, label: 'Enlèvement annulé' },
+  1101: { status: OrderStatus.CANCELLED, label: 'Annulation' },
+  1102: { status: OrderStatus.CANCELLED, label: 'Annulation' },
   2000: { status: OrderStatus.SHIPPED, label: 'En attente de livraison' },
   2001: { status: OrderStatus.DELIVERY_FAILED, label: 'Échec de livraison — à relancer' },
   2004: { status: OrderStatus.SHIPPED, label: 'Reçu en dépôt' },
-  2100: { status: OrderStatus.DELIVERY_FAILED, label: 'Échec de livraison — à relancer' },
+  /** Vérification — still in the delivery flow, not a delivery failure. */
+  2100: { status: OrderStatus.SHIPPED, label: 'En vérification' },
   3100: { status: OrderStatus.SHIPPED, label: 'En transit' },
+  3201: { status: OrderStatus.RETURN_IN_TRANSIT, label: 'Transfert retour' },
   4000: { status: OrderStatus.OUT_FOR_DELIVERY, label: 'En cours de livraison' },
   5000: { status: OrderStatus.DELIVERED, label: 'Livré' },
   6000: { status: OrderStatus.RETURN_IN_TRANSIT, label: 'Préparation retour' },
+  6001: { status: OrderStatus.RETURN_IN_TRANSIT, label: 'Retour prêt' },
+  6500: { status: OrderStatus.RETURN_IN_TRANSIT, label: 'Retour échange' },
   /** « Retour reçu » — must restock (not RETURN_IN_TRANSIT). */
   6900: { status: OrderStatus.RETURNED, label: 'Retour reçu' },
+  9000: { status: OrderStatus.CANCELLED, label: 'Annulé par le transporteur' },
+  9001: { status: OrderStatus.CANCELLED, label: 'Annulé par le transporteur' },
+  9002: { status: OrderStatus.CANCELLED, label: 'Annulé par le transporteur' },
+  9003: { status: OrderStatus.CANCELLED, label: 'Annulé par le transporteur' },
+  9004: { status: OrderStatus.CANCELLED, label: 'Annulé par le transporteur' },
 }
 
 export const INTIGO_STATUS_RANGES: Array<{
@@ -66,7 +76,15 @@ export function mapIntigoStatus(code: number | null | undefined): IntigoMappedSt
 /** Pickup pending at Intigo — livreur has not collected yet. */
 export const INTIGO_STATUS_PICKUP_PENDING = 1000
 
-/** True when the parcel has left « en attente d’enlèvement » (auto-Remis). */
+/** Pickup steps 1000–1008 and pickup cancellations 1100–1102. */
+export function intigoStillAwaitingPickup(status: number): boolean {
+  if (!Number.isFinite(status)) return false
+  if (status >= 1000 && status <= 1008) return true
+  if (status >= 1100 && status <= 1102) return true
+  return false
+}
+
+/** True when the parcel has left pickup (auto-Remis). False for 1000–1008 and 1100–1102. */
 export function intigoLeftPickupPending(newStatus: number): boolean {
-  return Number.isFinite(newStatus) && newStatus !== INTIGO_STATUS_PICKUP_PENDING && newStatus !== 1100
+  return Number.isFinite(newStatus) && !intigoStillAwaitingPickup(newStatus)
 }

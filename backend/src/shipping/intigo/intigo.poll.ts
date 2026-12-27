@@ -8,7 +8,7 @@ import { IntigoWebhookService } from './intigo-webhook.service'
 /**
  * Intigo status: webhooks are primary. This cron:
  * 1) drains the webhook inbox (async apply),
- * 2) runs a 6 h safety-net poll only when webhooks are silent.
+ * 2) polls parcels in active statuses every 60 min.
  */
 @Injectable()
 export class IntigoPollCron {

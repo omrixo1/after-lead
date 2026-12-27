@@ -3,6 +3,7 @@ import { IntigoService, translateBatchError } from './intigo.service'
 import { IntigoActionsService, parseRelanceFee } from './intigo-actions.service'
 import { mapIntigoStatus } from './intigo-status-map'
 import { intigoHttpError, normalizeTnPhone8 } from './intigo.types'
+import { parseIntigoSettings } from './intigo-settings'
 
 /**
  * Tests Intigo sur fixtures enregistrées — aucun appel réseau.
@@ -81,11 +82,12 @@ function prismaStub(orders: Array<Record<string, unknown>> = []) {
       findUnique: async ({ where }: { where: { id: string } }) =>
         where.id === ACCOUNT.id ? ACCOUNT : null,
       findFirst: async () => ACCOUNT,
+      findMany: async () => [ACCOUNT],
       update: async () => ACCOUNT,
     },
     order: {
       findMany: async () => orders,
-      findFirst: async () => orders[0] ?? null,
+      findFirst: async (_args?: { where?: { id?: string } }) => orders[0] ?? null,
       findUnique: async () => orders[0] ?? null,
       update: async (args: Record<string, unknown>) => {
         updates.push(args)
@@ -98,6 +100,10 @@ function prismaStub(orders: Array<Record<string, unknown>> = []) {
         events.push(args.data)
         return args.data
       },
+      findFirst: async () => null,
+    },
+    warehouse: {
+      findMany: async () => [{ id: 'wh-1', name: 'Principal' }],
     },
     auditLog: {
       create: async (args: { data: Record<string, unknown> }) => {
@@ -146,7 +152,7 @@ describe('Intigo mapping statuts', () => {
     expect(mapIntigoStatus(1100)).toMatchObject({ status: 'CANCELLED', known: true })
     expect(mapIntigoStatus(2001)).toMatchObject({ status: 'DELIVERY_FAILED', known: true })
     expect(mapIntigoStatus(2004)).toMatchObject({ status: 'SHIPPED', known: true })
-    expect(mapIntigoStatus(2100)).toMatchObject({ status: 'DELIVERY_FAILED', known: true })
+    expect(mapIntigoStatus(2100)).toMatchObject({ status: 'SHIPPED', known: true, label: 'En vérification' })
     expect(mapIntigoStatus(6000)).toMatchObject({ status: 'RETURN_IN_TRANSIT', known: true })
     expect(mapIntigoStatus(99)).toMatchObject({ status: 'SHIPPED', known: true })
   })
@@ -181,6 +187,14 @@ describe('Intigo HTTP errors (coded FR/EN/AR)', () => {
     expect(intigoHttpError(429, null).messageCode).toBe('shipping.intigoRateLimited')
     expect(intigoHttpError(503, null).messageCode).toBe('shipping.intigoUnavailable')
     expect(intigoHttpError(418, null).messageCode).toBe('shipping.intigoGenericError')
+    expect(intigoHttpError(404, { detail: 'Ville non trouvée' }).messageCode).toBe('shipping.intigoCityNotFound')
+    expect(intigoHttpError(404, { detail: 'Délégation non trouvée' }).messageCode).toBe(
+      'shipping.intigoDistrictNotFound',
+    )
+    expect(intigoHttpError(409, { detail: 'Parcel status changed' }).messageCode).toBe(
+      'shipping.intigoStatusConflict',
+    )
+    expect(intigoHttpError(402, null).message).toMatch(/prépayés|prix 0|solde/i)
   })
 })
 
@@ -200,11 +214,11 @@ describe('Intigo construction de colis', () => {
       district_name: 'La Marsa',
       price: 129.5,
       can_open: true,
-      is_exchange: false,
       pickup_index: 3,
-      cid: '#1042',
+      cid: 'AL-ord-1',
       source: { platform: 'afterlead', shop_url: 'boutique.tn' },
     })
+    expect(item.is_exchange).toBeUndefined()
     expect(
       svc.buildParcelItem(orderRow({ shippingAddress: '' }) as never, svc.settingsOf(ACCOUNT as never), {
         platform: 'afterlead',
@@ -213,7 +227,10 @@ describe('Intigo construction de colis', () => {
       }).destination_address,
     ).toBe('La Marsa, Tunis')
     expect(item.description).toContain('Robe été')
-    expect(item.additional_info).toBe('Appeler avant de passer')
+    expect(item.description).toContain('#1042')
+    expect(item.additional_info).toContain('#1042')
+    expect(item.additional_info).toContain('Appeler avant de passer')
+    expect(item.cid!.length).toBeLessThanOrEqual(50)
   })
 
   it('refuse les commandes sans gouvernorat ni ville (Bloquée, pas d’appel réseau)', async () => {
@@ -337,7 +354,10 @@ describe('Intigo plafond COD', () => {
     expect(blocked.get('ord-1')).toMatchObject({ ok: false })
     expect((blocked.get('ord-1') as { error: string }).error).toMatch(/COD élevé autorisé/)
 
-    const allowedAccount = { ...ACCOUNT, settingsJson: { allowHighCod: true } }
+    const allowedAccount = {
+      ...ACCOUNT,
+      settingsJson: { allowHighCod: true, pickupByWarehouse: { 'wh-1': 3 } },
+    }
     const { impl: implAllowed, calls: callsAllowed } = fetchReturning((url) => {
       if (url.includes('/parcels/?search=')) {
         return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total: 0 } })
@@ -367,7 +387,7 @@ describe('Intigo idempotence par cid', () => {
       if (url.includes('/parcels/?search=')) {
         return jsonResponse(200, {
           success: true,
-          parcels: [{ nid: 'NID-777', cid: '#1042', amount: 129.5, status: 1000, city: 'Tunis' }],
+          parcels: [{ nid: 'NID-777', cid: 'AL-ord-1', amount: 129.5, status: 1000, city: 'Tunis' }],
           pagination: { page: 1, total: 1 },
         })
       }
@@ -506,6 +526,144 @@ describe('Intigo idempotence par cid', () => {
     })
     expect(outcomes.get('ord-1')).toMatchObject({ ok: false })
   })
+
+  it('never adopts rows[0] when cid does not match exactly', async () => {
+    const first = orderRow()
+    const { impl, calls } = fetchReturning((url) => {
+      if (url.includes('/parcels/?')) {
+        return jsonResponse(200, {
+          success: true,
+          parcels: [{ nid: 'NID-WRONG', cid: 'OTHER', amount: 10, status: 1000, city: 'Tunis' }],
+          pagination: { page: 1, page_size: 100, total: 1, total_pages: 1 },
+        })
+      }
+      if (url.includes('/parcels/batch-by-name')) {
+        return jsonResponse(201, {
+          success: true,
+          total: 1,
+          created: 1,
+          failed: 0,
+          results: [{ index: 0, success: true, nid: 'NID-NEW', error: null, district_fallback: null }],
+        })
+      }
+      throw new Error(`URL inattendue ${url}`)
+    })
+    const svc = service(prismaStub().prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [first] as never,
+      fetchImpl: impl,
+    })
+    expect(outcomes.get('ord-1')).toEqual({ ok: true, trackingNumber: 'NID-NEW', districtFallback: null })
+    expect(calls.some((c) => c.url.includes('page_size=100'))).toBe(true)
+    expect(calls.some((c) => c.url.includes('batch-by-name'))).toBe(true)
+  })
+
+  it('pages search results until an exact cid match', async () => {
+    const first = orderRow()
+    const { impl, calls } = fetchReturning((url) => {
+      if (url.includes('/parcels/?') && url.includes('page=1')) {
+        return jsonResponse(200, {
+          success: true,
+          parcels: Array.from({ length: 100 }, (_, i) => ({
+            nid: `NID-P1-${i}`,
+            cid: `OTHER-${i}`,
+            status: 1000,
+          })),
+          pagination: { page: 1, page_size: 100, total: 101, total_pages: 2 },
+        })
+      }
+      if (url.includes('/parcels/?') && url.includes('page=2')) {
+        return jsonResponse(200, {
+          success: true,
+          parcels: [{ nid: 'NID-PAGE2', cid: 'AL-ord-1', status: 1000 }],
+          pagination: { page: 2, page_size: 100, total: 101, total_pages: 2 },
+        })
+      }
+      throw new Error(`Aucun batch attendu, reçu ${url}`)
+    })
+    const svc = service(prismaStub().prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [first] as never,
+      fetchImpl: impl,
+    })
+    expect(outcomes.get('ord-1')).toEqual({ ok: true, trackingNumber: 'NID-PAGE2', districtFallback: null })
+    expect(calls.some((c) => c.url.includes('page=2'))).toBe(true)
+  })
+
+  it('blocks create when the warehouse has no Intigo pickup mapping', async () => {
+    const order = orderRow({ warehouseId: 'wh-missing' })
+    const { impl, calls } = fetchReturning(() => {
+      throw new Error('no network expected')
+    })
+    const stub = prismaStub()
+    stub.prisma.warehouse.findMany = async () => [{ id: 'wh-missing', name: 'Dépôt Sfax' }]
+    const svc = service(stub.prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [order] as never,
+      fetchImpl: impl,
+    })
+    expect(calls).toHaveLength(0)
+    expect(outcomes.get('ord-1')).toMatchObject({
+      ok: false,
+      messageCode: 'shipping.intigoPickupNotConfigured',
+    })
+    expect((outcomes.get('ord-1') as { error: string }).error).toContain('Dépôt Sfax')
+  })
+})
+
+describe('Intigo échange via /parcels/exchange', () => {
+  it('creates exchange orders with POST /v3/parcels/exchange, not batch-by-name', async () => {
+    const original = orderRow({
+      id: 'ord-old',
+      trackingNumber: 'NID-OLD',
+      status: 'DELIVERED',
+    })
+    const exchange = orderRow({
+      id: 'ord-ex',
+      exchangeOfOrderId: 'ord-old',
+      externalNumber: '#2001',
+    })
+    const stub = prismaStub([original, exchange])
+    stub.prisma.order.findFirst = async (args?: { where?: { id?: string } }) => {
+      if (args?.where?.id === 'ord-old') return original
+      return exchange
+    }
+    const bodies: unknown[] = []
+    const { impl, calls } = fetchReturning((url, method) => {
+      if (url.includes('/parcels/?')) {
+        return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total_pages: 1 } })
+      }
+      if (method === 'POST' && url.includes('/parcels/exchange')) {
+        return jsonResponse(201, { success: true, nid: 'NID-EX' })
+      }
+      throw new Error(`URL inattendue ${url}`)
+    })
+    const origImpl = impl
+    const wrapped: typeof impl = async (input) => {
+      if (input.body) bodies.push(JSON.parse(input.body))
+      return origImpl(input)
+    }
+    const svc = service(stub.prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [exchange] as never,
+      fetchImpl: wrapped,
+    })
+    expect(calls.some((c) => c.url.includes('batch-by-name'))).toBe(false)
+    expect(calls.some((c) => c.url.includes('/parcels/exchange'))).toBe(true)
+    expect(outcomes.get('ord-ex')).toEqual({ ok: true, trackingNumber: 'NID-EX', districtFallback: null })
+    const payload = bodies.find((b) => b && typeof b === 'object' && 'old_parcel_nid' in (b as object)) as {
+      old_parcel_nid: string
+      pickup_index: number
+      cid: string
+    }
+    expect(payload.old_parcel_nid).toBe('NID-OLD')
+    expect(payload.pickup_index).toBe(3)
+    expect(payload.cid).toBe('AL-ord-ex')
+  })
 })
 
 describe('Intigo statut inconnu (polling)', () => {
@@ -526,6 +684,76 @@ describe('Intigo statut inconnu (polling)', () => {
     expect(events[0]).toMatchObject({ rawStatus: '8888', status: null, message: 'Statut inconnu', source: 'intigo' })
     expect(transitions.transition).not.toHaveBeenCalled()
     expect(updates).toHaveLength(1)
+  })
+
+  it('2100 stays SHIPPED and 9000 cancels', async () => {
+    const order = orderRow({
+      trackingNumber: 'NID-100',
+      carrierAccountId: 'acc-1',
+      carrierStatusRaw: '2004',
+      carrierUpdatedAt: new Date(Date.now() - 60_000),
+      status: 'AT_FULFILLMENT',
+    })
+    const { prisma } = prismaStub([order])
+    const transitions = { transition: jest.fn(async () => ({})) }
+    const svc = service(prisma, transitions)
+    const client = new IntigoClient('test-key', async (input) => {
+      if (input.url.includes('/history')) return jsonResponse(200, { history: [] })
+      return jsonResponse(200, { nid: 'NID-100', delivery_attempts: 0, delivery_fee: '7' })
+    })
+    await svc.applyPolledStatus(ACCOUNT as never, order as never, 2100, 'Vérification', client)
+    expect(transitions.transition).toHaveBeenCalledWith(
+      'ord-1',
+      'SHIPPED',
+      expect.objectContaining({ source: 'shipping' }),
+    )
+
+    transitions.transition.mockClear()
+    await svc.applyPolledStatus(ACCOUNT as never, order as never, 9000, 'Annulé', client)
+    expect(transitions.transition).toHaveBeenCalledWith(
+      'ord-1',
+      'CANCELLED',
+      expect.objectContaining({ source: 'shipping' }),
+    )
+  })
+
+  it('records exchange_status without leaving DELIVERED', async () => {
+    const order = orderRow({
+      trackingNumber: 'NID-5000',
+      carrierAccountId: 'acc-1',
+      carrierStatusRaw: '5000',
+      carrierUpdatedAt: new Date(Date.now() - 60_000),
+      status: 'DELIVERED',
+    })
+    const { prisma, events } = prismaStub([order])
+    const transitions = { transition: jest.fn(async () => ({})) }
+    const svc = service(prisma, transitions)
+    const client = new IntigoClient('test-key', async (input) => {
+      if (input.url.includes('/history')) {
+        return jsonResponse(200, {
+          is_exchange: true,
+          history: [
+            {
+              type: 'status_change',
+              timestamp: new Date().toISOString(),
+              data: { exchange_status: 6000, exchange_status_label: 'Retour en Préparation' },
+            },
+          ],
+        })
+      }
+      return jsonResponse(200, {
+        nid: 'NID-5000',
+        status: 5000,
+        is_exchange: true,
+        exchange_status: 6000,
+        exchange_status_label: 'Retour en Préparation',
+        delivery_attempts: 1,
+        delivery_fee: '7',
+      })
+    })
+    await svc.applyPolledStatus(ACCOUNT as never, order as never, 5000, 'Livré', client)
+    expect(transitions.transition).not.toHaveBeenCalled()
+    expect(events.some((e) => e.rawStatus === 'exchange:6000')).toBe(true)
   })
 })
 
@@ -576,5 +804,65 @@ describe('Intigo relance — flux 402', () => {
     expect(costs.recordRelanceFee).toHaveBeenCalledWith('ord-9', { apiFee: 5 })
     expect(audits.some((a) => a.action === 'intigo.relance')).toBe(true)
     expect(events.some((e) => e.message === 'Relance programmée')).toBe(true)
+  })
+})
+
+describe('Intigo 409 — refresh then retry once', () => {
+  it('retries cancel after a status conflict', async () => {
+    const order = orderRow({
+      id: 'ord-9',
+      trackingNumber: 'NID-200',
+      carrierAccountId: 'acc-1',
+      carrierStatusRaw: '1000',
+      status: 'AT_FULFILLMENT',
+    })
+    const { prisma } = prismaStub([order])
+    let cancelCalls = 0
+    const { impl } = fetchReturning((url) => {
+      if (url.includes('/cancel')) {
+        cancelCalls += 1
+        if (cancelCalls === 1) return jsonResponse(409, { detail: 'Parcel status changed' })
+        return jsonResponse(200, { success: true, nid: 'NID-200', message: 'Annulé' })
+      }
+      if (url.includes('/parcels/status')) {
+        return jsonResponse(200, {
+          success: true,
+          parcels: [{ nid: 'NID-200', found: true, status: 1000, status_label: 'Pickup vendeur' }],
+        })
+      }
+      if (url.includes('/history')) return jsonResponse(200, { history: [] })
+      if (url.includes('/parcels/NID-200')) {
+        return jsonResponse(200, { nid: 'NID-200', status: 1000, delivery_attempts: 0 })
+      }
+      throw new Error(`URL inattendue ${url}`)
+    })
+    const svc = service(prisma)
+    const actions = new IntigoActionsService(prisma as never, svc, costsStub() as never)
+    const res = await actions.cancel('t1', 'ord-9', { userId: 'u1' }, impl)
+    expect(res).toMatchObject({ ok: true })
+    expect(cancelCalls).toBe(2)
+  })
+})
+
+describe('Intigo polling cadence', () => {
+  it('defaults to 60 min and maps the old 6 h default', () => {
+    expect(parseIntigoSettings({}).pollingMinutes).toBe(60)
+    expect(parseIntigoSettings({ pollingMinutes: 360 }).pollingMinutes).toBe(60)
+    expect(parseIntigoSettings({ pollingMinutes: 180 }).pollingMinutes).toBe(180)
+  })
+
+  it('polls due accounts even when a webhook arrived recently', async () => {
+    const account = {
+      ...ACCOUNT,
+      lastWebhookAt: new Date(),
+      settingsJson: { pickupByWarehouse: { 'wh-1': 3 }, pollingMinutes: 60, lastPolledAt: new Date(Date.now() - 90 * 60_000).toISOString() },
+    }
+    const stub = prismaStub([])
+    stub.prisma.carrierAccount.findMany = async () => [account]
+    stub.prisma.carrierAccount.update = async () => account
+    stub.prisma.order.findMany = async () => []
+    const svc = service(stub.prisma)
+    const polled = await svc.pollDueAccounts(async () => jsonResponse(200, { parcels: [] }))
+    expect(polled).toBe(1)
   })
 })

@@ -196,7 +196,7 @@ describe('Intigo createParcelsForOrders (mocked API, real DB)', () => {
         return {
           status: 200,
           body: {
-            parcels: [{ nid: 'NID-EXISTING', cid: `INT-IDEM-${stamp}`, status: 1000 }],
+            parcels: [{ nid: 'NID-EXISTING', cid: `AL-${order.id}`, status: 1000 }],
           },
         }
       }

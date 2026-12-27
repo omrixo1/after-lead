@@ -921,7 +921,11 @@ export class OrdersService {
         stageName: currentStage?.name ?? null,
         stageNameI18n: currentStage ? sanitizeStageNameI18n(currentStage.nameI18n) : null,
         stageStatus: currentStage?.globalStatus ?? null,
+        exchangeStatus: extras.exchangeReturn?.status ?? null,
+        exchangeStatusLabel: extras.exchangeReturn?.label ?? null,
       },
+      exchangeStatus: extras.exchangeReturn?.status ?? null,
+      exchangeStatusLabel: extras.exchangeReturn?.label ?? null,
       attemptCount,
       callbackAt: callbackAt?.toISOString() ?? null,
       callbackScheduledByUserId: lastCallbackAttempt?.agentUserId ?? null,
@@ -989,6 +993,8 @@ export class OrdersService {
         tl_note: number
         carrier_raw: string | null
         carrier_status: string | null
+        exchange_raw: string | null
+        exchange_label: string | null
         hist_id: string | null
         hist_from: string | null
         hist_to: string | null
@@ -1052,6 +1058,15 @@ export class OrdersService {
         SELECT "rawStatus", status::text AS status
         FROM "ShipmentEvent"
         WHERE "orderId" = ${args.orderId} AND source IN ('shipper', 'intigo')
+          AND "rawStatus" NOT LIKE 'exchange:%'
+        ORDER BY "createdAt" DESC
+        LIMIT 1
+      ),
+      exchange_ret AS (
+        SELECT "rawStatus", message
+        FROM "ShipmentEvent"
+        WHERE "orderId" = ${args.orderId} AND source = 'intigo'
+          AND "rawStatus" LIKE 'exchange:%'
         ORDER BY "createdAt" DESC
         LIMIT 1
       ),
@@ -1153,6 +1168,8 @@ export class OrdersService {
         (SELECT note FROM counts) AS tl_note,
         (SELECT "rawStatus" FROM carrier) AS carrier_raw,
         (SELECT status FROM carrier) AS carrier_status,
+        (SELECT "rawStatus" FROM exchange_ret) AS exchange_raw,
+        (SELECT message FROM exchange_ret) AS exchange_label,
         (SELECT id FROM hist) AS hist_id,
         (SELECT "fromStatus" FROM hist) AS hist_from,
         (SELECT "toStatus" FROM hist) AS hist_to,
@@ -1243,6 +1260,12 @@ export class OrdersService {
         : row?.carrier_status
           ? { rawStatus: null, status: row.carrier_status }
           : null,
+      exchangeReturn: row?.exchange_raw
+        ? {
+            status: Number(String(row.exchange_raw).replace(/^exchange:/, '')) || null,
+            label: row.exchange_label,
+          }
+        : null,
       confirmedHist: row?.hist_id
         ? {
             id: row.hist_id,

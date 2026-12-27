@@ -73,6 +73,7 @@ type Props = {
   districtFallback?: string | null
   deliveryFee?: number | null
   deliveryAttempts?: number
+  exchangeStatusLabel?: string | null
   onDone?: () => void
 }
 
@@ -89,6 +90,7 @@ export function IntigoOrderActions({
   districtFallback,
   deliveryFee,
   deliveryAttempts,
+  exchangeStatusLabel,
   onDone,
 }: Props) {
   const { t, formatDate } = useI18n()
@@ -260,6 +262,11 @@ export function IntigoOrderActions({
         {carrierUpdatedAt ? (
           <span>
             {t('orders.intigo.lastSync')} : {formatDate(carrierUpdatedAt)}
+          </span>
+        ) : null}
+        {exchangeStatusLabel ? (
+          <span>
+            {t('orders.intigo.exchangeReturn')} : {exchangeStatusLabel}
           </span>
         ) : null}
       </dl>

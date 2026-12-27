@@ -49,6 +49,9 @@ export type IntigoWebhookInfo = {
   lastWebhookAt: string | null
   /** Set when the primary public URL does not reach this API. */
   warning?: 'public_unreachable' | 'public_unreachable_using_tunnel' | null
+  activeParcels?: number
+  /** True when active parcels exist and no webhook arrived in 24 h. */
+  stale?: boolean
 }
 
 export type IntigoAccountState =
@@ -143,6 +146,13 @@ export function patchIntigoSettings(token: string, accountId: string, patch: Par
 export function generateIntigoWebhookSecret(token: string, accountId: string) {
   return apiFetch<{ secret: string; url: string | null; warning: string | null }>(
     `/shipping/intigo/accounts/${accountId}/webhook-secret`,
+    { token, method: 'POST', body: '{}' },
+  )
+}
+
+export function testIntigoWebhook(token: string, accountId: string) {
+  return apiFetch<{ ok: boolean; reason?: string }>(
+    `/shipping/intigo/accounts/${accountId}/webhook-test`,
     { token, method: 'POST', body: '{}' },
   )
 }

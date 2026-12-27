@@ -7,8 +7,8 @@ import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { LotHandoverService } from '../lot-handover.service'
 import { INTIGO_KEY, IntigoService } from './intigo.service'
-import { intigoLeftPickupPending } from './intigo-status-map'
-import { verifyIntigoWebhookSignature } from './intigo-webhook-signature'
+import { intigoLeftPickupPending, intigoStillAwaitingPickup } from './intigo-status-map'
+import { intigoWebhookSignature, verifyIntigoWebhookSignature } from './intigo-webhook-signature'
 
 type IntigoWebhookPayload = {
   event?: string
@@ -137,7 +137,9 @@ export class IntigoWebhookService {
     })
     if (!account) return { accepted: false }
     const secret = this.secretOf(account)
+    // Unsigned calls and accounts without a webhook token are rejected.
     if (!secret) return { accepted: false }
+    if (!signatureHeader?.trim()) return { accepted: false }
     if (!verifyIntigoWebhookSignature(secret, rawBody, signatureHeader)) return { accepted: false }
 
     let payload: IntigoWebhookPayload
@@ -278,7 +280,7 @@ export class IntigoWebhookService {
       const prevRaw = order.carrierStatusRaw ? Number(order.carrierStatusRaw) : null
       const leftPickup =
         intigoLeftPickupPending(row.newStatus) &&
-        (prevRaw === 1000 || prevRaw == null || !intigoLeftPickupPending(prevRaw))
+        (prevRaw == null || intigoStillAwaitingPickup(prevRaw))
 
       const client = this.intigo.clientFor(row.account)
       await this.intigo.applyPolledStatus(
@@ -321,6 +323,55 @@ export class IntigoWebhookService {
       where: { id: accountId },
       data: { lastWebhookAt: new Date() },
     })
+  }
+
+  /**
+   * Signed self-check: verifies the stored token can authenticate a payload.
+   * Does not mark lastWebhookAt (ping has no parcel nid).
+   */
+  async testWebhook(
+    tenantId: string,
+    accountId: string,
+  ): Promise<{ ok: boolean; reason?: string }> {
+    const account = await this.requireIntigoAccount(tenantId, accountId)
+    const secret = this.secretOf(account)
+    if (!secret) {
+      return { ok: false, reason: apiMessage('shipping.intigoWebhookSecretRequired').message }
+    }
+    const raw = Buffer.from(
+      JSON.stringify({
+        event_type: 'ping',
+        timestamp: new Date().toISOString(),
+        data: {},
+      }),
+    )
+    const result = await this.ingest(account.id, raw, intigoWebhookSignature(secret, raw))
+    return result.accepted ? { ok: true } : { ok: false, reason: 'signature' }
+  }
+
+  async webhookHealth(account: Pick<CarrierAccount, 'id' | 'tenantId' | 'lastWebhookAt'>) {
+    const activeParcels = await this.prisma.order.count({
+      where: {
+        tenantId: account.tenantId,
+        carrierAccountId: account.id,
+        trackingNumber: { not: null },
+        status: {
+          in: [
+            'PACKING',
+            'READY_TO_SHIP',
+            'AT_FULFILLMENT',
+            'SHIPPED',
+            'OUT_FOR_DELIVERY',
+            'DELIVERY_FAILED',
+            'RETURN_IN_TRANSIT',
+          ],
+        },
+      },
+    })
+    const last = account.lastWebhookAt?.getTime() ?? 0
+    const stale =
+      activeParcels > 0 && (!last || Date.now() - last > 24 * 60 * 60 * 1000)
+    return { activeParcels, stale }
   }
 
   private async requireIntigoAccount(tenantId: string, accountId: string) {

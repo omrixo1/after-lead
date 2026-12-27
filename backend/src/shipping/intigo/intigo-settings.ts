@@ -4,7 +4,7 @@
  *
  * Labels: always Intigo’s bordereau (never After Lead ALM). Partner V3.4 `format` follows
  * Réglages › Livraison (zebra / zebra_100x100 / a4 / zpl).
- * Polling: safety net only (6 h default) when webhooks are silent.
+ * Polling: every 60 min for parcels in active statuses (webhooks remain primary).
  * Environment: production vs staging (partner-staging) — base URL is per account.
  */
 export type IntigoEnvironment = 'production' | 'staging'
@@ -25,8 +25,7 @@ export type IntigoSettings = {
   /** Manual Intigo city_id when auto gouvernorat→city map fails. */
   pickupCityOverrideByWarehouse: Record<string, number>
   /**
-   * Safety-net poll cadence in minutes (default 360 = 6 h).
-   * Only runs when the webhook has been silent and parcels have no recent event.
+   * Poll cadence in minutes for parcels in active statuses (default 60).
    */
   pollingMinutes: number
   /** Dernier polling réussi (ISO) — état interne du scheduler. */
@@ -39,8 +38,10 @@ export type IntigoSettings = {
   regionsSyncedAt?: string | null
 }
 
-/** Default: poll at most every 6 hours (webhook is primary). */
-export const INTIGO_DEFAULT_POLL_MINUTES = 360
+/** Default: poll active parcels every 60 minutes (webhook remains primary). */
+export const INTIGO_DEFAULT_POLL_MINUTES = 60
+/** Previous default (6 h) — treated as unset so existing accounts pick up 60 min. */
+const INTIGO_LEGACY_POLL_MINUTES = 360
 
 /** Production partner API. */
 export const INTIGO_PRODUCTION_BASE = 'https://api.intigo.net'
@@ -86,10 +87,10 @@ export function parseIntigoSettings(raw: unknown): IntigoSettings {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const polling = Number(obj.pollingMinutes)
   const size = Number(obj.packageSize)
-  // Migrate old 15-min defaults up to the 6 h safety net.
   let pollingMinutes = INTIGO_DEFAULT_POLL_MINUTES
   if (Number.isFinite(polling) && polling >= 60 && polling <= 24 * 60) {
-    pollingMinutes = Math.trunc(polling)
+    const stored = Math.trunc(polling)
+    pollingMinutes = stored === INTIGO_LEGACY_POLL_MINUTES ? INTIGO_DEFAULT_POLL_MINUTES : stored
   }
   const envRaw = typeof obj.environment === 'string' ? obj.environment.trim().toLowerCase() : ''
   const environment: IntigoEnvironment = envRaw === 'staging' || envRaw === 'sandbox' ? 'staging' : 'production'

@@ -13,6 +13,7 @@ describe('mapIntigoStatus', () => {
 
   it('keeps 6000 as RETURN_IN_TRANSIT and does not swallow 6900 in a range', () => {
     expect(mapIntigoStatus(6000)?.status).toBe(OrderStatus.RETURN_IN_TRANSIT)
+    expect(mapIntigoStatus(6001)?.status).toBe(OrderStatus.RETURN_IN_TRANSIT)
     expect(mapIntigoStatus(6500)?.status).toBe(OrderStatus.RETURN_IN_TRANSIT)
     expect(mapIntigoStatus(6900)?.status).toBe(OrderStatus.RETURNED)
     expect(mapIntigoStatus(6950)?.status).toBe(OrderStatus.RETURN_IN_TRANSIT)
@@ -27,9 +28,46 @@ describe('mapIntigoStatus', () => {
     expect(mapIntigoStatus(5000)?.status).toBe(OrderStatus.DELIVERED)
   })
 
-  it('detects leave of pickup_pending (1000) for auto-Remis', () => {
+  it('maps pickup steps 1001–1008 to AT_FULFILLMENT', () => {
+    for (let code = 1001; code <= 1008; code += 1) {
+      expect(mapIntigoStatus(code)?.status).toBe(OrderStatus.AT_FULFILLMENT)
+    }
+  })
+
+  it('maps 1101–1102 and 9000–9004 to CANCELLED', () => {
+    expect(mapIntigoStatus(1100)?.status).toBe(OrderStatus.CANCELLED)
+    expect(mapIntigoStatus(1101)?.status).toBe(OrderStatus.CANCELLED)
+    expect(mapIntigoStatus(1102)?.status).toBe(OrderStatus.CANCELLED)
+    for (let code = 9000; code <= 9004; code += 1) {
+      expect(mapIntigoStatus(code)?.status).toBe(OrderStatus.CANCELLED)
+    }
+  })
+
+  it('maps 2100 Vérification to SHIPPED, not delivery failed', () => {
+    expect(mapIntigoStatus(2100)).toEqual({
+      status: OrderStatus.SHIPPED,
+      known: true,
+      label: 'En vérification',
+    })
+    expect(mapIntigoStatus(2001)?.status).toBe(OrderStatus.DELIVERY_FAILED)
+  })
+
+  it('maps 3201 Transfert retour to RETURN_IN_TRANSIT', () => {
+    expect(mapIntigoStatus(3201)).toMatchObject({
+      status: OrderStatus.RETURN_IN_TRANSIT,
+      known: true,
+      label: 'Transfert retour',
+    })
+  })
+
+  it('does not treat pickup steps or pickup cancellations as left-pickup', () => {
     expect(intigoLeftPickupPending(1000)).toBe(false)
+    for (let code = 1001; code <= 1008; code += 1) {
+      expect(intigoLeftPickupPending(code)).toBe(false)
+    }
     expect(intigoLeftPickupPending(1100)).toBe(false)
+    expect(intigoLeftPickupPending(1101)).toBe(false)
+    expect(intigoLeftPickupPending(1102)).toBe(false)
     expect(intigoLeftPickupPending(2000)).toBe(true)
   })
 })
