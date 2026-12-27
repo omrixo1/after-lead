@@ -171,7 +171,7 @@ export function OrderLinesEditor({
               data-testid="order-line"
               className={cn(
                 confirmation
-                  ? 'grid grid-cols-[48px_1fr_auto_auto] items-center gap-3 py-2'
+                  ? 'grid grid-cols-[48px_1fr_auto_auto_32px] items-center gap-3 py-2'
                   : 'flex h-14 items-center gap-2.5',
               )}
               title={
@@ -248,6 +248,7 @@ export function OrderLinesEditor({
                 onPick={(offer) => onChangeOffer(i, offer)}
                 importedFrom={importedFrom}
                 canDefinePacks={canDefinePacks}
+                stepper={confirmation}
               />
               {!confirmation && badgeNode}
               <span className={cn(confirmation ? 'text-end' : 'w-24 shrink-0 text-right text-body-md font-semibold', dt.nums, dt.primary)}>
@@ -258,7 +259,9 @@ export function OrderLinesEditor({
                 ) : null}
                 {money(line.lineTotal - (line.discountAmount ?? 0), currency)}
               </span>
-              {confirmation ? null : (
+              {confirmation && lines.length <= 1 ? (
+                <span aria-hidden />
+              ) : (
                 <span className="flex size-8 shrink-0 items-center justify-center">
                   {line.pending ? (
                     <Spinner className="size-4 text-content-secondary" aria-label={t('confirmationQueue.line.saving')} />
@@ -268,6 +271,7 @@ export function OrderLinesEditor({
                       variant="ghost"
                       size="icon"
                       aria-label={t('confirmationQueue.line.remove')}
+                      data-testid="line-remove"
                       onClick={() => onRemove(i)}
                       className="text-content-secondary hover:bg-critical-soft hover:text-critical-strong"
                     >
