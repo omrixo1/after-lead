@@ -402,24 +402,19 @@ describe('Scan dispatch carriers, labels, and preview', () => {
     })
     expect(await scan('OLDFLOW1')).toMatchObject({ result: 'rejected', reason: 'sent_carrier', carrierName: 'Transporteur B' })
 
-    // An order with no livreur at all (no account) is never a dead end: « to print » lists it as missing a livreur, and
-    // printing gives it « Mes propres livreurs » (created as the default) instead of refusing.
+    // No active livreur: confirm still works, nothing is auto-created, print is refused.
     await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: false } })
+    const beforeInternal = await prisma.carrierAccount.count({ where: { tenantId, carrierKey: 'internal' } })
     const [p5] = await Promise.all(['P5'].map(confirmedOrder))
-    // The confirmation hook assigns a livreur in the background (here « Mes propres livreurs », created on the spot):
-    // let it settle, then put the order back in the « no livreur at all » state this case is about.
-    for (let i = 0; i < 60 && !(await orderOf(p5!)).assignedCarrierAccountId; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 50))
-    }
-    await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: false } })
-    await prisma.order.update({ where: { id: p5! }, data: { assignedCarrierAccountId: null } })
+    expect((await orderOf(p5!)).status).toBe('CONFIRMED')
+    expect((await orderOf(p5!)).assignedCarrierAccountId).toBeNull()
+    expect(await prisma.carrierAccount.count({ where: { tenantId, carrierKey: 'internal' } })).toBe(beforeInternal)
     const toPrintNow = (await owner('GET', '/shipping/scan-dispatch/to-print')).body as { missingCarrier?: Array<{ orderId: string }> }
     expect(toPrintNow.missingCarrier?.map((m) => m.orderId)).toContain(p5)
     const printedNoCarrier = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [p5!] })
-    expect(printedNoCarrier.status).toBeLessThan(300)
-    const own = await prisma.carrierAccount.findFirst({ where: { tenantId, carrierKey: 'internal' } })
-    expect(own).toMatchObject({ active: true, isDefault: true })
-    expect((await orderOf(p5!)).assignedCarrierAccountId).toBe(own!.id)
+    expect(printedNoCarrier.status).toBe(400)
+    expect(String(printedNoCarrier.body?.message ?? printedNoCarrier.body?.messageCode ?? '')).toMatch(/Aucun livreur actif|printNeedsCarrier|No active courier/)
+    expect((await orderOf(p5!)).assignedCarrierAccountId).toBeNull()
     await prisma.carrierAccount.updateMany({ where: { tenantId, carrierKey: { not: 'internal' } }, data: { active: true } })
   })
 

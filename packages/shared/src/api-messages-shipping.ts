@@ -61,9 +61,19 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'لا يوجد طلب',
   },
   'shipping.printNeedsCarrier': {
-    fr: 'Choisissez un livreur avant d’imprimer : {refs}',
-    en: 'Choose a courier before printing: {refs}',
-    ar: 'اختر شركة شحن قبل الطباعة: {refs}',
+    fr: 'Aucun livreur actif — configurez un livreur',
+    en: 'No active courier — set up a courier',
+    ar: 'لا يوجد موصّل نشط — أعدّ موصّلًا',
+  },
+  'shipping.useDeactivate': {
+    fr: 'Utilisez « Désactiver » pour retirer ce livreur.',
+    en: 'Use Deactivate to turn this courier off.',
+    ar: 'استخدم «إيقاف» لإزالة هذا الموصّل.',
+  },
+  'shipping.carrierReplacementRequired': {
+    fr: 'Ce livreur est le défaut ou sert dans une règle : choisissez qui le remplace, ou « aucun ».',
+    en: 'This courier is the default or used by a rule: choose a replacement, or “none”.',
+    ar: 'هذا الموصّل افتراضي أو مستخدم في قاعدة: اختر من يحل محله، أو «لا أحد».',
   },
   'shipping.printPrecreateFailed': {
     fr: '{carrier} a refusé le colis {ref} : {reason}. Corrigez la commande ou changez de livreur.',

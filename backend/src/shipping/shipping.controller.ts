@@ -236,11 +236,39 @@ export class ShippingController {
 
   @RequirePermission('delivery.manage')
   @Post('ensure-internal')
-  @TenantRoles(...ALL)
+  @TenantRoles(...MANAGERS)
   async ensureInternal(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const acc = await this.accounts.ensureInternal(tenantId)
+    const acc = await this.accounts.ensureInternal(tenantId, { actorUserId: req.user.sub })
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/activate')
+  @TenantRoles(...MANAGERS)
+  async activateAccount(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.accounts.activate(tenantId, id, req.user.membershipRole!, req.user.sub)
+  }
+
+  @RequirePermission('delivery.view')
+  @Get('accounts/:id/deactivate-preview')
+  @TenantRoles(...MANAGERS)
+  async deactivatePreview(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orderCarriers.deactivatePreview(tenantId, id)
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/deactivate')
+  @TenantRoles(...MANAGERS)
+  async deactivateAccount(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { replacementAccountId?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orderCarriers.deactivate(tenantId, id, req.user.membershipRole!, req.user.sub, body ?? {})
   }
 
   @RequirePermission('delivery.view')

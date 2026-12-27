@@ -398,16 +398,16 @@ export class OrdersService {
           ))
           FROM (
             SELECT o.id AS oid,
-              COALESCE(ca.id, def.id) AS id,
-              COALESCE(ca.name, def.name) AS name,
-              COALESCE(ca."carrierKey", def."carrierKey") AS "carrierKey"
+              ca.id AS id,
+              ca.name AS name,
+              ca."carrierKey" AS "carrierKey"
             FROM "Order" o
             LEFT JOIN "CarrierAccount" ca ON ca.id = o."assignedCarrierAccountId"
-            LEFT JOIN LATERAL (
-              SELECT c.id, c.name, c."carrierKey" FROM "CarrierAccount" c
-              WHERE c."tenantId" = ${args.tenantId} AND c.active = true AND c."isDefault" = true
-              ORDER BY c."createdAt" ASC LIMIT 1
-            ) def ON o."assignedCarrierAccountId" IS NULL
+              AND (
+                ca.active = true
+                OR o."shipmentSyncedAt" IS NOT NULL
+                OR o.status::text NOT IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP', 'POSTPONED', 'ON_HOLD')
+              )
             WHERE o.id = ANY(${ids}::text[])
               AND (
                 o.status::text = ANY(${Array.from(LIVREUR_LIVE_STATUSES)}::text[])

@@ -21,10 +21,14 @@ import {
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { fetchBoutiques, type BoutiqueView } from '@/lib/sales-channels-api'
 import {
+  activateCarrierAccount,
   createAssignmentRule,
+  deactivateCarrierAccount,
   deleteAssignmentRule,
+  ensureInternalCarrier,
   fetchAssignmentRules,
   fetchCarrierAccounts,
+  fetchDeactivatePreview,
   patchShippingSettings,
   reorderAssignmentRules,
   testCarrierConnection,
@@ -32,6 +36,7 @@ import {
   type CarrierAccount,
   type CarrierAssignmentRule,
   type CarrierAssignmentRuleInput,
+  type DeactivatePreview,
 } from '@/lib/shipping-api'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-queries'
@@ -153,6 +158,10 @@ export function ShippingCarriersTab() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft)
+  const [togglingId, setTogglingId] = useState<string | null>(null)
+  const [deactivateFor, setDeactivateFor] = useState<CarrierAccount | null>(null)
+  const [deactivatePreview, setDeactivatePreview] = useState<DeactivatePreview | null>(null)
+  const [replacementId, setReplacementId] = useState('')
 
   useEffect(() => {
     if (!token) return
@@ -220,8 +229,72 @@ export function ShippingCarriersTab() {
   }, [unifiedQ.data])
 
   const usable = useMemo(() => usableLivreurs(accounts), [accounts])
+  const ownAccount = accounts.find((a) => a.carrierKey === OWN_LIVREURS_KEY) ?? null
   const internalAccount = usable.find((a) => a.carrierKey === OWN_LIVREURS_KEY) ?? null
   const defaultId = usable.find((a) => a.isDefault)?.id ?? shippingQ.data?.defaultCarrierAccountId ?? null
+
+  async function reloadAccounts() {
+    if (!token) return
+    const acc = await fetchCarrierAccounts(token)
+    setAccounts(acc.items)
+    if (scope) await invalidateConfig(scope)
+  }
+
+  async function activateLivreur(account: CarrierAccount | null) {
+    if (!token || !canManage) return
+    setTogglingId(account?.id ?? 'own')
+    try {
+      if (!account || account.carrierKey === OWN_LIVREURS_KEY) {
+        if (account) await activateCarrierAccount(token, account.id)
+        else await ensureInternalCarrier(token)
+      } else {
+        await activateCarrierAccount(token, account.id)
+      }
+      await reloadAccounts()
+      toast.success(t('livreur.activate.ok', { name: account ? livreurName(account, t) : t('livreur.own') }))
+    } catch (err) {
+      if (!isQuietError(err)) toast.error(err instanceof Error && err.message ? err.message : t('livreur.error'))
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  async function beginDeactivate(account: CarrierAccount) {
+    if (!token || !canManage) return
+    setTogglingId(account.id)
+    try {
+      const preview = await fetchDeactivatePreview(token, account.id)
+      setDeactivatePreview(preview)
+      setReplacementId(preview.replacements[0]?.id ?? '__none__')
+      setDeactivateFor(account)
+    } catch (err) {
+      if (!isQuietError(err)) toast.error(err instanceof Error && err.message ? err.message : t('livreur.error'))
+    } finally {
+      setTogglingId(null)
+    }
+  }
+
+  async function confirmDeactivate() {
+    if (!token || !deactivateFor) return
+    const needs = Boolean(deactivatePreview?.needsReplacement)
+    if (needs && replacementId === '') return
+    setTogglingId(deactivateFor.id)
+    try {
+      await deactivateCarrierAccount(
+        token,
+        deactivateFor.id,
+        needs ? { replacementAccountId: replacementId === '__none__' ? null : replacementId } : {},
+      )
+      await reloadAccounts()
+      toast.success(t('livreur.deactivate.ok', { name: livreurName(deactivateFor, t) }))
+      setDeactivateFor(null)
+      setDeactivatePreview(null)
+    } catch (err) {
+      if (!isQuietError(err)) toast.error(err instanceof Error && err.message ? err.message : t('livreur.error'))
+    } finally {
+      setTogglingId(null)
+    }
+  }
 
   async function setDefaultCarrier(account: CarrierAccount) {
     if (!token || !canManage || account.id === defaultId) return
@@ -553,49 +626,64 @@ export function ShippingCarriersTab() {
 
   /** « Qui livre vos commandes ? » cards: connected livreurs + « Mes propres livreurs » are selectable; the others offer « Connecter ». */
   function renderLivreurCards() {
-    const connectedKeys = new Set(usable.filter((a) => a.carrierKey !== OWN_LIVREURS_KEY).map((a) => a.carrierKey))
-    const external = usable.filter((a) => a.carrierKey !== OWN_LIVREURS_KEY)
-    const own = internalAccount
-    const toConnect = carriers.filter((app) => !connectedKeys.has(app.key))
+    const listedExternal = accounts.filter(
+      (a) =>
+        a.carrierKey !== OWN_LIVREURS_KEY &&
+        (a.hasCredentials || a.carrierKey === 'test' || a.testMode === true),
+    )
+    const connectedKeys = new Set(listedExternal.filter((a) => a.active).map((a) => a.carrierKey))
+    const own = ownAccount
+    const toConnect = carriers.filter((app) => !connectedKeys.has(app.key) && !listedExternal.some((a) => a.carrierKey === app.key))
+    const cards: Array<CarrierAccount | { virtualOwn: true }> = [
+      ...listedExternal,
+      own ?? { virtualOwn: true },
+    ]
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label={t('livreur.settings.title')}>
-        {[...external, ...(own ? [own] : [])].map((a) => {
-          const isOwn = a.carrierKey === OWN_LIVREURS_KEY
-          const isTest = a.carrierKey === 'test' || a.testMode === true
-          const selected = a.id === defaultId
-          const name = livreurName(a, t) || a.displayName
-          const configureHref = isOwn ? '/app/settings/livraison?tab=options' : `${DETAIL_BASE}/${a.carrierKey}`
+        {cards.map((entry) => {
+          const virtualOwn = 'virtualOwn' in entry
+          const a = virtualOwn ? null : entry
+          const isOwn = virtualOwn || a?.carrierKey === OWN_LIVREURS_KEY
+          const isTest = a?.carrierKey === 'test' || a?.testMode === true
+          const active = Boolean(a?.active)
+          const selected = Boolean(a && a.id === defaultId && active)
+          const name = a ? livreurName(a, t) || a.displayName : t('livreur.own')
+          const configureHref = isOwn ? '/app/settings/livraison?tab=options' : `${DETAIL_BASE}/${a!.carrierKey}`
           return (
             <div
-              key={a.id}
-              role="radio"
-              aria-checked={selected}
-              aria-label={t('livreur.settings.pick', { name })}
-              tabIndex={canManage ? 0 : -1}
-              onClick={() => void setDefaultCarrier(a)}
+              key={a?.id ?? 'own-virtual'}
+              role={active ? 'radio' : 'group'}
+              aria-checked={active ? selected : undefined}
+              aria-label={active ? t('livreur.settings.pick', { name }) : name}
+              tabIndex={canManage && active ? 0 : -1}
+              onClick={() => {
+                if (a && active) void setDefaultCarrier(a)
+              }}
               onKeyDown={(e) => {
+                if (!a || !active) return
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault()
                   void setDefaultCarrier(a)
                 }
               }}
               className={cn(
-                'flex min-h-[132px] cursor-pointer flex-col rounded-2xl border-2 bg-white p-4 text-start transition-colors dark:bg-neutral-800',
+                'flex min-h-[132px] flex-col rounded-2xl border-2 bg-white p-4 text-start transition-colors dark:bg-neutral-800',
+                active && 'cursor-pointer',
                 selected
                   ? 'border-primary bg-orange-50/60 dark:border-primary dark:bg-primary/10'
                   : 'border-neutral-200 hover:border-neutral-300 dark:border-neutral-700 dark:hover:border-neutral-500',
-                (!canManage || savingDefault) && 'pointer-events-none opacity-80',
+                (!canManage || savingDefault) && 'opacity-80',
               )}
             >
               <div className="flex items-start justify-between gap-2">
-                <LivreurLogo carrierKey={a.carrierKey} size="lg" />
+                <LivreurLogo carrierKey={a?.carrierKey ?? OWN_LIVREURS_KEY} size="lg" />
                 <span className="flex flex-wrap items-center justify-end gap-1">
                   {isTest ? (
                     <span className="rounded-full bg-sky-50 px-2 py-0.5 text-body-xs text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
                       {t('livreur.badge.test')}
                     </span>
                   ) : null}
-                  {a.carrierKey === 'intigo' && a.intigoEnvironment === 'staging' ? (
+                  {a?.carrierKey === 'intigo' && a.intigoEnvironment === 'staging' ? (
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                       {t('settings.integrations.intigo.stagingChip')}
                     </span>
@@ -604,8 +692,12 @@ export function ShippingCarriersTab() {
                     <span className="rounded-full bg-primary px-2 py-0.5 text-badge text-primary-foreground">
                       {t('livreur.badge.default')}
                     </span>
-                  ) : (
+                  ) : active ? (
                     <IntegrationStatusPill status="connected" />
+                  ) : (
+                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300">
+                      {t('livreur.inactive')}
+                    </span>
                   )}
                 </span>
               </div>
@@ -613,18 +705,18 @@ export function ShippingCarriersTab() {
                 {name}
               </h3>
               <p className="mt-0.5 min-h-[18px] truncate text-[12.5px] text-neutral-500 dark:text-neutral-400">
-                {isOwn ? t('livreur.own.desc') : (a.warehouseName ?? '')}
+                {isOwn ? t('livreur.own.desc') : (a?.warehouseName ?? '')}
               </p>
               <div className="mt-auto flex flex-col gap-1.5 pt-2">
-                {!isOwn && a.credentialsStatus === 'refused' ? (
+                {!isOwn && a?.credentialsStatus === 'refused' ? (
                   <span className="rounded-full bg-red-50 px-2 py-0.5 text-body-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">
                     {t('settings.shipping.carriers.keyRefused')}
                   </span>
-                ) : !isOwn && a.credentialsStatus === 'untested' && a.hasCredentials ? (
+                ) : !isOwn && a?.credentialsStatus === 'untested' && a.hasCredentials ? (
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
                     {t('settings.shipping.carriers.keyUntested')}
                   </span>
-                ) : !isOwn && a.credentialsStatus === 'ok' ? (
+                ) : !isOwn && a?.credentialsStatus === 'ok' ? (
                   <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-body-xs text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
                     {t('settings.shipping.carriers.keyOk')}
                   </span>
@@ -632,7 +724,34 @@ export function ShippingCarriersTab() {
                 <div className="flex items-center justify-between gap-2">
                   {selected ? <IntegrationStatusPill status="connected" /> : <span />}
                   <span className="flex items-center gap-2">
-                    {!isOwn && a.hasCredentials && canManage ? (
+                    {canManage ? (
+                      active && a ? (
+                        <button
+                          type="button"
+                          className="text-body-sm text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-neutral-100"
+                          disabled={togglingId === a.id}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void beginDeactivate(a)
+                          }}
+                        >
+                          {t('livreur.deactivate')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-body-sm text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-neutral-100"
+                          disabled={togglingId === (a?.id ?? 'own')}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            void activateLivreur(a)
+                          }}
+                        >
+                          {t('livreur.activate')}
+                        </button>
+                      )
+                    ) : null}
+                    {!isOwn && a?.hasCredentials && canManage && active ? (
                       <button
                         type="button"
                         className="text-body-sm text-neutral-500 underline-offset-2 hover:text-neutral-900 hover:underline dark:hover:text-neutral-100"
@@ -662,14 +781,16 @@ export function ShippingCarriersTab() {
                         {t('settings.shipping.carriers.testConnection')}
                       </button>
                     ) : null}
-                    <Link
-                      to={configureHref}
-                      onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1 text-body-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
-                    >
-                      <Settings2 className="size-3.5" />
-                      {t('settings.shipping.carriers.configure')}
-                    </Link>
+                    {a ? (
+                      <Link
+                        to={configureHref}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 text-body-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                      >
+                        <Settings2 className="size-3.5" />
+                        {t('settings.shipping.carriers.configure')}
+                      </Link>
+                    ) : null}
                   </span>
                 </div>
               </div>
@@ -715,7 +836,7 @@ export function ShippingCarriersTab() {
             {Array.from({ length: 3 }, (_, i) => (
               <div
                 key={i}
-                className="h-[132px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-800"
+                className="h-[156px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-800"
               />
             ))}
           </div>
@@ -837,6 +958,40 @@ export function ShippingCarriersTab() {
           ) : null}
         </div>
       ) : null}
+      <ConfirmDialog
+        open={deactivateFor != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeactivateFor(null)
+            setDeactivatePreview(null)
+          }
+        }}
+        title={t('livreur.deactivate.title', { name: deactivateFor ? livreurName(deactivateFor, t) : '' })}
+        description={t('livreur.deactivate.desc')}
+        confirmLabel={t('livreur.deactivate.confirm')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        loading={Boolean(togglingId)}
+        onConfirm={() => void confirmDeactivate()}
+      >
+        {deactivatePreview?.needsReplacement ? (
+          <label className="mt-3 block space-y-1 text-label-sm">
+            <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('livreur.deactivate.replace')}</span>
+            <select
+              className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-body-md dark:border-white/15"
+              value={replacementId}
+              onChange={(e) => setReplacementId(e.target.value)}
+            >
+              {(deactivatePreview.replacements ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.carrierKey === OWN_LIVREURS_KEY ? t('livreur.own') : c.name}
+                </option>
+              ))}
+              <option value="__none__">{t('livreur.deactivate.none')}</option>
+            </select>
+          </label>
+        ) : null}
+      </ConfirmDialog>
       <ConfirmDialog
         open={ruleToDelete != null}
         onOpenChange={(open) => !open && setRuleToDelete(null)}

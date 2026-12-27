@@ -158,7 +158,7 @@ export const SCAN_DISPATCH_I18N = {
     'activity.action.shipping.scan.rejected.no_carrier_ref':
       'scan de {ref} refusé : pas de référence transporteur',
     'scanDispatch.issue.sent_carrier': 'Déjà envoyé à {carrier} : ne sera pas renvoyé.',
-    'scanDispatch.issue.no_carrier': 'Aucun livreur : choisissez-en un dans « À étiqueter ».',
+    'scanDispatch.issue.no_carrier': 'Aucun livreur actif — configurez un livreur',
     'scanDispatch.issue.label_stale': 'Étiquette périmée : réimprimez-la.',
     'scanDispatch.filter.label': 'Ne scanner que',
     'scanDispatch.filter.all': 'Tous les livreurs',
@@ -344,7 +344,7 @@ export const SCAN_DISPATCH_I18N = {
     'activity.action.shipping.scan.rejected.no_carrier_ref':
       'scan of {ref} refused: no carrier reference',
     'scanDispatch.issue.sent_carrier': 'Already sent to {carrier}: will not be sent again.',
-    'scanDispatch.issue.no_carrier': 'No courier: pick one in « To label ».',
+    'scanDispatch.issue.no_carrier': 'No active courier — set up a courier',
     'scanDispatch.issue.label_stale': 'Label out of date: reprint it.',
     'scanDispatch.filter.label': 'Only scan',
     'scanDispatch.filter.all': 'All couriers',
@@ -527,7 +527,7 @@ export const SCAN_DISPATCH_I18N = {
       '#{ref}: لا توجد مرجعية ناقل (NID) — أعد الطباعة بعد إنشاء ناجح لدى الموصّل.',
     'activity.action.shipping.scan.rejected.no_carrier_ref': 'رُفض مسح {ref}: لا توجد مرجعية ناقل',
     'scanDispatch.issue.sent_carrier': 'أُرسل مسبقًا إلى {carrier}: لن يُرسل مرة أخرى.',
-    'scanDispatch.issue.no_carrier': 'لا توجد شركة شحن: اختر واحدة في «للوسم».',
+    'scanDispatch.issue.no_carrier': 'لا يوجد موصّل نشط — أعدّ موصّلًا',
     'scanDispatch.issue.label_stale': 'ملصق قديم: أعد طباعته.',
     'scanDispatch.filter.label': 'مسح فقط',
     'scanDispatch.filter.all': 'كل الموصّلين',

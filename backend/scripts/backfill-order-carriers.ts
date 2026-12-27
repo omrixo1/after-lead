@@ -44,7 +44,7 @@ async function main() {
     const row: (typeof report)[number] = { tenant: t.slug, ...plan }
     if (apply) row.assigned = await backfill.backfillTenant(t.id)
     report.push(row)
-    console.log(`${apply ? 'APPLIED' : 'WOULD CHANGE'} ${t.slug}: ${plan.eligible} order(s) without carrier`, plan.byCarrier, plan.unresolved ? `no livreur configured yet (would get « Mes propres livreurs »)=${plan.unresolved}` : '')
+    console.log(`${apply ? 'APPLIED' : 'WOULD CHANGE'} ${t.slug}: ${plan.eligible} order(s) without carrier`, plan.byCarrier, plan.unresolved ? `no active livreur=${plan.unresolved}` : '')
   }
   if (!report.length) console.log('Nothing to do: no order waiting for a label is missing its carrier.')
   const summary = { mode: apply ? 'apply' : 'dry-run', at: new Date().toISOString(), workspaces: report.length, orders: report.reduce((n, r) => n + r.eligible, 0), report }

@@ -24,6 +24,7 @@ import { useAuth } from '@/auth/auth-context'
 import { formatRequestRef, toUserFacingError } from '@/lib/user-error'
 import { BrandChip } from '@/components/BrandChip'
 import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
+import { NoActiveCarrierBanner } from '@/components/livreur/NoActiveCarrierBanner'
 import { PageHeaderRow, SegmentTabs } from '@/components/layout/PageHeaderRow'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { StickyTableShell } from '@/components/layout/StickyTableShell'
@@ -61,7 +62,7 @@ import {
   type ScanToPrint,
 } from '@/lib/scan-dispatch-api'
 import { scanBeep } from '@/lib/scan-sounds'
-import { printLabelsFromClick } from '@/lib/shipping-api'
+import { fetchCarrierAccounts, printLabelsFromClick } from '@/lib/shipping-api'
 import { handOverLot } from '@/lib/shipping-lots-api'
 import { shortDate } from '@/lib/tunis-day'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -745,8 +746,16 @@ export function ExpeditionPage() {
   /** Orders with no livreur are given one (default preselected) before the labels print. */
   function onPrintAll() {
     if (!toPrint || toPrint.orderIds.length === 0) return
-    if (toPrint.missingCarrier?.length) setAssignOpen(true)
-    else onPrint(toPrint.orderIds)
+    if (toPrint.missingCarrier?.length) {
+      if (!token) return
+      void fetchCarrierAccounts(token).then((acc) => {
+        const active = acc.items.filter(
+          (a) => a.active && (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'),
+        )
+        if (!active.length) toast.error(t('livreur.noActive'))
+        else setAssignOpen(true)
+      })
+    } else onPrint(toPrint.orderIds)
   }
 
   // ——— scan list ———
@@ -1371,6 +1380,8 @@ export function ExpeditionPage() {
           }
         />
       ) : null}
+
+      <NoActiveCarrierBanner />
 
       {stationOn && lateCount != null && lateCount > 0 ? (
         <LateStrip

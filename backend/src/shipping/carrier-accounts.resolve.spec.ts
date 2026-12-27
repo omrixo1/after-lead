@@ -85,29 +85,16 @@ describe('CarrierAccountsService.resolveForOrder + rules', () => {
     expect(prisma.tenantShippingSettings.findUnique).toHaveBeenCalled()
   })
 
-  it('no default set → any usable account, then the in-house livreur is created (never null with create)', async () => {
+  it('no default and no active livreur → null, even with create (never auto-creates « Mes propres livreurs »)', async () => {
     const { svc, prisma } = build(async () => null)
     ;(prisma.tenantShippingSettings.findUnique as jest.Mock).mockResolvedValue({ defaultCarrierAccountId: null })
-    ;(prisma.carrierAccount as unknown as { findMany: jest.Mock }).findMany = jest.fn(async () => [])
-    // Reads never write: nothing to resolve → null.
+    const created = jest.fn(async () => ({ ...intigo, id: 'acc_own', carrierKey: 'internal' }))
+    ;(prisma.carrierAccount as unknown as { findMany: jest.Mock; create?: jest.Mock }).findMany = jest.fn(async () => [])
+    ;(prisma.carrierAccount as unknown as { findFirst: jest.Mock }).findFirst = jest.fn(async () => null)
+    ;(prisma.carrierAccount as unknown as { create: jest.Mock }).create = created
     expect(await svc.resolveForOrder(tenantId, null, undefined, { shippingGov: 'Tunis' })).toBeNull()
-    const own = { ...intigo, id: 'acc_own', carrierKey: 'internal', name: 'Mes propres livreurs', isDefault: true }
-    const created = jest.fn(async () => own)
-    ;(prisma as unknown as Record<string, unknown>).carrierAccount = {
-      ...(prisma.carrierAccount as object),
-      findFirst: jest.fn(async () => null),
-      findMany: jest.fn(async () => []),
-      updateMany: jest.fn(async () => ({ count: 0 })),
-      create: created,
-      update: jest.fn(async () => own),
-    }
-    ;(prisma as unknown as Record<string, unknown>).tenantShippingSettings = {
-      findUnique: jest.fn(async () => ({ defaultCarrierAccountId: null })),
-      upsert: jest.fn(async () => ({})),
-    }
-    const acc = await svc.resolveForOrder(tenantId, null, undefined, { shippingGov: 'Tunis' }, { create: true })
-    expect(acc?.carrierKey).toBe('internal')
-    expect(created).toHaveBeenCalledTimes(1)
+    expect(await svc.resolveForOrder(tenantId, null, undefined, { shippingGov: 'Tunis' }, { create: true })).toBeNull()
+    expect(created).not.toHaveBeenCalled()
   })
 
   // silence unused import

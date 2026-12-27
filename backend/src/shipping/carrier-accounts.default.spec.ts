@@ -83,7 +83,7 @@ describe('default livreur is required and heals itself', () => {
   it('keeps a valid default untouched', async () => {
     const intigo = account({ id: 'intigo', isDefault: true })
     const { svc, state } = build([intigo, account({ id: 'shipper', carrierKey: 'shipper', name: 'Shipper' })], 'intigo')
-    expect((await svc.ensureDefault(T)).id).toBe('intigo')
+    expect((await svc.ensureDefault(T))?.id).toBe('intigo')
     expect(state.defaultId).toBe('intigo')
   })
 
@@ -91,16 +91,17 @@ describe('default livreur is required and heals itself', () => {
     const gone = account({ id: 'gone', credentialsEnc: '', isDefault: true })
     const shipper = account({ id: 'shipper', carrierKey: 'shipper', name: 'Shipper' })
     const { svc, state } = build([gone, shipper], 'gone')
-    expect((await svc.ensureDefault(T)).id).toBe('shipper')
+    expect((await svc.ensureDefault(T))?.id).toBe('shipper')
     expect(state.defaultId).toBe('shipper')
     expect(state.accounts.filter((a) => a.isDefault).map((a) => a.id)).toEqual(['shipper'])
   })
 
-  it('no livreur at all → « Mes propres livreurs » is created and becomes the default', async () => {
+  it('no livreur at all → no default, and « Mes propres livreurs » is not created', async () => {
     const { svc, state } = build([], null)
     const def = await svc.ensureDefault(T)
-    expect(def).toMatchObject({ carrierKey: 'internal', name: 'Mes propres livreurs', isDefault: true })
-    expect(state.defaultId).toBe(def.id)
+    expect(def).toBeNull()
+    expect(state.accounts).toHaveLength(0)
+    expect(state.defaultId).toBeNull()
   })
 
   it('setDefault accepts the in-house livreur and keeps exactly one default', async () => {
@@ -110,6 +111,31 @@ describe('default livreur is required and heals itself', () => {
     await svc.setDefault(T, 'own')
     expect(state.defaultId).toBe('own')
     expect(state.accounts.filter((a) => a.isDefault).map((a) => a.id)).toEqual(['own'])
+  })
+})
+
+describe('GET accounts never creates « Mes propres livreurs »', () => {
+  it('lists an empty workspace without writing an internal account', async () => {
+    const created = jest.fn()
+    const prisma = {
+      tenantShippingSettings: { findUnique: jest.fn(async () => null), updateMany: jest.fn() },
+      carrierAccount: {
+        findMany: jest.fn(async () => []),
+        create: created,
+        update: jest.fn(),
+        updateMany: jest.fn(),
+      },
+      tenant: { findUnique: jest.fn(async () => ({ slug: 'acme' })) },
+    }
+    const svc = new CarrierAccountsService(
+      prisma as never,
+      { encryptJson: jest.fn(), decryptJson: jest.fn() } as never,
+      { get: jest.fn(), list: jest.fn(), require: jest.fn() } as never,
+      { ensureTariff: jest.fn() } as never,
+      { resolve: jest.fn() } as never,
+    )
+    await expect(svc.listEnsured(T)).resolves.toEqual([])
+    expect(created).not.toHaveBeenCalled()
   })
 })
 

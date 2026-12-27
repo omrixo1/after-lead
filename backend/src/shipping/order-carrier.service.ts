@@ -1,5 +1,14 @@
-import { BadRequestException, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common'
-import { AuditSource, OrderStatus, Prisma, ShipmentScanItemStatus } from '@prisma/client'
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common'
+import { AuditSource, MembershipRole, OrderStatus, Prisma, ShipmentScanItemStatus } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
@@ -58,6 +67,51 @@ type OrderForCarrier = {
   shippingGov: string | null
   shippingCity: string | null
   boutiqueId: string | null
+  status?: OrderStatus
+  shipmentSyncedAt?: Date | null
+  trackingNumber?: string | null
+}
+
+const HANDED_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  OrderStatus.SHIPPED,
+  OrderStatus.OUT_FOR_DELIVERY,
+  OrderStatus.DELIVERY_FAILED,
+  OrderStatus.DELIVERED,
+  OrderStatus.RETURN_IN_TRANSIT,
+  OrderStatus.RETURNED,
+  OrderStatus.PAID,
+  OrderStatus.AT_FULFILLMENT,
+  OrderStatus.PARTIALLY_DELIVERED,
+])
+
+const UNSHIPPED_STATUSES: OrderStatus[] = [
+  OrderStatus.CONFIRMED,
+  OrderStatus.AWAITING_STOCK,
+  OrderStatus.AWAITING_PARCEL,
+  OrderStatus.PACKING,
+  OrderStatus.READY_TO_SHIP,
+  OrderStatus.POSTPONED,
+  OrderStatus.ON_HOLD,
+]
+
+function orderHandedToCourier(o: {
+  status?: OrderStatus
+  shipmentSyncedAt?: Date | null
+  trackingNumber?: string | null
+}): boolean {
+  if (o.shipmentSyncedAt) return true
+  if (o.status && HANDED_STATUSES.has(o.status)) return true
+  if (o.status === OrderStatus.READY_TO_SHIP && o.trackingNumber) return true
+  return false
+}
+
+export type DeactivatePreview = {
+  needsReplacement: boolean
+  isDefault: boolean
+  ruleCount: number
+  boutiqueCount: number
+  pendingOrderCount: number
+  replacements: Array<{ id: string; name: string; carrierKey: string }>
 }
 
 type AccountRow = { id: string; name: string; carrierKey: string; settingsJson: Prisma.JsonValue | null }
@@ -171,7 +225,7 @@ export class OrderCarrierService implements OnModuleInit {
   ): Promise<Map<string, OrderCarrierRef | null>> {
     const out = new Map<string, OrderCarrierRef | null>()
     if (!orders.length) return out
-    const needInfer = orders.some((o) => !o.assignedCarrierAccountId)
+    const needInfer = true
     const boutiqueIds = [
       ...new Set(orders.map((o) => o.boutiqueId).filter((id): id is string => Boolean(id))),
     ]
@@ -209,7 +263,7 @@ export class OrderCarrierService implements OnModuleInit {
             'warehouseId', c."warehouseId", 'isDefault', c."isDefault",
             'createdAt', c."createdAt", 'active', c.active
           ) ORDER BY c."isDefault" DESC, c."createdAt" ASC)
-          FROM "CarrierAccount" c WHERE c."tenantId" = ${tenantId} AND c.active = true
+          FROM "CarrierAccount" c WHERE c."tenantId" = ${tenantId}
         ), '[]'::json) AS rows,
         COALESCE((
           SELECT json_agg(json_build_object(
@@ -237,11 +291,11 @@ export class OrderCarrierService implements OnModuleInit {
     const boutiqueDefault = new Map(
       boutiqueDefaults.map((b) => [b.id, b.defaultCarrierAccountId]),
     )
-    const usableFallback = rows.find((r) => isUsableCarrierAccount(r)) ?? null
-    const tenantDefault = row?.defaultCarrierAccountId
-      ? byId.get(row.defaultCarrierAccountId)
-      : null
-    const internal = rows.find((r) => r.carrierKey === 'internal') ?? null
+    const activeRows = rows.filter((r) => r.active)
+    const usableFallback = activeRows.find((r) => isUsableCarrierAccount(r)) ?? null
+    const tenantDefaultRaw = row?.defaultCarrierAccountId ? byId.get(row.defaultCarrierAccountId) : null
+    const tenantDefault = tenantDefaultRaw?.active ? tenantDefaultRaw : null
+    const internal = activeRows.find((r) => r.carrierKey === 'internal') ?? null
 
     const inferKey = (o: OrderForCarrier) =>
       [o.warehouseId ?? '', o.shippingGov ?? '', o.shippingCity ?? '', o.boutiqueId ?? ''].join('|')
@@ -249,7 +303,7 @@ export class OrderCarrierService implements OnModuleInit {
 
     for (const o of orders) {
       const assigned = o.assignedCarrierAccountId ? byId.get(o.assignedCarrierAccountId) : undefined
-      if (assigned) {
+      if (assigned && (assigned.active || orderHandedToCourier(o))) {
         out.set(o.id, this.ref(assigned))
         continue
       }
@@ -269,14 +323,7 @@ export class OrderCarrierService implements OnModuleInit {
       }
       out.set(o.id, inferred.get(key) ?? null)
     }
-    if (opts.create) {
-      const missing = [...out.entries()].filter(([, ref]) => !ref).map(([id]) => id)
-      if (missing.length) {
-        const created = await this.accounts.ensureInternal(tenantId, { makeDefault: true })
-        const ref = this.ref(created)
-        for (const id of missing) out.set(id, ref)
-      }
-    }
+    void opts
     return out
   }
 
@@ -345,16 +392,26 @@ export class OrderCarrierService implements OnModuleInit {
         shippingGov: true,
         shippingCity: true,
         boutiqueId: true,
+        status: true,
+        shipmentSyncedAt: true,
+        trackingNumber: true,
       },
     })
-    // Persisting: the answer is never null (« Mes propres livreurs » is created when nothing else exists).
-    const resolved = await this.resolveMany(tenantId, orders, { create: true })
+    // Persist the resolved livreur. No silent fallback: null means « aucun livreur ».
+    const resolved = await this.resolveMany(tenantId, orders)
     for (const o of orders) {
       const ref = resolved.get(o.id)
+      const handed = orderHandedToCourier(o)
+      if (handed) continue
       if (ref && o.assignedCarrierAccountId !== ref.id) {
         await this.prisma.order.updateMany({
           where: { id: o.id, tenantId, assignedCarrierAccountId: o.assignedCarrierAccountId },
           data: { assignedCarrierAccountId: ref.id },
+        })
+      } else if (!ref && o.assignedCarrierAccountId) {
+        await this.prisma.order.updateMany({
+          where: { id: o.id, tenantId, assignedCarrierAccountId: o.assignedCarrierAccountId },
+          data: { assignedCarrierAccountId: null },
         })
       }
     }
@@ -505,6 +562,141 @@ export class OrderCarrierService implements OnModuleInit {
       })
     }
     return { changed, reprint, skipped }
+  }
+
+  async deactivatePreview(tenantId: string, id: string): Promise<DeactivatePreview> {
+    const account = await this.prisma.carrierAccount.findFirst({ where: { id, tenantId } })
+    if (!account) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+    const [settings, ruleCount, boutiqueCount, pendingOrderCount, others] = await Promise.all([
+      this.prisma.tenantShippingSettings.findUnique({
+        where: { tenantId },
+        select: { defaultCarrierAccountId: true },
+      }),
+      this.prisma.carrierAssignmentRule.count({
+        where: { tenantId, active: true, OR: [{ carrierAccountId: id }, { targetNone: account.carrierKey === 'internal' }] },
+      }),
+      this.prisma.boutique.count({ where: { tenantId, defaultCarrierAccountId: id } }),
+      this.prisma.order.count({
+        where: {
+          tenantId,
+          cancelled: false,
+          assignedCarrierAccountId: id,
+          shipmentSyncedAt: null,
+          status: { in: UNSHIPPED_STATUSES },
+        },
+      }),
+      this.choices(tenantId),
+    ])
+    const isDefault = account.isDefault || settings?.defaultCarrierAccountId === id
+    return {
+      needsReplacement: isDefault || ruleCount > 0 || boutiqueCount > 0 || pendingOrderCount > 0,
+      isDefault,
+      ruleCount,
+      boutiqueCount,
+      pendingOrderCount,
+      replacements: others.filter((c) => c.id !== id).map((c) => ({ id: c.id, name: c.name, carrierKey: c.carrierKey })),
+    }
+  }
+
+  /**
+   * « Désactiver » a livreur. Default / rules require a replacement (or « aucun »). Handed parcels keep this carrier;
+   * confirmed unshipped orders are reassigned by the rules or left with no livreur.
+   */
+  async deactivate(
+    tenantId: string,
+    id: string,
+    role: MembershipRole,
+    actorUserId: string,
+    body: { replacementAccountId?: string | null },
+  ): Promise<{ ok: true; reassigned: number; blocked: number }> {
+    if (role !== MembershipRole.OWNER && role !== MembershipRole.TENANT_ADMIN) {
+      throw new ForbiddenException(apiMessage('shipping.adminOnly'))
+    }
+    const account = await this.prisma.carrierAccount.findFirst({ where: { id, tenantId } })
+    if (!account) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+    if (!account.active) return { ok: true, reassigned: 0, blocked: 0 }
+
+    const preview = await this.deactivatePreview(tenantId, id)
+    const hasReplacementField = Object.prototype.hasOwnProperty.call(body, 'replacementAccountId')
+    if (preview.needsReplacement && !hasReplacementField) {
+      throw new ConflictException({
+        ...apiMessage('shipping.carrierReplacementRequired'),
+        ...preview,
+      })
+    }
+
+    let replacementId: string | null = null
+    if (hasReplacementField && body.replacementAccountId) {
+      const replacement = preview.replacements.find((c) => c.id === body.replacementAccountId)
+      if (!replacement) throw new BadRequestException(apiMessage('shipping.carrierInvalid'))
+      replacementId = replacement.id
+    } else if (preview.needsReplacement && body.replacementAccountId === null) {
+      replacementId = null
+    }
+
+    if (preview.isDefault) {
+      if (replacementId) await this.accounts.setDefault(tenantId, replacementId)
+      else await this.accounts.clearDefault(tenantId)
+    } else if (replacementId && preview.needsReplacement) {
+      // Rules / boutique defaults move to the replacement even when this livreur was not the workspace default.
+    }
+
+    if (replacementId) {
+      await this.prisma.carrierAssignmentRule.updateMany({
+        where: { tenantId, carrierAccountId: id },
+        data: { carrierAccountId: replacementId, targetNone: false },
+      })
+      if (account.carrierKey === 'internal') {
+        await this.prisma.carrierAssignmentRule.updateMany({
+          where: { tenantId, targetNone: true },
+          data: { carrierAccountId: replacementId, targetNone: false },
+        })
+      }
+      await this.prisma.boutique.updateMany({
+        where: { tenantId, defaultCarrierAccountId: id },
+        data: { defaultCarrierAccountId: replacementId },
+      })
+    } else if (preview.needsReplacement) {
+      await this.prisma.boutique.updateMany({
+        where: { tenantId, defaultCarrierAccountId: id },
+        data: { defaultCarrierAccountId: null },
+      })
+    }
+
+    await this.prisma.carrierAccount.update({
+      where: { id },
+      data: { active: false, isDefault: false },
+    })
+
+    const pending = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        cancelled: false,
+        assignedCarrierAccountId: id,
+        shipmentSyncedAt: null,
+        status: { in: UNSHIPPED_STATUSES },
+      },
+      select: { id: true, trackingNumber: true, status: true, shipmentSyncedAt: true },
+    })
+    const toReassign = pending.filter((o) => !orderHandedToCourier(o)).map((o) => o.id)
+    if (toReassign.length) {
+      await this.prisma.order.updateMany({
+        where: { tenantId, id: { in: toReassign } },
+        data: { assignedCarrierAccountId: null },
+      })
+    }
+    const resolved = toReassign.length ? await this.ensureAssigned(tenantId, toReassign) : new Map()
+    const reassigned = [...resolved.values()].filter(Boolean).length
+    const blocked = toReassign.length - reassigned
+
+    this.accounts.recordAccountActivity({
+      tenantId,
+      actorUserId,
+      account,
+      kind: 'deactivated',
+      extra: { replacementAccountId: replacementId, reassigned, blocked, pending: toReassign.length },
+    })
+    return { ok: true, reassigned, blocked }
   }
 
   private audit(args: {

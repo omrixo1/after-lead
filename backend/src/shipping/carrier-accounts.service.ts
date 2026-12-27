@@ -3,8 +3,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
-import { MembershipRole, type CarrierAccount } from '@prisma/client'
+import { AuditSource, MembershipRole, type CarrierAccount } from '@prisma/client'
+
+import { ActivityLogService } from '../activity/activity-log.service'
 
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import { apiMessage } from '../common/api-text'
@@ -89,6 +92,7 @@ export class CarrierAccountsService {
     private readonly registry: CarrierRegistry,
     private readonly tariffs: ShippingTariffService,
     private readonly assignment: CarrierAssignmentService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   listAdapters() {
@@ -120,8 +124,8 @@ export class CarrierAccountsService {
   }
 
   /**
-   * GET /shipping/accounts: heal default + in-house once, then list — without the old
-   * ensureDefault → ensureInternal → list triple account fetch.
+   * GET /shipping/accounts: heal a stale default among *existing* active livreurs, then list.
+   * Never creates or reactivates « Mes propres livreurs ».
    */
   async listEnsured(tenantId: string): Promise<CarrierAccountView[]> {
     const [settings, rows, allowMock] = await Promise.all([
@@ -138,23 +142,6 @@ export class CarrierAccountsService {
     ])
 
     let accounts = rows
-    const internal = accounts.find((a) => a.carrierKey === INTERNAL_CARRIER_KEY)
-    if (!internal) {
-      const created = await this.ensureInternal(tenantId)
-      const withWh = await this.prisma.carrierAccount.findFirst({
-        where: { id: created.id, tenantId },
-        include: { warehouse: { select: { id: true, name: true } } },
-      })
-      if (withWh) accounts = [...accounts, withWh]
-    } else if (!internal.active) {
-      const reactivated = await this.prisma.carrierAccount.update({
-        where: { id: internal.id },
-        data: { active: true },
-        include: { warehouse: { select: { id: true, name: true } } },
-      })
-      accounts = accounts.map((a) => (a.id === reactivated.id ? reactivated : a))
-    }
-
     const active = accounts.filter((a) => a.active)
     const usable = active.filter(isUsableCarrierAccount)
     const chosen =
@@ -163,15 +150,19 @@ export class CarrierAccountsService {
       usable.find((a) => a.carrierKey !== INTERNAL_CARRIER_KEY) ??
       usable[0]
     if (!chosen) {
-      await this.ensureInternal(tenantId, { makeDefault: true })
-      return this.list(tenantId)
-    }
-    const flagged = active.filter((a) => a.isDefault).map((a) => a.id)
-    const consistent =
-      settings?.defaultCarrierAccountId === chosen.id && flagged.length === 1 && flagged[0] === chosen.id
-    if (!consistent) {
-      await this.setDefault(tenantId, chosen.id)
-      accounts = accounts.map((a) => ({ ...a, isDefault: a.id === chosen.id }))
+      const flagged = accounts.some((a) => a.isDefault)
+      if (flagged || settings?.defaultCarrierAccountId) {
+        await this.clearDefault(tenantId)
+        accounts = accounts.map((a) => ({ ...a, isDefault: false }))
+      }
+    } else {
+      const flagged = active.filter((a) => a.isDefault).map((a) => a.id)
+      const consistent =
+        settings?.defaultCarrierAccountId === chosen.id && flagged.length === 1 && flagged[0] === chosen.id
+      if (!consistent) {
+        await this.setDefault(tenantId, chosen.id)
+        accounts = accounts.map((a) => ({ ...a, isDefault: a.id === chosen.id }))
+      }
     }
 
     const visible = allowMock ? accounts : accounts.filter((r) => r.carrierKey !== MOCK_CARRIER_KEY)
@@ -316,6 +307,9 @@ export class CarrierAccountsService {
     this.assertManager(role)
     const existing = await this.prisma.carrierAccount.findFirst({ where: { id, tenantId } })
     if (!existing) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+    if (body.active === false) {
+      throw new BadRequestException(apiMessage('shipping.useDeactivate'))
+    }
     const prevSettings = (
       existing.settingsJson && typeof existing.settingsJson === 'object' ? existing.settingsJson : {}
     ) as Record<string, unknown>
@@ -334,7 +328,6 @@ export class CarrierAccountsService {
           : {}),
         ...(body.warehouseId !== undefined ? { warehouseId: body.warehouseId } : {}),
         ...(body.isDefault != null ? { isDefault: body.isDefault } : {}),
-        ...(body.active != null ? { active: body.active } : {}),
         ...(body.labelRequired != null || body.requireDelegation != null
           ? {
               settingsJson: {
@@ -358,38 +351,83 @@ export class CarrierAccountsService {
         update: { defaultCarrierAccountId: row.id, updatedAt: new Date() },
       })
     }
-    // Switching the default livreur off must never leave the workspace without one.
-    if (body.active === false && existing.isDefault) await this.ensureDefault(tenantId)
+    if (body.active === true && !existing.active) {
+      return this.activate(tenantId, id, role)
+    }
     return this.toView(row)
   }
 
   /**
-   * « Mes propres livreurs »: the workspace's in-house delivery (After Lead label, no external API). Created once,
-   * reactivated if it was switched off. Never the default unless `makeDefault` (or nothing else could be).
+   * Explicit « Activer » of « Mes propres livreurs » (owner/admin). Creates the account only on this call.
+   * Never used as a silent fallback.
    */
-  async ensureInternal(tenantId: string, opts: { makeDefault?: boolean } = {}): Promise<CarrierAccount> {
+  async ensureInternal(tenantId: string, opts: { makeDefault?: boolean; actorUserId?: string | null } = {}): Promise<CarrierAccount> {
     const running = this.internalInflight.get(tenantId)
     if (running) return running
-    const task = this.createInternal(tenantId, opts).finally(() => this.internalInflight.delete(tenantId))
+    const task = this.createInternal(tenantId, { activate: true, makeDefault: opts.makeDefault, actorUserId: opts.actorUserId }).finally(() =>
+      this.internalInflight.delete(tenantId),
+    )
     this.internalInflight.set(tenantId, task)
     return task
   }
 
-  /** Kept for the `ensure-internal` endpoint: the in-house livreur, made the default. */
-  async ensureInternalDefault(tenantId: string) {
-    return this.ensureInternal(tenantId, { makeDefault: true })
+  /** Kept for the `ensure-internal` endpoint: explicit activation of the in-house livreur. */
+  async ensureInternalDefault(tenantId: string, actorUserId?: string | null) {
+    return this.ensureInternal(tenantId, { actorUserId })
   }
 
-  private async createInternal(tenantId: string, opts: { makeDefault?: boolean }): Promise<CarrierAccount> {
+  /** Explicit « Activer » of an existing inactive livreur (owner/admin). */
+  async activate(tenantId: string, id: string, role: MembershipRole, actorUserId?: string | null): Promise<CarrierAccountView> {
+    this.assertManager(role)
+    const existing = await this.prisma.carrierAccount.findFirst({
+      where: { id, tenantId },
+      include: { warehouse: { select: { id: true, name: true } } },
+    })
+    if (!existing) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+    if (existing.carrierKey === INTERNAL_CARRIER_KEY) {
+      const acc = await this.ensureInternal(tenantId, { actorUserId })
+      const row = await this.prisma.carrierAccount.findFirst({
+        where: { id: acc.id, tenantId },
+        include: { warehouse: { select: { id: true, name: true } } },
+      })
+      return this.toView(row ?? existing)
+    }
+    const row = existing.active
+      ? existing
+      : await this.prisma.carrierAccount.update({
+          where: { id },
+          data: { active: true },
+          include: { warehouse: { select: { id: true, name: true } } },
+        })
+    if (!existing.active) {
+      await this.maybeSetOnlyDefault(tenantId, row.id)
+      this.recordAccountActivity({
+        tenantId,
+        actorUserId,
+        account: row,
+        kind: 'activated',
+      })
+    }
+    return this.toView(row)
+  }
+
+  private async createInternal(
+    tenantId: string,
+    opts: { makeDefault?: boolean; activate?: boolean; actorUserId?: string | null },
+  ): Promise<CarrierAccount> {
     const existing = await this.prisma.carrierAccount.findFirst({
       where: { tenantId, carrierKey: INTERNAL_CARRIER_KEY },
       orderBy: [{ active: 'desc' }, { createdAt: 'asc' }],
     })
     let account = existing
-    if (existing && !existing.active) {
+    const wasInactive = Boolean(existing && !existing.active)
+    if (existing && !existing.active && opts.activate) {
       account = await this.prisma.carrierAccount.update({ where: { id: existing.id }, data: { active: true } })
     }
     if (!account) {
+      if (!opts.activate) {
+        throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+      }
       account = await this.prisma.carrierAccount.create({
         data: {
           tenantId,
@@ -403,8 +441,63 @@ export class CarrierAccountsService {
       await this.tariffs.ensureTariff(tenantId, { carrierAccountId: account.id })
       await this.tariffs.ensureTariff(tenantId, { scopeKey: INTERNAL_CARRIER_KEY })
     }
+    if (opts.activate && (!existing || wasInactive || !existing.active)) {
+      this.recordAccountActivity({
+        tenantId,
+        actorUserId: opts.actorUserId,
+        account,
+        kind: 'activated',
+      })
+    }
     if (opts.makeDefault) return this.setDefault(tenantId, account.id)
+    await this.maybeSetOnlyDefault(tenantId, account.id)
     return account
+  }
+
+  /** If this is the only active usable livreur and nothing is default yet, make it the default. */
+  private async maybeSetOnlyDefault(tenantId: string, accountId: string) {
+    const active = await this.prisma.carrierAccount.findMany({
+      where: { tenantId, active: true },
+    })
+    const usable = active.filter(isUsableCarrierAccount)
+    if (usable.length === 1 && usable[0]!.id === accountId && !usable[0]!.isDefault) {
+      await this.setDefault(tenantId, accountId)
+    }
+  }
+
+  async clearDefault(tenantId: string) {
+    await this.prisma.carrierAccount.updateMany({ where: { tenantId }, data: { isDefault: false } })
+    await this.prisma.tenantShippingSettings.updateMany({
+      where: { tenantId },
+      data: { defaultCarrierAccountId: null, updatedAt: new Date() },
+    })
+  }
+
+  recordAccountActivity(args: {
+    tenantId: string
+    actorUserId?: string | null
+    account: { id: string; name: string; carrierKey: string }
+    kind: 'activated' | 'deactivated'
+    extra?: Record<string, unknown>
+  }) {
+    const activity = this.activity
+    if (!activity) return
+    const name = args.account.carrierKey === INTERNAL_CARRIER_KEY ? OWN_LIVREURS_NAME : args.account.name
+    void activity
+      .record({
+        tenantId: args.tenantId,
+        actorUserId: args.actorUserId ?? null,
+        action: `shipping.carrier.${args.kind}`,
+        entityType: 'CarrierAccount',
+        entityId: args.account.id,
+        entityRef: name,
+        summaryKey: `activity.action.shipping.carrier.${args.kind}`,
+        summaryParams: { name },
+        description: `carrier ${args.kind} ${name}`,
+        source: AuditSource.WEB,
+        metadata: { module: 'shipping', kind: `carrier.${args.kind}`, carrierKey: args.account.carrierKey, ...args.extra },
+      })
+      .catch(() => undefined)
   }
 
   /** The workspace default livreur: exactly one account carries the flag and the settings point at it. */
@@ -420,10 +513,10 @@ export class CarrierAccountsService {
   }
 
   /**
-   * The default livreur is required: when it is missing (never set, disconnected, switched off) the first connected
-   * livreur takes over, else « Mes propres livreurs » is created. Idempotent; heals the flag / settings mismatch.
+   * The default livreur among *existing* active accounts. When none is usable, returns null — never creates
+   * « Mes propres livreurs ». Idempotent; heals the flag / settings mismatch.
    */
-  async ensureDefault(tenantId: string): Promise<CarrierAccount> {
+  async ensureDefault(tenantId: string): Promise<CarrierAccount | null> {
     const [settings, accounts] = await Promise.all([
       this.prisma.tenantShippingSettings.findUnique({ where: { tenantId } }),
       this.prisma.carrierAccount.findMany({
@@ -437,7 +530,10 @@ export class CarrierAccountsService {
       usable.find((a) => a.isDefault) ??
       usable.find((a) => a.carrierKey !== INTERNAL_CARRIER_KEY) ??
       usable[0]
-    if (!chosen) return this.ensureInternal(tenantId, { makeDefault: true })
+    if (!chosen) {
+      if (settings?.defaultCarrierAccountId || accounts.some((a) => a.isDefault)) await this.clearDefault(tenantId)
+      return null
+    }
     const flagged = accounts.filter((a) => a.isDefault).map((a) => a.id)
     const consistent =
       settings?.defaultCarrierAccountId === chosen.id && flagged.length === 1 && flagged[0] === chosen.id
@@ -446,15 +542,14 @@ export class CarrierAccountsService {
 
   /**
    * The livreur of an order: explicit → assignment rule (by gouvernorat…) → store default → warehouse → workspace
-   * default → any connected one → « Mes propres livreurs ». Null only when nothing exists yet and `create` is off
-   * (reads never write); with `create` the answer is never null.
+   * default → any connected one. Null when no active livreur resolves — never creates « Mes propres livreurs ».
    */
   async resolveForOrder(
     tenantId: string,
     warehouseId: string | null,
     explicitAccountId?: string | null,
     match?: CarrierResolveMatch,
-    opts: { create?: boolean } = {},
+    _opts: { create?: boolean } = {},
   ) {
     if (explicitAccountId) {
       const acc = await this.prisma.carrierAccount.findFirst({
@@ -468,13 +563,13 @@ export class CarrierAccountsService {
         shippingCity: match?.shippingCity,
         boutiqueId: match?.boutiqueId,
       })
-      // Old « Aucun (étiquette After Lead) » rules now point at the in-house livreur.
+      // Old « Aucun (étiquette After Lead) » rules use the in-house livreur only when it is already active.
       if (ruled?.kind === 'none') {
         const own = await this.prisma.carrierAccount.findFirst({
           where: { tenantId, carrierKey: INTERNAL_CARRIER_KEY, active: true },
         })
         if (own) return own
-        if (opts.create) return this.ensureInternal(tenantId)
+        return null
       }
       if (ruled?.kind === 'account') return ruled.account
     }
@@ -513,7 +608,7 @@ export class CarrierAccountsService {
     })
     const usable = fallback.find(isUsableCarrierAccount)
     if (usable) return usable
-    return opts.create ? this.ensureInternal(tenantId, { makeDefault: true }) : null
+    return null
   }
 
   decryptCredentials(enc: string): Record<string, unknown> {

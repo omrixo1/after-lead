@@ -329,6 +329,38 @@ export function ensureInternalCarrier(token: string) {
   })
 }
 
+export function activateCarrierAccount(token: string, id: string) {
+  return apiFetch<CarrierAccount>(`/shipping/accounts/${encodeURIComponent(id)}/activate`, {
+    token,
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+export type DeactivatePreview = {
+  needsReplacement: boolean
+  isDefault: boolean
+  ruleCount: number
+  boutiqueCount: number
+  pendingOrderCount: number
+  replacements: Array<{ id: string; name: string; carrierKey: string }>
+}
+
+export function fetchDeactivatePreview(token: string, id: string) {
+  return apiFetch<DeactivatePreview>(`/shipping/accounts/${encodeURIComponent(id)}/deactivate-preview`, { token })
+}
+
+export function deactivateCarrierAccount(
+  token: string,
+  id: string,
+  body: { replacementAccountId?: string | null } = {},
+) {
+  return apiFetch<{ ok: true; reassigned: number; blocked: number }>(
+    `/shipping/accounts/${encodeURIComponent(id)}/deactivate`,
+    { token, method: 'POST', body: JSON.stringify(body) },
+  )
+}
+
 export function patchManifest(
   token: string,
   id: string,

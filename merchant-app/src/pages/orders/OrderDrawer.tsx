@@ -114,6 +114,7 @@ export type OrderDrawerRow = {
   trackingNumber?: string | null
   shipmentLastError?: string | null
   shipmentSyncedAt?: string | null
+  assignedCarrier?: { id: string; name: string; carrierKey: string } | null
   confirmedAt?: string | null
   shortages?: Array<{
     title: string
@@ -743,6 +744,11 @@ export function OrderDrawer({
   const showStockBanner =
     !parcelOnly && order?.status === 'stock' && Boolean(shortages?.length || order.stockHoldReason)
   const showBlockedBanner = showParcelBanner || showStockBanner
+  const noCarrierBanner =
+    Boolean(order) &&
+    !order?.assignedCarrier &&
+    !order?.shipmentSyncedAt &&
+    ['confirmed', 'stock', 'parcel', 'packing', 'ready'].includes(order?.status ?? '')
   const preparedStockOnBanner = showParcelBanner
   const showLinePreparedChip = showStock && !preparedStockOnBanner
   const preparedStock = summarizePreparedStock(stockLines, {
@@ -994,6 +1000,9 @@ export function OrderDrawer({
               />
             ) : tab === 'summary' ? (
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+                {noCarrierBanner ? (
+                  <Banner tone="warning" icon={Truck} className="!rounded-xl" title={t('livreur.noActive')} />
+                ) : null}
                 {showBlockedBanner ? (
                   <Banner
                     tone="warning"

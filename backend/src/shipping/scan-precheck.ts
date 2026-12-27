@@ -157,7 +157,7 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
     case 'sent_carrier':
       return `Déjà envoyé à ${issue.carrier ?? carrierName} : ne sera pas renvoyé.`
     case 'no_carrier':
-      return 'Aucun livreur : choisissez-en un dans la liste.'
+      return 'Aucun livreur actif — configurez un livreur'
     case 'label_stale':
       return 'Étiquette périmée : réimprimez-la.'
     case 'shipper_product':

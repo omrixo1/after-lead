@@ -4179,6 +4179,14 @@ export function OrdersRichPage() {
         return
       }
       if (missingCarrier && missingCarrier.length > 0) {
+        const acc = await fetchCarrierAccounts(token)
+        const active = acc.items.filter(
+          (a) => a.active && (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'),
+        )
+        if (!active.length) {
+          setBulkNotice(t('livreur.noActive'))
+          return
+        }
         setAssignDialog({ orders: missingCarrier, ids: orderIds })
         return
       }
@@ -4202,6 +4210,14 @@ export function OrdersRichPage() {
         .filter((o) => ids.includes(o.internalId) && LIVREUR_EDITABLE_STATUSES.has(o.status) && o.assignedCarrier == null)
         .map((o) => ({ orderId: o.internalId, ref: o.id }))
       if (missing.length > 0) {
+        const acc = await fetchCarrierAccounts(token)
+        const active = acc.items.filter(
+          (a) => a.active && (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'),
+        )
+        if (!active.length) {
+          setBulkNotice(t('livreur.noActive'))
+          return
+        }
         setAssignDialog({ orders: missing, ids })
         return
       }
@@ -4566,6 +4582,20 @@ export function OrdersRichPage() {
         tone: 'red',
         label: t('ordersUi.flag.syncError', { error: localizeStoredReason({ reason: syncError }, t) }),
         short: t('ordersUi.flagShort.syncError'),
+      })
+    }
+    if (
+      LIVREUR_EDITABLE_STATUSES.has(order.status) &&
+      !order.assignedCarrier &&
+      !order.shipmentSyncedAt
+    ) {
+      flags.push({
+        id: 'noCarrier',
+        icon: Truck,
+        tone: 'amber',
+        showLabel: true,
+        label: t('livreur.noActive'),
+        short: t('livreur.noActive'),
       })
     }
     if (order.isFree) {
@@ -7281,6 +7311,7 @@ export function OrdersRichPage() {
                 trackingNumber: openOrder.trackingNumber,
                 shipmentLastError: openOrder.shipmentLastError,
                 shipmentSyncedAt: openOrder.shipmentSyncedAt,
+                assignedCarrier: openOrder.assignedCarrier ?? null,
                 confirmedAt: openOrder.confirmedAt,
                 shortages: openOrder.shortages,
                 stockHoldReason: openOrder.stockHoldReason,

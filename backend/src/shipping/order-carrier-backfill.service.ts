@@ -16,8 +16,8 @@ const BACKFILL_STATUSES = [
 
 /**
  * Orders confirmed before the livreur feature have none. Every confirmed order that has not left yet (« À étiqueter »,
- * « Attente colis »…) without a livreur gets the one its workspace rules / default resolve to; a workspace with no
- * livreur at all gets « Mes propres livreurs » (created as its default). NEVER runs by itself: it is driven by the one-time script
+ * « Attente colis »…) without a livreur gets the one its workspace rules / default resolve to. A workspace with no
+ * active livreur is left unassigned (« aucun livreur »). NEVER runs by itself: it is driven by the one-time script
  * `scripts/backfill-order-carriers.ts` (dry run by default), and is idempotent (an assigned order is never touched).
  */
 @Injectable()
@@ -55,7 +55,7 @@ export class OrderCarrierBackfillService {
     return this.tenantsToFix()
   }
 
-  /** What the backfill WOULD do for a workspace: order count per livreur name (unresolved = « Mes propres livreurs » would be created). Writes nothing. */
+  /** What the backfill WOULD do for a workspace: order count per livreur name (unresolved = no active livreur). Writes nothing. */
   async plan(tenantId: string): Promise<{ eligible: number; byCarrier: Record<string, number>; unresolved: number }> {
     const out = { eligible: 0, byCarrier: {} as Record<string, number>, unresolved: 0 }
     if (!this.orderCarriers) return out

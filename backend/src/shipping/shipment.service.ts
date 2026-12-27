@@ -1867,12 +1867,7 @@ export class ShipmentService {
     )
     const without = eligible.filter((o) => !refs.get(o.id))
     if (without.length) {
-      const shown = without.slice(0, 8).map((o) => o.externalNumber?.trim() || o.id.slice(0, 8))
-      throw new BadRequestException(
-        apiMessage('shipping.printNeedsCarrier', {
-          refs: `${shown.join(', ')}${without.length > shown.length ? '…' : ''}`,
-        }),
-      )
+      throw new BadRequestException(apiMessage('shipping.printNeedsCarrier'))
     }
     const needing = eligible.filter((o) => refs.get(o.id)!.labelFirst)
     if (!needing.length) return
