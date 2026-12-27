@@ -282,6 +282,7 @@ type OrderRow = {
   lines: Prisma.JsonValue
   createdAt: Date
   confirmedAt: Date | null
+  isFree?: boolean
 }
 
 /** Order row as it comes out of the JSON bundle (timestamps are ISO strings with an offset). */
@@ -487,7 +488,7 @@ export class DashboardService {
         duplicatesRemoved: period.counts.duplicates + period.counts.testOrders,
         confirmed: kpi(period.counts.confirmed, previous.counts.confirmed),
         // Aligné docs/METRICS.md § Confirmations : confirmation globale = confirmées / prospects.
-        confirmationRate: rate(period.counts.confirmed, period.counts.orders),
+        confirmationRate: rate(period.counts.confirmed, period.counts.ordersPaid ?? period.counts.orders),
         shipped: kpi(period.counts.shipped, previous.counts.shipped),
         delivered: kpi(period.counts.delivered, previous.counts.delivered),
         // Livraison globale = livrées / confirmées.
@@ -512,9 +513,9 @@ export class DashboardService {
       },
       rates: {
         confirmation: {
-          value: rate(period.counts.confirmed, period.counts.orders),
+          value: rate(period.counts.confirmed, period.counts.ordersPaid ?? period.counts.orders),
           num: period.counts.confirmed,
-          den: period.counts.orders,
+          den: period.counts.ordersPaid ?? period.counts.orders,
         },
         delivery: {
           value: rate(period.counts.delivered, period.counts.confirmed),
@@ -647,7 +648,8 @@ export class DashboardService {
                o."codCollectedAmount"::float8 AS "codCollectedAmount",
                o."deliveryFee"::float8 AS "deliveryFee",
                o."customerPhone", o."shippingGov", o."carrier", o."fulfillmentAccountId",
-               o."tags", (o."createdAt" AT TIME ZONE 'UTC') AS "createdAt", (o."confirmedAt" AT TIME ZONE 'UTC') AS "confirmedAt"`
+               o."tags", (o."createdAt" AT TIME ZONE 'UTC') AS "createdAt", (o."confirmedAt" AT TIME ZONE 'UTC') AS "confirmedAt",
+               o."isFree"`
     const extraCte = action
       ? Prisma.sql`, extra AS (
           SELECT ${orderCols} FROM "Order" o
@@ -802,7 +804,7 @@ export class DashboardService {
     const handedIn = this.statusIn([OrderStatus.AT_FULFILLMENT, OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY])
     const action = f.dateBase === 'action'
     type Agg = {
-      orders: number; ordersAmount: number; confirmed: number; shipped: number
+      orders: number; ordersPaid: number; ordersAmount: number; confirmed: number; shipped: number
       delivered: number; returned: number; cancelled: number; revenue: number
       collected: number; toCollect: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
       pending: number
@@ -828,10 +830,10 @@ export class DashboardService {
       ? Prisma.sql`json_build_object(
           'grouped', (SELECT COALESCE(json_agg(json_build_object('s', g."toStatus", 'n', g."n")), '[]'::json)
                       FROM (SELECT "toStatus", COUNT(*)::int AS "n" FROM hs GROUP BY 1) g),
-          'revenue', ${sumOver('COALESCE(SUM(o."total"), 0)::float8', deliveredIn)},
-          'collected', ${sumOver(`COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")), 0)::float8`, this.statusIn([OrderStatus.PAID]))},
+          'revenue', ${sumOver('COALESCE(SUM(o."total") FILTER (WHERE o."isFree" = false), 0)::float8', deliveredIn)},
+          'collected', ${sumOver(`COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")) FILTER (WHERE o."isFree" = false), 0)::float8`, this.statusIn([OrderStatus.PAID]))},
           'toCollect', ${sumOver(
-            `COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${TO_COLLECT_STATUSES.map((st) => `'${st}'`).join(', ')})), 0)::float8`,
+            `COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${TO_COLLECT_STATUSES.map((st) => `'${st}'`).join(', ')}) AND o."isFree" = false), 0)::float8`,
             deliveredIn,
           )},
           'deliveryCost', ${sumOver(`COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")), 0)::float8`, handedIn)},
@@ -870,16 +872,17 @@ export class DashboardService {
     >(Prisma.sql`
       WITH agg AS (
         SELECT COUNT(*)::int AS "orders",
-          COALESCE(SUM(o."total"), 0)::float8 AS "ordersAmount",
-          COUNT(*) FILTER (WHERE o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
-            OR o."status" IN ('CONFIRMED', 'PACKING', 'READY_TO_SHIP'))::int AS "confirmed",
+          COUNT(*) FILTER (WHERE o."isFree" = false)::int AS "ordersPaid",
+          COALESCE(SUM(o."total") FILTER (WHERE o."isFree" = false), 0)::float8 AS "ordersAmount",
+          COUNT(*) FILTER (WHERE o."isFree" = false AND (o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
+            OR o."status" IN ('CONFIRMED', 'PACKING', 'READY_TO_SHIP')))::int AS "confirmed",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn})::int AS "shipped",
           COUNT(*) FILTER (WHERE o."status" IN ${deliveredIn})::int AS "delivered",
           COUNT(*) FILTER (WHERE o."status" = 'RETURNED')::int AS "returned",
           COUNT(*) FILTER (WHERE o."status" = 'CANCELLED')::int AS "cancelled",
-          COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${deliveredIn}), 0)::float8 AS "revenue",
-          COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")) FILTER (WHERE o."status" = 'PAID'), 0)::float8 AS "collected",
-          COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${toCollectIn}), 0)::float8 AS "toCollect",
+          COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${deliveredIn} AND o."isFree" = false), 0)::float8 AS "revenue",
+          COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")) FILTER (WHERE o."status" = 'PAID' AND o."isFree" = false), 0)::float8 AS "collected",
+          COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${toCollectIn} AND o."isFree" = false), 0)::float8 AS "toCollect",
           COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL), 0)::float8 AS "deliveryCost",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::int AS "deliveryCostKnown",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::int AS "deliveryCostEstimated",
@@ -925,6 +928,7 @@ export class DashboardService {
     const testOrders = [...testIds].filter((id) => !dupIds.has(id)).length
     const counts = {
       orders: agg.orders,
+      ordersPaid: agg.ordersPaid ?? agg.orders,
       ordersAmount: agg.ordersAmount,
       duplicates,
       testOrders,
@@ -940,7 +944,8 @@ export class DashboardService {
       collected,
       toCollect,
       avgBasket: (() => {
-        const real = agg.orders - duplicates - testOrders
+        const paid = agg.ordersPaid ?? agg.orders
+        const real = paid - duplicates - testOrders
         return real > 0 ? agg.ordersAmount / real : 0
       })(),
       deliveryCost,
@@ -1320,7 +1325,9 @@ export class DashboardService {
       }, 0)
     } else {
       confirmed = orders.filter(
-        (o) => o.confirmedAt != null || SHIPPED_STATUSES.includes(o.status) || o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.PACKING || o.status === OrderStatus.READY_TO_SHIP,
+        (o) =>
+          !(o as { isFree?: boolean }).isFree &&
+          (o.confirmedAt != null || SHIPPED_STATUSES.includes(o.status) || o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.PACKING || o.status === OrderStatus.READY_TO_SHIP),
       ).length
       shippedOrders = orders.filter((o) => SHIPPED_STATUSES.includes(o.status))
       shipped = shippedOrders.length
@@ -1338,8 +1345,8 @@ export class DashboardService {
     const duplicates = orders.filter((o) => dupIds.has(o.id)).length
     const testOrders = orders.filter((o) => testIds.has(o.id) && !dupIds.has(o.id)).length
     const realOrders = orders.length - duplicates - testOrders
-    const revenue = deliveredOrders.reduce((s, o) => s + num(o.total), 0)
-    const toCollect = deliveredOrders.reduce((s, o) => s + orderToCollectMillimes(o) / 1000, 0)
+    const revenue = deliveredOrders.reduce((s, o) => s + (o.isFree ? 0 : num(o.total)), 0)
+    const toCollect = deliveredOrders.reduce((s, o) => s + (o.isFree ? 0 : orderToCollectMillimes(o) / 1000), 0)
     const effectiveFee = (o: OrderRow) =>
       o.shippingTotalCost != null ? num(o.shippingTotalCost) : o.deliveryFee != null ? num(o.deliveryFee) : null
     const deliveryCostRows = shippedOrders.filter((o) => effectiveFee(o) != null)
@@ -1348,9 +1355,11 @@ export class DashboardService {
       (o) => o.deliveryFeeSource == null || o.deliveryFeeSource === 'ESTIMATE',
     ).length
 
+    const ordersAmount = orders.reduce((s, o) => s + ((o as { isFree?: boolean }).isFree ? 0 : num(o.total)), 0)
     const counts = {
       orders: orders.length,
-      ordersAmount: orders.reduce((s, o) => s + num(o.total), 0),
+      ordersPaid: orders.filter((o) => !(o as { isFree?: boolean }).isFree).length,
+      ordersAmount,
       duplicates,
       testOrders,
       realOrders,
@@ -1364,7 +1373,13 @@ export class DashboardService {
       revenue,
       collected,
       toCollect,
-      avgBasket: realOrders > 0 ? orders.reduce((s, o) => s + num(o.total), 0) / realOrders : 0,
+      avgBasket: (() => {
+        const freeReal = orders.filter(
+          (o) => (o as { isFree?: boolean }).isFree && !dupIds.has(o.id) && !testIds.has(o.id),
+        ).length
+        const den = realOrders - freeReal
+        return den > 0 ? ordersAmount / den : 0
+      })(),
       deliveryCost,
       deliveryCostKnown: deliveryCostRows.length,
       deliveryCostEstimated,

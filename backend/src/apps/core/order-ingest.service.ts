@@ -18,6 +18,7 @@ import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { SalesChannelsService } from '../../sales-channels/sales-channels.service'
 import { SHIPPING_EDITED_TAG } from '../../orders/shipping-tag'
+import { phoneNormalizedOf } from '../../orders/phone-normalized'
 import { cleanCustomerName, type NormalizedOrder } from './normalized-order'
 import { canCancelFromExternal, isEditableByExternal, mapExternalStatusHint, orderStatusRank } from './order-status'
 
@@ -222,6 +223,7 @@ export class OrderIngestService {
           tags: order.onlinePaymentDetected ? ['online_payment'] : [],
           customerName,
           customerPhone: order.customer.phone,
+          phoneNormalized: phoneNormalizedOf(order.customer.phone),
           customerPhone2: order.customer.phone2 ?? null,
           customerEmail: order.customer.email ?? null,
           shippingCity: order.shipping.city,
@@ -250,6 +252,7 @@ export class OrderIngestService {
           ...(order.onlinePaymentDetected ? { tags: ['online_payment'] } : {}),
           customerName,
           customerPhone: order.customer.phone,
+          phoneNormalized: phoneNormalizedOf(order.customer.phone),
           customerPhone2: order.customer.phone2 ?? null,
           customerEmail: order.customer.email ?? undefined,
           shippingCity: order.shipping.city,
@@ -402,6 +405,7 @@ export class OrderIngestService {
         : {}),
       customerName,
       customerPhone: order.customer.phone,
+      phoneNormalized: phoneNormalizedOf(order.customer.phone),
       customerPhone2: order.customer.phone2 ?? existing.customerPhone2,
       customerEmail: order.customer.email ?? existing.customerEmail,
       shippingCity: keepZone ? existing.shippingCity : order.shipping.city,
@@ -596,6 +600,7 @@ export class OrderIngestService {
           paymentMethod: 'COD',
           customerName,
           customerPhone: order.customer.phone,
+          phoneNormalized: phoneNormalizedOf(order.customer.phone),
           customerPhone2: order.customer.phone2 ?? null,
           customerEmail: order.customer.email ?? null,
           shippingCity: order.shipping.city,

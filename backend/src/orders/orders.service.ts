@@ -32,6 +32,7 @@ import {
   normalizeTnPhone,
   phoneSearchDigits,
 } from '../apps/core/normalized-order'
+import { phoneNormalizedOf } from './phone-normalized'
 import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
 import { effectiveStatusSlaHours, parseStatusSlaHours } from '../confirmation/status-sla'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
@@ -140,6 +141,10 @@ const LIST_SELECT = {
   externalChangeSummary: true,
   createdAtExternal: true,
   confirmedAt: true,
+  isFree: true,
+  freeReason: true,
+  customerShippingWaived: true,
+  confirmedAtCreation: true,
   releasedToWarehouseAt: true,
   carrier: true,
   trackingNumber: true,
@@ -225,6 +230,8 @@ export type OrdersListQuery = {
   releaseBlocked?: boolean
   /** « Livrer plus tard »: `1` = confirmed orders held until their release day, `0` = every other order. */
   scheduled?: '0' | '1'
+  /** `1` = commandes gratuites seulement. */
+  free?: '0' | '1'
   connectionId?: string
   boutiqueId?: string
   /** Store scope resolved by StoreAccessService (undefined = every store). Takes precedence over boutiqueId. */
@@ -650,6 +657,7 @@ export class OrdersService {
     if (access?.assignedUserId) {
       andSql.push(Prisma.sql`o."assignedUserId" = ${access.assignedUserId}`)
     }
+    if (args.free === '1') andSql.push(Prisma.sql`o."isFree" = true`)
 
     const whereSql = Prisma.join(andSql, ' AND ')
     const cutoff = new Date(Date.now() - COUNTS_TERMINAL_WINDOW_DAYS * 86_400_000)
@@ -1841,6 +1849,12 @@ export class OrdersService {
     body: {
       customerName: string
       customerPhone: string
+      isFree?: boolean
+      freeReason?: string
+      freeReasonNote?: string
+      customerShippingWaived?: boolean
+      skipConfirmation?: boolean
+      actorRole?: MembershipRole | null
       customerPhone2?: string
       customerEmail?: string
       shippingCity?: string
@@ -1885,6 +1899,14 @@ export class OrdersService {
     assertZoneComplete({ shippingGov: body.shippingGov, shippingCity: body.shippingCity }, 'orders.zoneRequired')
     const details = addressDetailsPatch(body)
 
+    const manager = body.actorRole === MembershipRole.OWNER || body.actorRole === MembershipRole.TENANT_ADMIN
+    const isFree = body.isFree === true
+    const skipConfirmation = body.skipConfirmation === true
+    if (isFree && !manager) throw new ForbiddenException(apiMessage('orders.freeOwnerOnly'))
+    if (skipConfirmation && !manager) throw new ForbiddenException(apiMessage('orders.skipConfirmOwnerOnly'))
+    const freeReason = isFree ? this.normalizeFreeReason(body.freeReason, body.freeReasonNote) : null
+    const shippingWaived = isFree || body.customerShippingWaived === true
+
     const computeTotal = body.computeTotal === true
     const offerSpecs = computeTotal ? await this.offerSpecsFor(tenantId, body.lines) : null
     const lines: StoredOrderLine[] = []
@@ -1922,8 +1944,9 @@ export class OrdersService {
           title: catalogTitle || title,
           variantTitle: l.variantTitle?.trim() || variant.title || undefined,
           quantity,
-          unitPrice,
-          ...(computeTotal ? { channelDiscountPct: discountPct } : {}),
+          unitPrice: isFree ? 0 : unitPrice,
+          ...(isFree ? { originalUnitPrice: unitPrice } : {}),
+          ...(computeTotal && !isFree ? { channelDiscountPct: discountPct } : {}),
           sku: variant.sku ?? l.sku,
           variantId: variant.id,
           mappingStatus: 'MAPPED',
@@ -1939,8 +1962,9 @@ export class OrdersService {
           title,
           variantTitle: l.variantTitle?.trim() || undefined,
           quantity,
-          unitPrice,
-          ...(computeTotal ? { channelDiscountPct: discountPct } : {}),
+          unitPrice: isFree ? 0 : unitPrice,
+          ...(isFree ? { originalUnitPrice: unitPrice } : {}),
+          ...(computeTotal && !isFree ? { channelDiscountPct: discountPct } : {}),
           mappingStatus: 'UNMAPPED',
           lineType: 'PRODUCT',
         })
@@ -2005,12 +2029,18 @@ export class OrdersService {
           )?.shippingFeeOverride
         : null
       const shippingFee = new Prisma.Decimal(
-        body.shippingFee ??
-          (body.shippingGov?.trim()
-            ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
-            : 0),
+        shippingWaived
+          ? 0
+          : (body.shippingFee ??
+            (body.shippingGov?.trim()
+              ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
+              : 0)),
       )
-      const total = computeTotal ? Math.round((linesNet + Number(shippingFee)) * 1000) / 1000 : typedTotal
+      const total = isFree
+        ? 0
+        : computeTotal
+          ? Math.round((linesNet + Number(shippingFee)) * 1000) / 1000
+          : typedTotal
       const phone2 = body.customerPhone2?.trim() ? normalizeTnPhone(body.customerPhone2) : null
       const row = await tx.order.create({
         data: {
@@ -2028,8 +2058,12 @@ export class OrdersService {
           shippingFee,
           isCod: true,
           paymentMethod: body.paymentMethod ?? 'COD',
+          isFree,
+          freeReason,
+          customerShippingWaived: shippingWaived,
           customerName: name,
           customerPhone: phone,
+          phoneNormalized: phoneNormalizedOf(phone),
           ...(phone2 ? { customerPhone2: phone2 } : {}),
           customerEmail: body.customerEmail?.trim() || null,
           shippingCity: body.shippingCity?.trim() || '',
@@ -2073,7 +2107,43 @@ export class OrdersService {
       ])
       return row
     })
-    return this.toListRow(created)
+    if (!skipConfirmation) return this.toListRow(created)
+    try {
+      const actor = await this.prisma.user.findUnique({
+        where: { id: actorUserId },
+        select: { fullName: true, email: true },
+      })
+      const who = actor?.fullName?.trim() || actor?.email || actorUserId
+      await this.transitions.transition(created.id, OrderStatus.CONFIRMED, {
+        tenantId,
+        actorUserId,
+        source: 'drawer',
+        reason: `Confirmée à la création par ${who}`,
+      })
+      await this.prisma.order.update({
+        where: { id: created.id },
+        data: { confirmedAtCreation: true, confirmedByUserId: actorUserId },
+      })
+    } catch (err) {
+      const lines = (Array.isArray(created.lines) ? created.lines : []) as StoredOrderLine[]
+      await this.stock
+        .releaseOrder({ tenantId, orderId: created.id, lines, actorUserId, reason: 'confirm_at_creation_failed' })
+        .catch(() => undefined)
+      await this.prisma.order.delete({ where: { id: created.id } }).catch(() => undefined)
+      throw err
+    }
+    const fresh = await this.prisma.order.findFirstOrThrow({ where: { id: created.id, tenantId }, select: LIST_SELECT })
+    return this.toListRow(fresh)
+  }
+
+  private normalizeFreeReason(reason: string | undefined, note: string | undefined): string {
+    const code = String(reason ?? '').trim().toUpperCase()
+    const allowed = new Set(['UGC', 'SAMPLE', 'REPLACEMENT', 'GIFT', 'OTHER'])
+    if (!allowed.has(code)) throw new BadRequestException(apiMessage('orders.freeReasonRequired'))
+    if (code !== 'OTHER') return code
+    const text = String(note ?? '').trim()
+    if (!text) throw new BadRequestException(apiMessage('orders.freeReasonRequired'))
+    return `OTHER: ${text.slice(0, 180)}`
   }
 
   async delete(tenantId: string, id: string, role: MembershipRole | null | undefined) {
@@ -2159,6 +2229,7 @@ export class OrdersService {
     } else if (args.scheduled === '0') {
       and.push(NOT_SCHEDULE_HELD)
     }
+    if (args.free === '1') and.push({ isFree: true })
 
     if (args.connectionId) and.push({ connectionId: args.connectionId })
     if (args.boutiqueIds) and.push({ boutiqueId: { in: args.boutiqueIds } })
@@ -2328,6 +2399,10 @@ export class OrdersService {
       scheduleHeld:
         row.status === OrderStatus.CONFIRMED && row.deliveryNotBefore != null && row.scheduleReleasedAt == null,
       recallBeforeShip: row.recallBeforeShip !== false,
+      isFree: Boolean((row as { isFree?: boolean }).isFree),
+      freeReason: (row as { freeReason?: string | null }).freeReason ?? null,
+      customerShippingWaived: Boolean((row as { customerShippingWaived?: boolean }).customerShippingWaived),
+      confirmedAtCreation: Boolean((row as { confirmedAtCreation?: boolean }).confirmedAtCreation),
       warehouseId: row.warehouseId ?? row.warehouse?.id ?? null,
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }

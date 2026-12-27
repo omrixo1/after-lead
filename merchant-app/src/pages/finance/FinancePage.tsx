@@ -446,6 +446,32 @@ function OverviewContent({ overview, t }: { overview: FinanceOverview; t: TFn })
           </div>
         </FinanceSection>
       </div>
+
+      {(overview.marketingFree?.length ?? 0) > 0 ? (
+        <FinanceSection title={t('finance.overview.marketingFree')} description={t('finance.overview.marketingFreeDesc')}>
+          <DataTable
+            rows={overview.marketingFree ?? []}
+            columns={[
+              { id: 'month', header: t('finance.overview.monthly'), cell: (r) => r.month },
+              { id: 'reason', header: t('orderForm.freeReason'), cell: (r) => r.reason },
+              { id: 'count', header: t('finance.overview.freeCount'), cell: (r) => String(r.count) },
+              {
+                id: 'cogs',
+                header: t('finance.kpi.cogs'),
+                cell: (r) => millimesToLabel(r.cogs.amountMillimes),
+              },
+              {
+                id: 'delivery',
+                header: t('finance.kpi.shipping'),
+                cell: (r) => millimesToLabel(r.delivery.amountMillimes),
+              },
+            ]}
+            rowKey={(r) => `${r.reason}-${r.month}`}
+            pageSize={Math.max(overview.marketingFree?.length ?? 1, 1)}
+            aria-label={t('finance.overview.marketingFree')}
+          />
+        </FinanceSection>
+      ) : null}
     </div>
   )
 }

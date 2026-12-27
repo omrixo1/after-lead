@@ -31,7 +31,6 @@ import { StockService } from './stock.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { OffersService } from './offers.service'
 import {
-  isMissingPackPlanMixedColumn,
   isPhysicalKit,
   mergePackPlanMixed,
   normalizePackPlanMixed,
@@ -231,31 +230,18 @@ export class WmsHandoutService {
   }
 
   private async readPackPlanMixed(handoutId: string): Promise<PackPlanMixedEntry[]> {
-    try {
-      const rows = await this.prisma.$queryRaw<Array<{ packPlanMixed: unknown }>>`
-        SELECT "packPlanMixed" FROM "WmsHandout" WHERE id = ${handoutId}
-      `
-      return normalizePackPlanMixed(rows[0]?.packPlanMixed)
-    } catch (e) {
-      if (isMissingPackPlanMixedColumn(e)) return []
-      throw e
-    }
+    const row = await this.prisma.wmsHandout.findUnique({
+      where: { id: handoutId },
+      select: { packPlanMixed: true },
+    })
+    return normalizePackPlanMixed(row?.packPlanMixed)
   }
 
   private async writePackPlanMixed(handoutId: string, plan: PackPlanMixedEntry[]) {
-    try {
-      await this.prisma.$executeRaw`
-        UPDATE "WmsHandout"
-        SET "packPlanMixed" = ${JSON.stringify(plan)}::jsonb, "updatedAt" = CURRENT_TIMESTAMP
-        WHERE id = ${handoutId}
-      `
-    } catch (e) {
-      if (isMissingPackPlanMixedColumn(e)) {
-        this.logger.warn('[handout] packPlanMixed column missing — kit instructions not stored')
-        return
-      }
-      throw e
-    }
+    await this.prisma.wmsHandout.update({
+      where: { id: handoutId },
+      data: { packPlanMixed: plan as unknown as Prisma.InputJsonValue },
+    })
   }
 
   private async enrichPackPlanMixed(tenantId: string, plan: PackPlanMixedEntry[]) {

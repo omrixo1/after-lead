@@ -37,6 +37,7 @@ import {
 import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
 import { assertZoneComplete } from './delegation-guard'
+import { phoneNormalizedOf } from './phone-normalized'
 import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderOutboxService } from './order-outbox.service'
 import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
@@ -875,6 +876,7 @@ export class OrderTransitionService implements OnModuleInit {
     }
 
     const patch = { ...(ctx.orderPatch ?? {}) } as Prisma.OrderUpdateInput
+    if (typeof patch.customerPhone === 'string') patch.phoneNormalized = phoneNormalizedOf(patch.customerPhone)
     if (order.stockRuleVersion == null) patch.stockRuleVersion = currentVersion
     // Attente stock / colis : conserver/poser confirmedAt si la commande a été confirmée.
     if (
@@ -1035,6 +1037,7 @@ export class OrderTransitionService implements OnModuleInit {
         paymentMethod: src.paymentMethod,
         customerName: src.customerName,
         customerPhone: src.customerPhone,
+        phoneNormalized: src.phoneNormalized ?? phoneNormalizedOf(src.customerPhone),
         customerPhone2: src.customerPhone2,
         customerEmail: src.customerEmail,
         shippingCity: src.shippingCity,

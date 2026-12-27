@@ -27,6 +27,7 @@ import { NOT_SCHEDULE_HELD } from '../orders/scheduled-delivery'
 import { CARRIER_NONE } from '../common/feature-flags'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
+import { phoneNormalizedOf } from '../orders/phone-normalized'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { orderCod, sumCod } from './cod-amount'
@@ -1936,7 +1937,10 @@ export class ScanDispatchService implements OnModuleInit {
       }
     }
     const data: Prisma.OrderUpdateInput = {}
-    if (body.customerPhone?.trim()) data.customerPhone = normalizeTnPhone(body.customerPhone)
+    if (body.customerPhone?.trim()) {
+      data.customerPhone = normalizeTnPhone(body.customerPhone)
+      data.phoneNormalized = phoneNormalizedOf(data.customerPhone)
+    }
     if (body.shippingAddress !== undefined) data.shippingAddress = body.shippingAddress.trim()
     if (body.shippingGov !== undefined) data.shippingGov = body.shippingGov.trim() || null
     if (body.shippingCity !== undefined) {

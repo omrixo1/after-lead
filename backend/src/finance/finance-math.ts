@@ -23,6 +23,8 @@ export type PlOrderInput = {
   cogsMillimes?: number
   boutiqueId?: string | null
   channelKey?: string | null
+  /** Commande gratuite : hors CA, le coût reste dans le P&L. */
+  isFree?: boolean
 }
 
 export type PlExpenseInput = {
@@ -92,13 +94,14 @@ export function computePl(args: {
 
   for (const o of args.orders) {
     if (!DELIVERED_STATUSES.has(o.status)) continue
-    const totalM = dinarsToMillimes(o.total)
+    const totalM = o.isFree ? 0 : dinarsToMillimes(o.total)
     revenue += totalM
     cogs += o.cogsMillimes ?? 0
     shipping += orderShippingCostMillimes(o)
-    const coll = orderCollectedMillimes(o)
-    collected += coll
-    toCollect += orderToCollectMillimes(o)
+    if (!o.isFree) {
+      collected += orderCollectedMillimes(o)
+      toCollect += orderToCollectMillimes(o)
+    }
   }
 
   const net =

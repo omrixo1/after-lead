@@ -1393,7 +1393,7 @@ export class AnalyticsService {
     >`
       SELECT COALESCE("source", '—') AS channel,
              COUNT(*)::bigint AS count,
-             COALESCE(SUM("total"), 0) AS amount,
+             COALESCE(SUM("total") FILTER (WHERE "isFree" = false), 0) AS amount,
              COUNT(*) FILTER (WHERE status IN (
                'AT_FULFILLMENT','SHIPPED','OUT_FOR_DELIVERY','DELIVERY_FAILED',
                'DELIVERED','PAID','PARTIALLY_DELIVERED','RETURN_IN_TRANSIT','RETURNED'
@@ -1442,7 +1442,7 @@ export class AnalyticsService {
       SELECT o."boutiqueId" AS "boutiqueId",
              COALESCE(b."name", '—') AS name,
              COUNT(*)::bigint AS count,
-             COALESCE(SUM(o."total"), 0) AS amount,
+             COALESCE(SUM(o."total") FILTER (WHERE o."isFree" = false), 0) AS amount,
              COUNT(*) FILTER (WHERE o.status IN (
                'AT_FULFILLMENT','SHIPPED','OUT_FOR_DELIVERY','DELIVERY_FAILED',
                'DELIVERED','PAID','PARTIALLY_DELIVERED','RETURN_IN_TRANSIT','RETURNED'
@@ -1521,7 +1521,7 @@ export class AnalyticsService {
       SELECT "customerPhone" AS phone,
              MAX("customerName") AS name,
              COUNT(*)::bigint AS orders,
-             SUM("total") AS amount
+             SUM("total") FILTER (WHERE "isFree" = false) AS amount
       FROM "Order"
       WHERE "tenantId" = ${tenantId}
         AND "createdAt" >= ${filters.from}
@@ -1908,7 +1908,7 @@ export class AnalyticsService {
         COALESCE(SUM(o."deliveryFee") FILTER (WHERE o."deliveryFee" IS NOT NULL), 0)::float8 AS total,
         COUNT(*) FILTER (WHERE o."deliveryFee" IS NOT NULL)::int AS known,
         COALESCE(SUM(o."deliveryFee") FILTER (WHERE o."deliveryFee" IS NOT NULL AND o."status" = 'RETURNED'), 0)::float8 AS wasted,
-        COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${Prisma.raw(deliveredIn)})), 0)::float8 AS revenue
+        COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${Prisma.raw(deliveredIn)}) AND o."isFree" = false), 0)::float8 AS revenue
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${filters.from}
@@ -2001,7 +2001,7 @@ export class AnalyticsService {
              COUNT(*)::bigint AS orders,
              COUNT(*) FILTER (WHERE status IN ('DELIVERED','PAID','PARTIALLY_DELIVERED'))::bigint AS delivered,
              COUNT(*) FILTER (WHERE status = 'RETURNED')::bigint AS returned,
-             COALESCE(SUM("total"), 0) AS amount,
+             COALESCE(SUM("total") FILTER (WHERE "isFree" = false), 0) AS amount,
              SUM("deliveryFee") AS cost
       FROM "Order"
       WHERE "tenantId" = ${tenantId}

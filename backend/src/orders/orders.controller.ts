@@ -140,6 +140,7 @@ export class OrdersController {
     @Query('released') released?: string,
     @Query('releaseBlocked') releaseBlocked?: string,
     @Query('scheduled') scheduled?: string,
+    @Query('free') free?: string,
     @Query('connectionId') connectionId?: string,
     @Query('boutiqueId') boutiqueId?: string,
     @Query('salesChannelId') salesChannelId?: string,
@@ -174,6 +175,7 @@ export class OrdersController {
       released: releasedNorm,
       releaseBlocked: releaseBlocked === '1' || releaseBlocked === 'true',
       scheduled: scheduled === '0' || scheduled === '1' ? scheduled : undefined,
+      free: free === '1' ? '1' : undefined,
       connectionId,
       boutiqueIds: await this.listStores(req, tenantId, boutiqueId),
       salesChannelId,
@@ -206,6 +208,7 @@ export class OrdersController {
     @Query('released') released?: string,
     @Query('releaseBlocked') releaseBlocked?: string,
     @Query('scheduled') scheduled?: string,
+    @Query('free') free?: string,
     @Query('connectionId') connectionId?: string,
     @Query('boutiqueId') boutiqueId?: string,
     @Query('salesChannelId') salesChannelId?: string,
@@ -232,6 +235,7 @@ export class OrdersController {
       released: releasedNorm,
       releaseBlocked: releaseBlocked === '1' || releaseBlocked === 'true',
       scheduled: scheduled === '0' || scheduled === '1' ? scheduled : undefined,
+      free: free === '1' ? '1' : undefined,
       tag,
       connectionId,
       boutiqueIds: await this.listStores(req, tenantId, boutiqueId),
@@ -263,6 +267,7 @@ export class OrdersController {
     @Query('product') product?: string,
     @Query('createdFrom') createdFrom?: string,
     @Query('createdTo') createdTo?: string,
+    @Query('free') free?: string,
     /** Terminal statuses (comma list) counted over the whole history — the terminal tab being opened. */
     @Query('exact') exact?: string,
   ) {
@@ -281,6 +286,7 @@ export class OrdersController {
       product,
       createdFrom,
       createdTo,
+      free: free === '1' ? '1' : undefined,
       exactStatuses: exact ? exact.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
     })
   }
@@ -563,6 +569,11 @@ export class OrdersController {
       paymentMethod?: string
       salesChannelId?: string
       boutiqueId?: string
+      isFree?: boolean
+      freeReason?: string
+      freeReasonNote?: string
+      customerShippingWaived?: boolean
+      skipConfirmation?: boolean
       lines: Array<{
         title: string
         quantity: number
@@ -589,7 +600,11 @@ export class OrdersController {
         this.stores.assert(scope, boutiqueId)
       }
     }
-    const created = await this.orders.createManual(tenantId, req.user.sub, { ...body, boutiqueId })
+    const created = await this.orders.createManual(tenantId, req.user.sub, {
+      ...body,
+      boutiqueId,
+      actorRole: req.user.membershipRole as MembershipRole | undefined,
+    })
     this.ordersEvents.notifyCreated(tenantId, created.id, { status: created.status, isCod: true })
     return created
   }

@@ -16,6 +16,7 @@ import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { readDocumentLocale, type DocumentLocale } from '../tenant/document-locale'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { phoneNormalizedOf } from '../orders/phone-normalized'
 import { StockService } from '../inventory/stock.service'
 import {
   ensureCommerceDefaults,
@@ -470,6 +471,7 @@ export class PosService {
           paymentMethod: input.paymentMethod,
           customerName,
           customerPhone,
+          phoneNormalized: phoneNormalizedOf(customerPhone),
           shippingCity: 'Comptoir',
           shippingAddress: 'Point de vente',
           lines: lines as unknown as Prisma.InputJsonValue,

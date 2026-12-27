@@ -23,6 +23,7 @@ import { StockService } from '../../inventory/stock.service'
 import { seedWarehouseLocations } from '../../inventory/wms-location.service'
 import { OrderChangeHooks, type OrderChange } from '../../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
+import { phoneNormalizedOf } from '../../orders/phone-normalized'
 import { dayOf, isScheduleHeld, scheduleRemark } from '../../orders/scheduled-delivery'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../../shipping/shipping-cost.service'
@@ -1358,6 +1359,7 @@ export class ShipperService implements OnModuleInit {
         }
         if (body.address.phone1 && body.address.phone1 !== order.customerPhone) {
           addressPatch.customerPhone = body.address.phone1
+          addressPatch.phoneNormalized = phoneNormalizedOf(body.address.phone1)
         }
         if (body.address.phone2 != null && body.address.phone2 !== (order.customerPhone2 ?? '')) {
           addressPatch.customerPhone2 = body.address.phone2 || null

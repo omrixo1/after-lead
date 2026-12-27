@@ -8,6 +8,8 @@ export type StoredOrderLine = {
   variantTitle?: string
   quantity: number
   unitPrice: number
+  /** Prix catalogue conservé quand la ligne est offerte (commande gratuite). */
+  originalUnitPrice?: number
   imageUrl?: string
   variantId?: string | null
   productId?: string | null

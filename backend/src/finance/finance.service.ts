@@ -27,6 +27,7 @@ import {
   computeCommission,
   computePayrollNet,
   computePl,
+  orderShippingCostMillimes,
   DELIVERED_STATUSES,
   type BonusTier,
 } from './finance-math'
@@ -156,6 +157,8 @@ export class FinanceService {
           boutiqueId: true,
           source: true,
           lines: true,
+          isFree: true,
+          freeReason: true,
         },
       }),
       this.prisma.$queryRaw<Array<{ expensesMillimes: bigint; payrollMillimes: bigint }>>`
@@ -248,6 +251,7 @@ export class FinanceService {
         cogsMillimes: cogs,
         boutiqueId: o.boutiqueId,
         channelKey: o.source,
+        isFree: o.isFree,
       }
     })
 
@@ -262,12 +266,26 @@ export class FinanceService {
     const byBoutique = new Map<string, number>()
     const byChannel = new Map<string, number>()
     for (const o of plOrders) {
-      if (!DELIVERED_STATUSES.has(o.status)) continue
+      if (!DELIVERED_STATUSES.has(o.status) || o.isFree) continue
       const m = dinarsToMillimes(o.total)
       const b = o.boutiqueId ?? 'none'
       const c = o.channelKey ?? 'unknown'
       byBoutique.set(b, (byBoutique.get(b) ?? 0) + m)
       byChannel.set(c, (byChannel.get(c) ?? 0) + m)
+    }
+
+    const marketingMap = new Map<string, { reason: string; month: string; cogs: number; delivery: number; count: number }>()
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i]!
+      if (!o.isFree) continue
+      const month = `${o.createdAt.getUTCFullYear()}-${String(o.createdAt.getUTCMonth() + 1).padStart(2, '0')}`
+      const reason = (o.freeReason ?? 'OTHER').split(':')[0]!.trim() || 'OTHER'
+      const key = `${reason}|${month}`
+      const row = marketingMap.get(key) ?? { reason, month, cogs: 0, delivery: 0, count: 0 }
+      row.cogs += plOrders[i]?.cogsMillimes ?? 0
+      row.delivery += orderShippingCostMillimes(plOrders[i]!)
+      row.count += 1
+      marketingMap.set(key, row)
     }
 
     return {
@@ -293,6 +311,15 @@ export class FinanceService {
         channel: key,
         ...money(amountMillimes),
       })),
+      marketingFree: [...marketingMap.values()]
+        .sort((a, b) => a.month.localeCompare(b.month) || a.reason.localeCompare(b.reason))
+        .map((r) => ({
+          reason: r.reason,
+          month: r.month,
+          count: r.count,
+          cogs: money(r.cogs),
+          delivery: money(r.delivery),
+        })),
     }
   }
 
@@ -318,7 +345,7 @@ export class FinanceService {
       if (!delivered.has(o.status)) continue
       const key = `${o.createdAt.getUTCFullYear()}-${String(o.createdAt.getUTCMonth() + 1).padStart(2, '0')}`
       const row = map.get(key) ?? { revenue: 0, shipping: 0 }
-      row.revenue += dinarsToMillimes(o.total)
+      row.revenue += (o as { isFree?: boolean }).isFree ? 0 : dinarsToMillimes(o.total)
       row.shipping += o.shippingTotalCost
         ? dinarsToMillimes(o.shippingTotalCost)
         : dinarsToMillimes(o.deliveryFee) +

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Prisma } from '@prisma/client'
 
+import { phoneNormalizedOf } from '../../orders/phone-normalized'
 import { PrismaService } from '../../prisma/prisma.service'
 import { NotificationsService } from './notifications.service'
 
@@ -66,6 +67,7 @@ export class GdprWebhooksService {
       data: {
         customerName: REDACTED_NAME,
         customerPhone: REDACTED_PHONE,
+        phoneNormalized: phoneNormalizedOf(REDACTED_PHONE),
         customerEmail: null,
         shippingCity: '',
         shippingAddress: '',
@@ -107,6 +109,7 @@ export class GdprWebhooksService {
       data: {
         customerName: REDACTED_NAME,
         customerPhone: REDACTED_PHONE,
+        phoneNormalized: phoneNormalizedOf(REDACTED_PHONE),
         customerEmail: null,
         shippingCity: '',
         shippingAddress: '',

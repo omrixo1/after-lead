@@ -22,11 +22,6 @@ export function mergePackPlanMixed(a: PackPlanMixedEntry[], b: PackPlanMixedEntr
   return normalizePackPlanMixed([...a, ...b])
 }
 
-export function isMissingPackPlanMixedColumn(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err)
-  return /packPlanMixed/i.test(msg) && /(does not exist|42703|undefined column)/i.test(msg)
-}
-
 /** Physical kit: commercial bundle, never a quantity offer. */
 export function isPhysicalKit(v: {
   isBundle?: boolean | null

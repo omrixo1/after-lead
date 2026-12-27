@@ -53,6 +53,7 @@ import {
   ListFilter,
   MapPinOff,
   MoreHorizontal,
+  Gift,
   Package,
   Boxes,
   PhoneMissed,
@@ -420,6 +421,8 @@ type OrderRow = {
   probableDuplicate?: boolean
   /** Probable kit without composition — blocked for prep/stock. */
   hasUndefinedKit?: boolean
+  isFree?: boolean
+  freeReason?: string | null
   unreleasedReason?: 'address' | 'carrier' | 'stock' | null
   releasedToWarehouseAt?: string | null
   /** Au moins un produit non physique (carte cadeau…) dans la commande. */
@@ -1034,6 +1037,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     scheduleHeld: Boolean(item.scheduleHeld),
     probableDuplicate: Boolean(item.probableDuplicate),
     hasUndefinedKit: Boolean(item.hasUndefinedKit),
+    isFree: Boolean(item.isFree),
+    freeReason: item.freeReason ?? null,
     unreleasedReason: item.unreleasedReason ?? null,
     releasedToWarehouseAt: item.releasedToWarehouseAt ?? null,
     hasNonPhysical: Boolean(item.linesSummary.hasNonPhysical),
@@ -1756,6 +1761,7 @@ export function OrdersRichPage() {
   const city = searchParams.get('governorate') ?? 'all'
   const lotRefFilter = searchParams.get('lotRef') ?? ''
   const confirmationFilter = searchParams.get('tag') === 'confirmation:shipper' ? 'shipper' : 'all'
+  const freeFilter = searchParams.get('free') === '1'
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
   const queryScope = useQueryScope()
@@ -2251,10 +2257,11 @@ export function OrdersRichPage() {
       governorate: city !== 'all' ? city : undefined,
       lotRef: lotRefFilter.trim() || undefined,
       tag: confirmationFilter === 'shipper' ? 'confirmation:shipper' : undefined,
+      free: freeFilter ? ('1' as const) : undefined,
       q: query.trim() || undefined,
       createdFrom: createdFromForPreset(datePreset),
     }),
-    [boutiqueId, salesChannelId, city, lotRefFilter, confirmationFilter, query, datePreset],
+    [boutiqueId, salesChannelId, city, lotRefFilter, confirmationFilter, freeFilter, query, datePreset],
   )
   const activeFlowTab = useMemo(
     () => flowDefs.find((tab) => tab.id === stage) ?? null,
@@ -2962,6 +2969,7 @@ export function OrdersRichPage() {
     boutiqueId !== 'all' ||
     salesChannelId !== 'all' ||
     confirmationFilter !== 'all' ||
+    freeFilter ||
     datePreset !== 'all'
 
   const showConnectEmpty = !listBusy && total === 0 && !hasActiveFilters
@@ -3003,6 +3011,13 @@ export function OrdersRichPage() {
       id: 'confirmationShipper',
       label: t('orders.filterConfirmationShipper'),
       clear: () => patchParams({ tag: null }, true),
+    })
+  }
+  if (freeFilter) {
+    filterChips.push({
+      id: 'free',
+      label: t('orders.filterFreeOnly'),
+      clear: () => patchParams({ free: null }, true),
     })
   }
   if (datePreset !== 'all') {
@@ -4553,6 +4568,21 @@ export function OrdersRichPage() {
         short: t('ordersUi.flagShort.syncError'),
       })
     }
+    if (order.isFree) {
+      const code = (order.freeReason ?? '').split(':')[0]?.trim() || 'OTHER'
+      const reasonKey = `orderForm.freeReason.${code}` as 'orderForm.freeReason.OTHER'
+      const reason = code === 'OTHER' && order.freeReason?.includes(':')
+        ? order.freeReason.slice(order.freeReason.indexOf(':') + 1).trim()
+        : t(reasonKey)
+      flags.push({
+        id: 'free',
+        icon: Gift,
+        tone: 'violet',
+        showLabel: true,
+        label: t('ordersUi.flag.free', { reason }),
+        short: t('ordersUi.flagShort.free'),
+      })
+    }
     if (order.hasUndefinedKit) {
       flags.push({
         id: 'undefinedKit',
@@ -5717,6 +5747,15 @@ export function OrdersRichPage() {
               >
                 <FilterSelectItem value="all">{t('orders.filterConfirmation')}</FilterSelectItem>
                 <FilterSelectItem value="shipper">{t('orders.filterConfirmationShipper')}</FilterSelectItem>
+              </FilterSelect>
+              <FilterSelect
+                className="w-full text-label-sm font-medium"
+                aria-label={t('orders.filterFree')}
+                value={freeFilter ? '1' : 'all'}
+                onValueChange={(v) => patchParams({ free: v === '1' ? '1' : null }, true)}
+              >
+                <FilterSelectItem value="all">{t('orders.filterFree')}</FilterSelectItem>
+                <FilterSelectItem value="1">{t('orders.filterFreeOnly')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
                 className="w-full text-label-sm font-medium"

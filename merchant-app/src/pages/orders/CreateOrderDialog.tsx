@@ -3,7 +3,9 @@ import type { ComputedOffer } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 import { ClipboardList } from 'lucide-react'
 
+import { useAuth } from '@/auth/auth-context'
 import { AddressFields } from '@/components/address/AddressFields'
+import { Checkbox } from '@/components/ui/checkbox'
 import { addressIssues, EMPTY_ADDRESS, zipInvalid, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import {
   Modal,
@@ -61,6 +63,8 @@ export function CreateOrderDialog({
   onCreated: () => void
 }) {
   const { t } = useI18n()
+  const { user } = useAuth()
+  const canSpecial = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
   const scope = useQueryScope()
   const [storeId, setStoreId] = useState('')
   const [name, setName] = useState('')
@@ -72,6 +76,11 @@ export function CreateOrderDialog({
   const [note, setNote] = useState('')
   const [tried, setTried] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [isFree, setIsFree] = useState(false)
+  const [freeReason, setFreeReason] = useState('UGC')
+  const [freeNote, setFreeNote] = useState('')
+  const [waiveShipping, setWaiveShipping] = useState(false)
+  const [skipConfirm, setSkipConfirm] = useState(false)
 
   const feeQ = useManualFeeDefaultQuery(token, scope, {
     boutiqueId: storeId || defaultStoreId,
@@ -79,9 +88,15 @@ export function CreateOrderDialog({
     delegation: address.shippingCity || null,
   })
   const shownFee = manualCreateOrderDeliveryFee({ typedFee: fee, apiFee: feeQ.data?.fee })
-  const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0)
-  const discount = lines.reduce((s, l) => s + (l.discountAmount ?? 0), 0)
-  const total = Math.round((subtotal - discount + shownFee) * 1000) / 1000
+  const catalogSubtotal = lines.reduce((s, l) => s + l.lineTotal, 0)
+  const discount = isFree ? 0 : lines.reduce((s, l) => s + (l.discountAmount ?? 0), 0)
+  const subtotal = isFree ? 0 : catalogSubtotal
+  const feeShown = isFree || waiveShipping ? 0 : shownFee
+  const paidTotal = Math.round((catalogSubtotal - (isFree ? 0 : discount) + shownFee) * 1000) / 1000
+  const total = isFree ? 0 : Math.round((subtotal - discount + feeShown) * 1000) / 1000
+  const displayLines = isFree
+    ? lines.map((l) => ({ ...l, discountAmount: l.lineTotal }))
+    : lines
   const missingName = !name.trim()
   const missingPhone = !phone.trim()
   const missingLines = lines.length === 0
@@ -96,6 +111,11 @@ export function CreateOrderDialog({
     setFee(null)
     setNote('')
     setTried(false)
+    setIsFree(false)
+    setFreeReason('UGC')
+    setFreeNote('')
+    setWaiveShipping(false)
+    setSkipConfirm(false)
   }
 
   function add(pick: AddProductPick) {
@@ -138,10 +158,11 @@ export function CreateOrderDialog({
   const zoneIssues = addressIssues(address, { requireDelegation: true })
   const missingZone = zoneIssues.governorate || zoneIssues.delegation
   const addressInvalid = missingZone || zoneEditInvalid(EMPTY_ADDRESS, address) || zipInvalid(address.shippingZip)
+  const missingFreeReason = isFree && (!freeReason || (freeReason === 'OTHER' && !freeNote.trim()))
 
   async function submit() {
     setTried(true)
-    if (!token || creating || missingName || missingPhone || missingLines || addressInvalid) return
+    if (!token || creating || missingName || missingPhone || missingLines || addressInvalid || missingFreeReason) return
     setCreating(true)
     try {
       const created = await createManualOrder(token, {
@@ -157,7 +178,9 @@ export function CreateOrderDialog({
         shippingZip: address.shippingZip.trim() || undefined,
         ...(note.trim() ? { deliveryNote: note.trim() } : {}),
         computeTotal: true,
-        ...(fee !== null || feeQ.data ? { shippingFee: shownFee } : {}),
+        ...(isFree || waiveShipping ? { shippingFee: 0, customerShippingWaived: true } : fee !== null || feeQ.data ? { shippingFee: shownFee } : {}),
+        ...(isFree ? { isFree: true, freeReason, ...(freeReason === 'OTHER' ? { freeReasonNote: freeNote.trim() } : {}) } : {}),
+        ...(skipConfirm ? { skipConfirmation: true } : {}),
         lines: lines.map((l) => ({
           title: l.title,
           quantity: l.quantity,
@@ -257,13 +280,99 @@ export function CreateOrderDialog({
           <OrderLinesEditor
             token={token}
             currency="TND"
-            lines={lines}
-            totals={{ subtotal, discount, fee: shownFee, total }}
+            lines={displayLines}
+            totals={{
+              subtotal,
+              discount,
+              fee: feeShown,
+              total,
+              ...(isFree ? { struckSubtotal: catalogSubtotal, struckTotal: paidTotal } : {}),
+            }}
             onChangeOffer={changeOffer}
             onRemove={remove}
             onAdd={add}
-            onFeeChange={setFee}
+            onFeeChange={isFree || waiveShipping ? undefined : setFee}
           />
+
+          <div className="space-y-2.5">
+            <h3 className="text-body-md text-content">{t('orderForm.options')}</h3>
+            {canSpecial ? (
+              <label className="flex items-center gap-2 text-body-md text-content">
+                <Checkbox
+                  checked={isFree}
+                  onCheckedChange={(v) => {
+                    const on = v === true
+                    setIsFree(on)
+                    if (on) setWaiveShipping(true)
+                  }}
+                />
+                {t('orderForm.free')}
+              </label>
+            ) : null}
+            {canSpecial && isFree ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <ModalFieldLabel>{t('orderForm.freeReason')}</ModalFieldLabel>
+                  <Select value={freeReason} onValueChange={setFreeReason}>
+                    <SelectTrigger className="h-9 w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(['UGC', 'SAMPLE', 'REPLACEMENT', 'GIFT', 'OTHER'] as const).map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {t(
+                            code === 'UGC'
+                              ? 'orderForm.freeReason.UGC'
+                              : code === 'SAMPLE'
+                                ? 'orderForm.freeReason.SAMPLE'
+                                : code === 'REPLACEMENT'
+                                  ? 'orderForm.freeReason.REPLACEMENT'
+                                  : code === 'GIFT'
+                                    ? 'orderForm.freeReason.GIFT'
+                                    : 'orderForm.freeReason.OTHER',
+                          )}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {freeReason === 'OTHER' ? (
+                  <div>
+                    <ModalFieldLabel htmlFor="co-free-note">{t('orderForm.freeNote')}</ModalFieldLabel>
+                    <Input
+                      id="co-free-note"
+                      value={freeNote}
+                      dir="auto"
+                      aria-invalid={(tried && !freeNote.trim()) || undefined}
+                      onChange={(e) => setFreeNote(e.target.value)}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+            <label className="flex items-center gap-2 text-body-md text-content">
+              <Checkbox
+                checked={isFree || waiveShipping}
+                disabled={isFree}
+                onCheckedChange={(v) => setWaiveShipping(v === true)}
+              />
+              {t('orderForm.waiveShipping')}
+            </label>
+            {canSpecial ? (
+              <label className="flex items-start gap-2 text-body-md text-content">
+                <Checkbox checked={skipConfirm} onCheckedChange={(v) => setSkipConfirm(v === true)} />
+                <span>
+                  {t('orderForm.skipConfirm')}
+                  <span className="mt-0.5 block text-details text-content-secondary">{t('orderForm.skipConfirmHint')}</span>
+                </span>
+              </label>
+            ) : null}
+            {tried && missingFreeReason ? (
+              <p role="alert" className="text-body-md text-critical-strong">
+                {t('orderForm.freeReasonRequired')}
+              </p>
+            ) : null}
+          </div>
 
           <div>
             <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`} htmlFor="co-note">

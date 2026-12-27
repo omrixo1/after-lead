@@ -536,7 +536,10 @@ export class ConfirmationClaimService {
         id: { not: primaryOrderId },
         ...this.boutiqueWhere(prefs),
         AND: [claimableStatusDueWhere()],
-        customerPhone: { contains: phoneNormalized.slice(-8) },
+        OR: [
+          { phoneNormalized },
+          { phoneNormalized: null, customerPhone: { contains: phoneNormalized.slice(-8) } },
+        ],
       },
       select: { id: true, customerPhone: true },
       take: 20,
@@ -1605,7 +1608,10 @@ export class ConfirmationClaimService {
         id: { not: args.primaryOrderId },
         ...this.boutiqueWhere(args.prefs),
         AND: [claimableStatusDueWhere()],
-        customerPhone: { contains: args.phoneNormalized.slice(-8) },
+        OR: [
+          { phoneNormalized: args.phoneNormalized },
+          { phoneNormalized: null, customerPhone: { contains: args.phoneNormalized.slice(-8) } },
+        ],
       },
       select: { id: true, customerPhone: true },
       take: 20,

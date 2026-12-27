@@ -25,6 +25,9 @@ export type EditorTotals = {
   discountLabel?: string | null
   fee: number
   total: number
+  /** Prix catalogue barré quand la commande est gratuite. */
+  struckSubtotal?: number
+  struckTotal?: number
 }
 
 const money = (n: number, currency: string) => formatMoney(n, currency)
@@ -315,7 +318,14 @@ export function OrderLinesEditor({
       >
         <div className="flex items-center justify-between">
           <span className={dt.secondary}>{t('confirmationQueue.totals.subtotal')}</span>
-          <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(totals.subtotal, currency)}</span>
+          <span className={cn('tabular-nums', dt.primary, dt.nums)}>
+            {totals.struckSubtotal != null ? (
+              <span className={cn('me-1.5 text-body-xs font-normal line-through', dt.tertiary)}>
+                {money(totals.struckSubtotal, currency)}
+              </span>
+            ) : null}
+            {money(totals.subtotal, currency)}
+          </span>
         </div>
         {(totals.discount ?? 0) > 0 ? (
           <div className="flex items-center justify-between">
@@ -438,7 +448,14 @@ export function OrderLinesEditor({
           </span>
           <span className="flex items-center gap-2">
             {totalAside}
-            <span className={cn('text-chart-value tabular-nums', dt.primary, dt.nums)}>{money(totals.total, currency)}</span>
+            <span className={cn('text-chart-value tabular-nums', dt.primary, dt.nums)}>
+              {totals.struckTotal != null ? (
+                <span className={cn('me-1.5 text-body-xs font-normal line-through', dt.tertiary)}>
+                  {money(totals.struckTotal, currency)}
+                </span>
+              ) : null}
+              {money(totals.total, currency)}
+            </span>
           </span>
         </div>
       </div>

@@ -620,6 +620,21 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Governorate and delegation are required',
     ar: 'الولاية والمعتمدية إلزاميتان',
   },
+  'orders.freeOwnerOnly': {
+    fr: 'Seuls le propriétaire et les administrateurs peuvent créer une commande gratuite',
+    en: 'Only the owner and admins can create a free order',
+    ar: 'المالك والمشرفون فقط يمكنهم إنشاء طلب مجاني',
+  },
+  'orders.skipConfirmOwnerOnly': {
+    fr: 'Seuls le propriétaire et les administrateurs peuvent confirmer une commande à la création',
+    en: 'Only the owner and admins can confirm an order at creation',
+    ar: 'المالك والمشرفون فقط يمكنهم تأكيد الطلب عند الإنشاء',
+  },
+  'orders.freeReasonRequired': {
+    fr: 'Indiquez le motif de la commande gratuite',
+    en: 'Enter the reason for the free order',
+    ar: 'أدخل سبب الطلب المجاني',
+  },
   'orders.zipInvalid': {
     fr: 'Code postal « {value} » invalide : 4 chiffres',
     en: 'Invalid postal code “{value}”: 4 digits',

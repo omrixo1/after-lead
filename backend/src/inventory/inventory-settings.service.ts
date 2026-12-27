@@ -250,7 +250,7 @@ export class InventorySettingsService {
       stockMutationsLockReason: channelLocked
         ? `Stock géré par ${masterConnection?.name ?? 'la boutique'} — modifiez-le dans la boutique`
         : null,
-      bundleComponentHasFreeColumn: false,
+      bundleComponentHasFreeColumn: true,
     }
   }
 

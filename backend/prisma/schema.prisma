@@ -983,6 +983,8 @@ model Order {
   paymentMethod     String?
   customerName      String
   customerPhone     String
+  /// Téléphone normalisé (+216…) pour la recherche 48 h. Null si le numéro n’a aucun chiffre.
+  phoneNormalized   String?
   /// Second numéro (Shipper phone2), s’il existe.
   customerPhone2    String?
   customerEmail     String?
@@ -1028,6 +1030,15 @@ model Order {
   unreachableAt     DateTime?
   /// Passée par une confirmation réussie avant Attente stock (badge Confirmée vs Non appelée).
   confirmedAt       DateTime?
+  /// Commande manuelle gratuite (UGC, échantillon, remplacement, cadeau, autre).
+  isFree            Boolean        @default(false)
+  /// Motif : UGC | SAMPLE | REPLACEMENT | GIFT | OTHER, ou « OTHER: note ».
+  freeReason        String?
+  /// Frais de livraison client à 0 (le coût transporteur reste à la charge du marchand).
+  customerShippingWaived Boolean   @default(false)
+  /// Confirmée à la création, sans passer par la file d’appels.
+  confirmedAtCreation Boolean      @default(false)
+  confirmedByUserId String?
   /// Manques colis (mode PARCEL_ONLY) : [{ templateId?, name, qty, reason? }].
   parcelWaitJson    Json?
   promoCode         String?
@@ -1156,6 +1167,8 @@ model Order {
   /// Confirmation claim: PENDING/POSTPONED + due callbackAt + FIFO createdAt.
   @@index([tenantId, status, callbackAt, createdAt])
   @@index([tenantId, customerPhone])
+  @@index([tenantId, phoneNormalized, createdAt])
+  @@index([tenantId, isFree])
   @@index([tenantId, callbackAt])
   @@index([tenantId, manualPriority])
   @@index([connectionId])
@@ -2015,6 +2028,8 @@ model BundleComponent {
   componentVariantId String
   componentVariant   Variant @relation("ComponentVariant", fields: [componentVariantId], references: [id], onDelete: Restrict)
   qty                Int
+  /// Composant offert : compte dans le coût du kit, pas dans sa part de CA.
+  free               Boolean @default(false)
 
   @@unique([bundleVariantId, componentVariantId])
   @@index([componentVariantId])
@@ -2771,6 +2786,8 @@ model WmsHandout {
   closedByUserId String?
   closedAt       DateTime?
   closeNote      String?
+  /// Consigne kits mixtes : [{ templateId, parcels }].
+  packPlanMixed  Json?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   lines          WmsHandoutLine[]

@@ -60,6 +60,10 @@ export type OrderListItem = {
   deliveryNotBefore?: string | null
   /** Confirmed and held until its release day (the date is still editable). */
   scheduleHeld?: boolean
+  isFree?: boolean
+  freeReason?: string | null
+  customerShippingWaived?: boolean
+  confirmedAtCreation?: boolean
   recallBeforeShip?: boolean
   /** Même téléphone sur une autre commande des dernières 48 h. */
   probableDuplicate?: boolean
@@ -339,6 +343,8 @@ export type OrdersQuery = {
   releaseBlocked?: '1' | 'true'
   /** 1 = held « livrer plus tard » orders only, 0 = every other order. */
   scheduled?: '0' | '1'
+  /** 1 = commandes gratuites seulement. */
+  free?: '1'
   connectionId?: string
   boutiqueId?: string
   salesChannelId?: string
@@ -655,6 +661,11 @@ export function createManualOrder(
     salesChannelId?: string
     /** Store when no channel is chosen (its default channel is used). */
     boutiqueId?: string
+    isFree?: boolean
+    freeReason?: string
+    freeReasonNote?: string
+    customerShippingWaived?: boolean
+    skipConfirmation?: boolean
     lines: Array<{
       title: string
       quantity: number

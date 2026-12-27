@@ -27,6 +27,7 @@ import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
 import { addressDetailsPatch } from '../orders/address-details'
+import { phoneNormalizedOf, samePhoneLookupWhere } from '../orders/phone-normalized'
 import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from '../orders/delegation-guard'
 import { StepTimer } from '../common/step-timer'
 import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
@@ -2989,7 +2990,10 @@ export class ConfirmationService {
     if (body.customerName != null) {
       data.customerName = cleanCustomerName(body.customerName) || body.customerName.trim()
     }
-    if (body.customerPhone != null) data.customerPhone = normalizeTnPhone(body.customerPhone)
+    if (body.customerPhone != null) {
+      data.customerPhone = normalizeTnPhone(body.customerPhone)
+      data.phoneNormalized = phoneNormalizedOf(data.customerPhone)
+    }
     if (body.customerPhone2 !== undefined) {
       data.customerPhone2 = body.customerPhone2?.trim() ? normalizeTnPhone(body.customerPhone2) : null
     }
@@ -3504,16 +3508,7 @@ export class ConfirmationService {
 
   /** Same-number history already used by the confirmation card (previous orders of this phone). */
   private samePhoneWhere(phone: string | null | undefined) {
-    const phoneNorm = normalizeTnPhone(phone ?? '')
-    const phoneLocal8 = phoneNorm.replace(/\D/g, '').slice(-8)
-    if (!phoneNorm && !phone) return { customerPhone: phone ?? '' }
-    return {
-      OR: [
-        ...(phone ? [{ customerPhone: phone }] : []),
-        ...(phoneNorm && phoneNorm !== phone ? [{ customerPhone: phoneNorm }] : []),
-        ...(phoneLocal8.length === 8 ? [{ customerPhone: { endsWith: phoneLocal8 } }] : []),
-      ],
-    }
+    return samePhoneLookupWhere(phone)
   }
 
   /** Same tenant + same phone, last 48 h, excluding this order. One indexed lookup. */
@@ -3728,22 +3723,8 @@ export class ConfirmationService {
     const variantIds = [
       ...new Set(lines.map((l) => l.variantId).filter((id): id is string => Boolean(id))),
     ]
-    const phoneNorm = normalizeTnPhone(order.customerPhone)
-    const phoneLocal8 = phoneNorm.replace(/\D/g, '').slice(-8)
-    const samePhoneWhere =
-      phoneNorm || order.customerPhone
-        ? {
-            OR: [
-              ...(order.customerPhone ? [{ customerPhone: order.customerPhone }] : []),
-              ...(phoneNorm && phoneNorm !== order.customerPhone
-                ? [{ customerPhone: phoneNorm }]
-                : []),
-              ...(phoneLocal8.length === 8
-                ? [{ customerPhone: { endsWith: phoneLocal8 } }]
-                : []),
-            ],
-          }
-        : { customerPhone: order.customerPhone }
+    const phoneNorm = phoneNormalizedOf(order.customerPhone)
+    const samePhoneWhere = samePhoneLookupWhere(order.customerPhone)
 
     const cardT0 = Date.now()
     const [variants, history, attempts, siblingLocks, recentSamePhone, settings] =

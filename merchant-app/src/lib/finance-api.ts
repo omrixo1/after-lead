@@ -20,6 +20,13 @@ export type FinanceOverview = {
   monthly: Array<{ month: string; revenue: MoneyTnd; costs: MoneyTnd; net: MoneyTnd }>
   byBoutique: Array<{ boutiqueId: string } & MoneyTnd>
   byChannel: Array<{ channel: string } & MoneyTnd>
+  marketingFree?: Array<{
+    reason: string
+    month: string
+    count: number
+    cogs: MoneyTnd
+    delivery: MoneyTnd
+  }>
 }
 
 export function millimesToLabel(m: number): string {
