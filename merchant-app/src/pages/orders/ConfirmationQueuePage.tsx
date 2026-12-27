@@ -18,7 +18,6 @@ import {
   PhoneMissed,
   Play,
   Plus,
-  Printer,
   RefreshCw,
   Pencil,
   Square,
@@ -1159,8 +1158,7 @@ export function ConfirmationQueuePage() {
   useEffect(() => claimHelpKey(), [])
   /** Panneau décision en feuille basse (mobile / tablette). */
   const [mobileSheet, setMobileSheet] = useState(false)
-  const [internalNoteOpen, setInternalNoteOpen] = useState(false)
-  const [deliveryNoteFocus, setDeliveryNoteFocus] = useState(false)
+  const [internalNoteFocus, setInternalNoteFocus] = useState(false)
   /** « + Ajouter » popover. Lifted here only to pause background refreshes while it is open. */
   const [addOpen, setAddOpen] = useState(false)
   const addOpenRef = useRef(false)
@@ -1316,7 +1314,6 @@ export function ConfirmationQueuePage() {
       }
     : null
   const [includeRelated, setIncludeRelated] = useState(false)
-  const [deliveryNote, setDeliveryNote] = useState('')
   const [internalNote, setInternalNote] = useState('')
 
   useEffect(() => {
@@ -1329,11 +1326,9 @@ export function ConfirmationQueuePage() {
 
   useEffect(() => {
     if (!order) {
-      setDeliveryNote('')
       setInternalNote('')
       return
     }
-    setDeliveryNote(order.deliveryNote?.trim() || order.shippingNotes?.trim() || '')
     setInternalNote(order.internalNote?.trim() || '')
     // Per order only: a line change (new card object) must not wipe what the agent is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3493,58 +3488,28 @@ export function ConfirmationQueuePage() {
                   </div>
                 </div>
 
-                <label className="grid gap-1">
+                <label className="grid gap-1" data-testid="confirmation-internal-note">
                   <span className="flex flex-wrap items-center gap-1.5 text-body-sm text-content-secondary">
-                    {t('confirmationQueue.delivery.note')}
+                    {t('orderDrawer.internalNote')}
                     <span className="inline-flex items-center gap-1 rounded-full bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
-                      <Printer className="size-3" />
-                      {t('confirmationQueue.delivery.printed')}
+                      <EyeOff className="size-3" />
+                      {t('confirmationQueue.delivery.neverPrinted')}
                     </span>
                   </span>
                   <textarea
-                    value={deliveryNote}
-                    onChange={(e) => setDeliveryNote(e.target.value)}
-                    onFocus={() => setDeliveryNoteFocus(true)}
+                    value={internalNote}
+                    onChange={(e) => setInternalNote(e.target.value)}
+                    onFocus={() => setInternalNoteFocus(true)}
                     onBlur={() => {
-                      setDeliveryNoteFocus(false)
+                      setInternalNoteFocus(false)
                       if (!order) return
-                      void patchCurrent({ deliveryNote: deliveryNote || null })
+                      void patchCurrent({ internalNote: internalNote || null })
                     }}
-                    rows={deliveryNoteFocus ? 3 : 1}
-                    placeholder={t('orderDrawer.courierNotePh')}
+                    rows={internalNoteFocus ? 3 : 1}
+                    placeholder={t('confirmationQueue.delivery.internalNotePh')}
                     className="min-h-[36px] w-full resize-none rounded-[10px] border border-surface-border bg-white px-[12px] py-2 text-field outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-[#1c1c1c]"
                   />
                 </label>
-
-                {internalNoteOpen || internalNote ? (
-                  <label className="grid gap-1 rounded-lg border-0 bg-warning-soft/60 px-2.5 py-2">
-                    <span className="flex items-center gap-1.5 text-body-sm text-warning-strong">
-                      <EyeOff className="size-3.5" />
-                      {t('orderDrawer.internalNote')}
-                    </span>
-                    <textarea
-                      value={internalNote}
-                      onChange={(e) => setInternalNote(e.target.value)}
-                      onBlur={() => {
-                        if (!order) return
-                        void patchCurrent({ internalNote: internalNote || null })
-                      }}
-                      rows={2}
-                      placeholder={t('confirmationQueue.delivery.internalNotePh')}
-                      className="w-full resize-none rounded-lg border border-surface-border bg-surface-2 px-2.5 py-2 text-body-md outline-none focus:border-surface-border-strong"
-                    />
-                  </label>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-9 justify-start px-0 text-muted-foreground"
-                    onClick={() => setInternalNoteOpen(true)}
-                  >
-                    <Plus className="size-4" />
-                    {t('confirmationQueue.delivery.addInternalNote')}
-                  </Button>
-                )}
               </div>
 
             </div>
