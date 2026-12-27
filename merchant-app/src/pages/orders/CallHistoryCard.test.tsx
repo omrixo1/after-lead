@@ -46,16 +46,17 @@ describe('CustomerHistoryLine', () => {
       history: { ready: false, count: 0, returnRate: 0, highRisk: false, items: [] },
     })
     expect(line.querySelector('.skeleton-bar, [class*="skeleton"]') || line.textContent === '').toBeTruthy()
-    expect(line.textContent).not.toMatch(/Premier contact|First contact/)
+    expect(line.textContent).not.toMatch(/Nouveau client|New customer/)
   })
 
-  it('first contact: one muted chip, no empty block', () => {
+  it('first contact: « Nouveau client » verdict + sentence, no history link', () => {
     const line = render({})
-    expect(line.textContent).toMatch(/Premier contact|First contact|firstContactShort/)
-    expect(line.textContent).not.toMatch(/Voir tout|See all/)
+    expect(line.querySelector('[data-verdict="new"]')).toBeTruthy()
+    expect(line.textContent).toMatch(/Nouveau client|New customer/)
+    expect(line.textContent).not.toMatch(/Historique ›|History ›/)
   })
 
-  it('shows same-number chips and opens previous orders', () => {
+  it('risk verdict with stats, and opens previous orders', () => {
     const line = render({
       history: {
         ready: true,
@@ -88,9 +89,10 @@ describe('CustomerHistoryLine', () => {
         ],
       },
     })
+    expect(line.querySelector('[data-verdict="risk"]')).toBeTruthy()
     expect(line.textContent).toContain('2')
     expect(line.textContent).toMatch(/livrée|delivered/)
-    const see = [...line.querySelectorAll('button')].find((b) => /Voir tout|See all|seeAll/.test(b.textContent ?? ''))
+    const see = [...line.querySelectorAll('button')].find((b) => /Historique|History/.test(b.textContent ?? ''))
     expect(see).toBeTruthy()
     act(() => {
       see!.click()
@@ -99,12 +101,29 @@ describe('CustomerHistoryLine', () => {
     expect(document.body.textContent).toContain('Livré')
   })
 
-  it('keeps 48 h and probable-duplicate chips in the history slot', () => {
+  it('probable duplicate: verdict, age sentence and a link to the other order with its status', () => {
     const line = render({
       probableDuplicate: true,
       phoneOrdersIn48h: { count: 2, others: [{ id: 'prev-48h', externalNumber: '1003' }] },
+      history: {
+        ready: true,
+        count: 1,
+        returnRate: 0,
+        highRisk: false,
+        items: [
+          {
+            id: 'prev-48h',
+            externalNumber: '1003',
+            status: 'CANCELLED',
+            total: 49.95,
+            currency: 'TND',
+            createdAt: new Date(Date.now() - 6 * 3_600_000).toISOString(),
+          },
+        ],
+      },
     })
-    expect(line.querySelector('[data-testid="customer-dup-48h"]')?.textContent).toMatch(/1003/)
-    expect(line.querySelector('[data-testid="customer-dup-probable"]')).toBeTruthy()
+    expect(line.querySelector('[data-verdict="duplicate"]')).toBeTruthy()
+    expect(line.querySelector('[data-testid="customer-history-sentence"]')?.textContent).toMatch(/6 h/)
+    expect(line.querySelector('[data-testid="customer-dup-link"]')?.textContent).toMatch(/1003/)
   })
 })
