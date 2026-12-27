@@ -65,6 +65,7 @@ export function CreateOrderDialog({
   const { t } = useI18n()
   const { user } = useAuth()
   const canSpecial = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const canEditCustomerFee = user?.membershipRole !== 'AGENT'
   const scope = useQueryScope()
   const [storeId, setStoreId] = useState('')
   const [name, setName] = useState('')
@@ -291,7 +292,7 @@ export function CreateOrderDialog({
             onChangeOffer={changeOffer}
             onRemove={remove}
             onAdd={add}
-            onFeeChange={isFree || waiveShipping ? undefined : setFee}
+            onFeeChange={!canEditCustomerFee || isFree || waiveShipping ? undefined : setFee}
           />
 
           <div className="space-y-2.5">

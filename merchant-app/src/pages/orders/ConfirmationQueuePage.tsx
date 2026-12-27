@@ -1070,6 +1070,7 @@ export function DecisionPanel(props: {
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
   const canDefinePacks = canManageApps(user)
+  const canEditCustomerFee = user?.membershipRole !== 'AGENT'
   const { t } = useI18n()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -3385,8 +3386,8 @@ export function ConfirmationQueuePage() {
                     canDefinePacks={canDefinePacks}
                     onRemove={removeLine}
                     onAdd={addProduct}
-                    onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
-                    carrierFee={carrierFee}
+                    onFeeChange={canEditCustomerFee ? (fee) => void patchCurrent({ shippingFee: fee }) : undefined}
+                    carrierFee={canEditCustomerFee ? carrierFee : null}
                     addOpen={addOpen}
                     onAddOpenChange={setAddOpen}
                     busy={busy}
@@ -3926,7 +3927,7 @@ export function ConfirmationQueuePage() {
                 canDefinePacks={canDefinePacks}
                 onRemove={removeLine}
                 onAdd={addProduct}
-                onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
+                onFeeChange={canEditCustomerFee ? (fee) => void patchCurrent({ shippingFee: fee }) : undefined}
                 busy={busy}
               />
             ) : null}

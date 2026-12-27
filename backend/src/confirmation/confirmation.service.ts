@@ -28,6 +28,7 @@ import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
 import { addressDetailsPatch } from '../orders/address-details'
 import { phoneNormalizedOf, samePhoneLookupWhere } from '../orders/phone-normalized'
+import { assertCanEditCustomerShippingFee } from '../orders/shipping-fee-edit'
 import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from '../orders/delegation-guard'
 import { StepTimer } from '../common/step-timer'
 import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
@@ -2941,7 +2942,9 @@ export class ConfirmationService {
       /** Agent: remove a line. */
       removeLine?: { lineIndex: number }
     },
+    actorRole?: MembershipRole | string | null,
   ) {
+    if (body.shippingFee != null) assertCanEditCustomerShippingFee(actorRole)
     const session = await this.requireActiveSession(tenantId, agentUserId)
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {

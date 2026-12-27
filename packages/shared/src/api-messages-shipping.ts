@@ -635,6 +635,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Enter the reason for the free order',
     ar: 'أدخل سبب الطلب المجاني',
   },
+  'orders.shippingFeeAgentForbidden': {
+    fr: 'Les agents ne peuvent pas modifier les frais de livraison client',
+    en: 'Agents cannot change the customer delivery fee',
+    ar: 'لا يمكن للوكلاء تعديل رسوم توصيل الحريف',
+  },
   'orders.zipInvalid': {
     fr: 'Code postal « {value} » invalide : 4 chiffres',
     en: 'Invalid postal code “{value}”: 4 digits',

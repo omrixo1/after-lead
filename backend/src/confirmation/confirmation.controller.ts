@@ -538,7 +538,7 @@ export class ConfirmationController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
-    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never)
+    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never, req.user.membershipRole)
   }
 
   @RequirePermission('confirmation.settings')
