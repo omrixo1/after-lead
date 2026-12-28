@@ -64,7 +64,7 @@ export const DelegationCombobox = forwardRef<
     autoFocus,
     disabled,
     allowAnyGovernorate = false,
-    overlay = false,
+    overlay = true,
     hint,
   },
   ref,

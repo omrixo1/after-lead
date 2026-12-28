@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/auth-context'
 import { StickyTableShell, useStickyTableChrome } from '@/components/layout/StickyTableShell'
 import { GovernorateCombobox } from '@/components/address/GovernorateCombobox'
 import { DelegationCombobox } from '@/components/address/DelegationCombobox'
+import { DatePicker } from '@/components/ui/date-picker'
 import {
   APP_SEARCH_INPUT_PROPS,
   Button,
@@ -243,7 +244,6 @@ export function SuppliersPage() {
   const [lastName, setLastName] = useState('')
   const [nomCommercial, setNomCommercial] = useState('')
   const [activite, setActivite] = useState('')
-  const [activiteOther, setActiviteOther] = useState('')
   const [mf, setMf] = useState('')
   const [mfCheck, setMfCheck] = useState<FinanceSupplierMfCheck | null>(null)
   const [phone, setPhone] = useState('')
@@ -302,7 +302,6 @@ export function SuppliersPage() {
     setLastName('')
     setNomCommercial('')
     setActivite('')
-    setActiviteOther('')
     setMf('')
     setMfCheck(null)
     setPhone('')
@@ -313,8 +312,18 @@ export function SuppliersPage() {
     setDelegation('')
   }
 
-  const resolvedActivite =
-    activite === SUPPLIER_ACTIVITY_OTHER ? activiteOther.trim() : activite.trim()
+  const resolvedActivite = activite.trim()
+
+  const activityFilterOptions = useMemo(() => {
+    const seen = new Set<string>()
+    for (const a of SUPPLIER_ACTIVITIES) if (a !== SUPPLIER_ACTIVITY_OTHER) seen.add(a)
+    for (const r of rows) {
+      const a = String(r.activite ?? '').trim()
+      if (a) seen.add(a)
+    }
+    if (activiteFilter) seen.add(activiteFilter)
+    return [...seen]
+  }, [rows, activiteFilter])
 
   const resolvedPaymentTerms =
     paymentTermsPreset === SUPPLIER_PAYMENT_TERM_CUSTOM
@@ -524,7 +533,7 @@ export function SuppliersPage() {
                   className="w-[150px]"
                 >
                   <FilterSelectItem value="">{t('supplier.filter.activite')}</FilterSelectItem>
-                  {SUPPLIER_ACTIVITIES.map((a) => (
+                  {activityFilterOptions.map((a) => (
                     <FilterSelectItem key={a} value={a}>
                       {supplierActivityLabel(t, a)}
                     </FilterSelectItem>
@@ -597,7 +606,7 @@ export function SuppliersPage() {
                     className="w-[150px]"
                   >
                     <FilterSelectItem value="">{t('supplier.filter.activite')}</FilterSelectItem>
-                    {SUPPLIER_ACTIVITIES.map((a) => (
+                    {activityFilterOptions.map((a) => (
                       <FilterSelectItem key={a} value={a}>
                         {supplierActivityLabel(t, a)}
                       </FilterSelectItem>
@@ -745,33 +754,17 @@ export function SuppliersPage() {
               )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <ModalFieldLabel>{t('supplier.activite')}</ModalFieldLabel>
-                  <Select
-                    value={activite || '__none__'}
-                    onValueChange={(v) => setActivite(v === '__none__' ? '' : v)}
-                  >
-                    <SelectTrigger className="mt-1 h-9 w-full">
-                      <SelectValue placeholder={t('supplier.choose')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">{t('supplier.choose')}</SelectItem>
-                      {SUPPLIER_ACTIVITIES.map((a) => (
-                        <SelectItem key={a} value={a}>
-                          {a === SUPPLIER_ACTIVITY_OTHER
-                            ? t('supplier.activite.other')
-                            : supplierActivityLabel(t, a)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {activite === SUPPLIER_ACTIVITY_OTHER ? (
-                    <Input
-                      className="mt-2 h-9"
-                      value={activiteOther}
-                      onChange={(e) => setActiviteOther(e.target.value)}
-                      placeholder={t('supplier.activite.other')}
-                    />
-                  ) : null}
+                  <ModalFieldLabel htmlFor="sup-activite" optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                    {t('supplier.activite')}
+                  </ModalFieldLabel>
+                  <Input
+                    id="sup-activite"
+                    className="mt-1 h-9"
+                    value={activite}
+                    maxLength={80}
+                    onChange={(e) => setActivite(e.target.value)}
+                    placeholder={t('supplier.activite.placeholder')}
+                  />
                 </div>
                 <div>
                   <ModalFieldLabel htmlFor="sup-mf" optional optionalLabel={t('supplier.nomCommercialOptional')}>
@@ -1164,12 +1157,7 @@ export function PurchaseOrdersPage() {
               </Select>
             </FinanceField>
             <FinanceField label={t('procurement.po.expectedAt')}>
-              <input
-                type="date"
-                className={financeInputClass}
-                value={expectedAt}
-                onChange={(e) => setExpectedAt(e.target.value)}
-              />
+              <DatePicker value={expectedAt} onChange={setExpectedAt} />
             </FinanceField>
           </div>
           <div className="mt-3 grid gap-3 md:grid-cols-4">

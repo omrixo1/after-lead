@@ -26,7 +26,7 @@ export const GovernorateCombobox = forwardRef<
     placeholder?: string
     overlay?: boolean
   }
->(function GovernorateCombobox({ id, value, onChange, invalid, autoFocus, disabled, placeholder, overlay = false }, ref) {
+>(function GovernorateCombobox({ id, value, onChange, invalid, autoFocus, disabled, placeholder, overlay = true }, ref) {
   const { t, locale } = useI18n()
   const listId = useId()
   const innerRef = useRef<HTMLInputElement | null>(null)

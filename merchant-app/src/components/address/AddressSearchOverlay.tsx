@@ -8,7 +8,11 @@ function anchorBox(anchorRef: RefObject<HTMLElement | null>) {
   return { top: r.bottom + 6, left: r.left, width: r.width }
 }
 
-/** Results list as a fixed overlay: never pushes the page, max height + scroll, anchored to the input. */
+/**
+ * Results list as a fixed overlay: never pushes the page, max height + scroll, anchored to the input.
+ * Inside a Radix dialog / sheet it portals into that dialog node: outside it the modal would block pointer events and
+ * treat a click on an option as an outside click.
+ */
 export function AddressSearchOverlay({
   open,
   anchorRef,
@@ -44,6 +48,6 @@ export function AddressSearchOverlay({
     >
       {children}
     </div>,
-    document.body,
+    anchorRef.current?.closest('[role="dialog"]') ?? document.body,
   )
 }
