@@ -72,16 +72,19 @@ type Dialogs =
   | null
 
 function seedFromFormat(f: PrepackWaiting['formats'][number]): HandoutSeedLine | null {
-  if (!f.variantId || f.unitsPerBag == null || f.bags <= 0) return null
+  if (!f.templateId || f.bags <= 0) return null
+  const units = f.unitsPerBag ?? 1
   return {
-    variantId: f.variantId,
-    productId: f.productId || f.variantId,
+    variantId: f.variantId || f.templateId,
+    productId: f.productId || f.variantId || f.templateId,
     productTitle: f.productTitle || f.productName,
     variantTitle: f.variantTitle ?? null,
     sku: f.sku ?? null,
     imageUrl: f.imageUrl ?? null,
-    counts: { [f.unitsPerBag]: f.bags },
-    formats: [...new Set([1, f.unitsPerBag])],
+    counts: f.unitsPerBag != null ? { [units]: f.bags } : {},
+    formats: f.unitsPerBag != null ? [...new Set([1, units])] : [],
+    templateId: f.templateId,
+    bags: f.bags,
   }
 }
 

@@ -69,6 +69,7 @@ export type DeclareRow = {
   code: string
   /** Bags still to prepare (target − declared), never below 0. */
   target: number
+  kitLines?: Array<{ variantId: string; qty: number; title: string }>
 }
 
 /** One row per (product, format) of the manager's split that still has bags to prepare and a bag model to declare. */
@@ -92,6 +93,57 @@ export function declareRows(handout: HandoutDetail, templates: PackTemplate[]): 
         target,
       })
     }
+  }
+  for (const m of handout.packPlanMixed ?? []) {
+    const target = m.parcels - (m.done ?? 0)
+    if (target <= 0) continue
+    rows.push({
+      key: `kit:${m.templateId}`,
+      variantId: m.lines[0]?.variantId ?? m.templateId,
+      title: m.name,
+      size: 0,
+      templateId: m.templateId,
+      code: m.code ?? m.templateId,
+      target,
+      kitLines: m.lines,
+    })
+  }
+  return rows
+}
+
+export type PlannedParcel = {
+  key: string
+  name: string
+  composition: string
+  parcels: number
+  done: number
+}
+
+/** Parcels the packer was asked to build: single-product formats, then kits. */
+export function plannedParcels(handout: HandoutDetail): PlannedParcel[] {
+  const rows: PlannedParcel[] = []
+  for (const l of handout.lines) {
+    const title = l.variant?.title ?? l.variantId
+    for (const p of l.plan ?? []) {
+      if (p.bags <= 0) continue
+      rows.push({
+        key: `${l.variantId}:${p.size}`,
+        name: p.size === 1 ? title : `${title} ×${p.size}`,
+        composition: `${p.size} ${title}`,
+        parcels: p.bags,
+        done: p.done,
+      })
+    }
+  }
+  for (const m of handout.packPlanMixed ?? []) {
+    if (m.parcels <= 0) continue
+    rows.push({
+      key: `kit:${m.templateId}`,
+      name: m.name,
+      composition: m.lines.map((l) => `${l.qty} ${l.title}`).join(' + '),
+      parcels: m.parcels,
+      done: m.done ?? 0,
+    })
   }
   return rows
 }

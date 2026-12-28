@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { PrepackWaiting } from '@/lib/wms-handout-api'
@@ -21,7 +22,7 @@ import { ToPackPanel } from './ToPackPanel'
 function mount(node: React.ReactNode) {
   const host = document.createElement('div')
   document.body.appendChild(host)
-  act(() => createRoot(host).render(node))
+  act(() => createRoot(host).render(<MemoryRouter>{node}</MemoryRouter>))
   return host
 }
 

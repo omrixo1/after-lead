@@ -97,6 +97,8 @@ type OpenBody = {
   clientMutationId?: string
   allowReserved?: boolean
   packPlanMixed?: PackPlanMixedEntry[] | null
+  shift?: string | null
+  shiftDate?: string | null
 }
 type ReturnLineInput = {
   variantId: string
@@ -780,7 +782,10 @@ export class WmsHandoutService {
     let weCreated = false
     if (!handoutId) {
       const loc = await this.prepack.workerLocation(tenantId, wh.id, body.workerUserId, worker)
-      const { shiftDate, shift } = await this.shiftNow(tenantId)
+      const now = await this.shiftNow(tenantId)
+      const shift = body.shift === 'morning' || body.shift === 'afternoon' ? body.shift : now.shift
+      const day = typeof body.shiftDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.shiftDate) ? body.shiftDate : now.day
+      const shiftDate = new Date(`${day}T00:00:00Z`)
       try {
         handoutId = (
           await this.prisma.wmsHandout.create({

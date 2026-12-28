@@ -4,52 +4,43 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { VariantSearchHit } from '@/lib/inventory-api'
+import type { PackTemplate } from '@/lib/wms-handout-api'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const state = vi.hoisted(() => ({
-  sent: null as null | { lines: Array<Record<string, unknown>> },
+  sent: null as null | {
+    lines: Array<Record<string, unknown>>
+    packPlanMixed?: Array<{ templateId: string; parcels: number }>
+  },
   locationsOff: true,
-  role: 'OWNER' as string,
-  sources: {} as Record<string, Array<{ locationId: string; code: string; physical: number }>>,
+  sources: {} as Record<string, Array<{ locationId: string; code: string; physical: number; isDefault: boolean; reserved: number }>>,
 }))
 
-const HIT_V1 = vi.hoisted(
-  (): VariantSearchHit =>
+const TEMPLATES = vi.hoisted((): PackTemplate[] => {
+  const line = (variantId: string, qty: number, title: string) => ({
+    variantId,
+    qty,
+    variant: { id: variantId, sku: null, barcode: null, title, imageUrl: null, productTitle: title },
+  })
+  const base = (id: string, name: string, lines: ReturnType<typeof line>[], packQty: number | null): PackTemplate =>
     ({
-      id: 'v1',
-      title: 'Wax A',
-      sku: 'WA',
-      available: 500,
-      product: { id: 'p1', title: 'Wax', imageUrl: null },
-      formats: [2, 3],
-    }) as VariantSearchHit,
-)
-
-const HIT_V2 = vi.hoisted(
-  (): VariantSearchHit =>
-    ({
-      id: 'v2',
-      title: 'Wax B',
-      sku: 'WB',
-      available: 500,
-      product: { id: 'p2', title: 'Wax B', imageUrl: null },
-      formats: [] as number[],
-    }) as VariantSearchHit,
-)
-
-const HIT_NOPACK = vi.hoisted(
-  (): VariantSearchHit =>
-    ({
-      id: 'v3',
-      title: 'Plain',
-      sku: 'PL',
-      available: 50,
-      product: { id: 'p3', title: 'Plain', imageUrl: null },
-      formats: [] as number[],
-    }) as VariantSearchHit,
-)
+      id,
+      code: id,
+      name,
+      active: true,
+      createdAt: '',
+      units: lines.reduce((s, l) => s + l.qty, 0),
+      packQty,
+      lines,
+      stock: { parcels: 0, reserved: 0, free: 0, byWarehouse: [] },
+    }) as PackTemplate
+  return [
+    base('gel1', 'Gel · sac ×1', [line('gel', 1, 'Gel')], 1),
+    base('g2', 'Gélules · sac ×2', [line('gelules', 2, 'Gélules')], 2),
+    base('pack2', 'Pack 2', [line('gel', 1, 'Gel'), line('gelules', 2, 'Gélules')], null),
+  ]
+})
 
 vi.mock('@/lib/i18n', () => ({
   useI18n: () => ({
@@ -66,9 +57,11 @@ vi.mock('@tanstack/react-query', () => ({
         ? 'waiting'
         : queryKey.includes('overdue')
           ? 'overdue'
-          : queryKey.includes('detail')
-            ? 'detail'
-            : 'other'
+          : queryKey.includes('templates')
+            ? 'templates'
+            : queryKey.includes('detail')
+              ? 'detail'
+              : 'other'
     if (kind === 'workers') {
       return {
         data: [{ userId: 'u1', name: 'Ali', worker: true, phone: null }],
@@ -79,33 +72,21 @@ vi.mock('@tanstack/react-query', () => ({
       }
     }
     if (kind === 'waiting') {
-      return { data: { orders: [], formats: [] }, isLoading: false, isPending: false, isFetched: true, refetch: vi.fn() }
+      return { data: { orders: [{ id: 'o1' }], formats: [] }, isLoading: false, isPending: false, isFetched: true, refetch: vi.fn() }
     }
     if (kind === 'overdue') return { data: { items: [] }, isLoading: false, isPending: false, isFetched: true, refetch: vi.fn() }
+    if (kind === 'templates') {
+      return { data: TEMPLATES, isLoading: false, isPending: false, isFetched: true, refetch: vi.fn() }
+    }
     return { data: undefined, isLoading: false, isPending: false, isFetched: false, refetch: vi.fn() }
   },
 }))
 vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({}) }))
 vi.mock('@/auth/auth-context', () => ({
-  useAuth: () => ({ token: 'tok', user: { id: 'u1', membershipRole: state.role } }),
+  useAuth: () => ({ token: 'tok', user: { id: 'u1', membershipRole: 'OWNER' } }),
 }))
 vi.mock('./use-return-locations', () => ({
   useLocationsOff: () => state.locationsOff,
-}))
-vi.mock('./VariantPicker', () => ({
-  VariantPicker: ({ onPick }: { onPick: (h: VariantSearchHit) => void }) => (
-    <div>
-      <button type="button" data-testid="pick-v1" onClick={() => onPick(HIT_V1)}>
-        v1
-      </button>
-      <button type="button" data-testid="pick-v2" onClick={() => onPick(HIT_V2)}>
-        v2
-      </button>
-      <button type="button" data-testid="pick-nopack" onClick={() => onPick(HIT_NOPACK)}>
-        v3
-      </button>
-    </div>
-  ),
 }))
 vi.mock('@/lib/wms-handout-api', async (orig) => ({
   ...(await orig<typeof import('@/lib/wms-handout-api')>()),
@@ -114,7 +95,8 @@ vi.mock('@/lib/wms-handout-api', async (orig) => ({
     holders: [],
   })),
   fetchPrepackWaiting: vi.fn(async () => ({ orders: [], formats: [] })),
-  openHandout: vi.fn(async (_t: string, body: { lines: Array<Record<string, unknown>> }) => {
+  fetchPackTemplates: vi.fn(async () => TEMPLATES),
+  openHandout: vi.fn(async (_t: string, body: { lines: Array<Record<string, unknown>>; packPlanMixed?: Array<{ templateId: string; parcels: number }> }) => {
     state.sent = body
     return {
       id: 'h1',
@@ -172,125 +154,79 @@ function typeInto(el: HTMLInputElement, value: string) {
 }
 
 async function pickWorker() {
+  const select = document.body.querySelector<HTMLButtonElement>('[data-testid="handout-worker-select"]')
+  if (!select) throw new Error('worker select missing')
+  await act(async () => select.click())
   const card = document.body.querySelector<HTMLButtonElement>('[data-testid="handout-worker-u1"]')
-  if (!card) throw new Error('worker card missing')
+  if (!card) throw new Error('worker option missing')
   await act(async () => card.click())
 }
 
-async function switchToScan() {
-  const tab = [...document.body.querySelectorAll('button')].find((b) =>
-    (b.textContent ?? '').includes('wmsHandout.open.mode.scan'),
-  )
-  if (!tab) throw new Error('scan mode tab missing')
-  await act(async () => tab.click())
+async function flushSources() {
+  await act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
 }
 
 const input = (label: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
 
 const submitBtn = () =>
   [...document.body.querySelectorAll('button')].find((b) =>
-    (b.textContent ?? '').includes('wmsHandout.open.submitBags'),
+    (b.textContent ?? '').includes('wmsHandout.open.submitPrint'),
   )!
 
 describe('HandoutOpenDialog', () => {
   beforeEach(() => {
     state.sent = null
     state.locationsOff = true
-    state.role = 'OWNER'
     state.sources = {
-      v1: [{ locationId: 'loc1', code: 'A-01', physical: 500 }],
-      v2: [{ locationId: 'loc1', code: 'A-01', physical: 500 }],
-      v3: [{ locationId: 'loc1', code: 'A-01', physical: 50 }],
+      gel: [{ locationId: 'loc1', code: 'A-01', physical: 74, isDefault: true, reserved: 0 }],
+      gelules: [{ locationId: 'loc1', code: 'A-01', physical: 74, isDefault: true, reserved: 0 }],
     }
     document.body.innerHTML = ''
     vi.mocked(openHandout).mockClear()
   })
 
-  it('hands out two products with qty and packPlan from bag counts', async () => {
+  it('hands out 3 Gel + 14 Gélules for 3 × Pack 2 and 4 × Gélules ×2', async () => {
     mount()
     await pickWorker()
-    await switchToScan()
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
-    })
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v2"]')!.click()
-    })
-    typeInto(input('wmsHandout.bag.pack|n=3'), '40')
-    typeInto(input('wmsHandout.bag.pack|n=2'), '50')
-    // No-pack product (v2) uses Sac ×1 — last matching stepper after v1’s optional unit row.
-    const sacInputs = [
-      ...document.body.querySelectorAll<HTMLInputElement>('input[aria-label="wmsHandout.open.sacSize|n=1"]'),
-    ]
-    expect(sacInputs.length).toBeGreaterThanOrEqual(1)
-    typeInto(sacInputs[sacInputs.length - 1]!, '10')
+    await flushSources()
+    typeInto(input('Pack 2'), '3')
+    typeInto(input('Gélules · sac ×2'), '4')
+    await flushSources()
+    expect(document.body.textContent).toContain('3')
+    expect(document.body.textContent).toContain('8 + 6 = 14')
     expect(submitBtn()!.disabled).toBe(false)
     await act(async () => submitBtn()!.click())
     expect(openHandout).toHaveBeenCalledTimes(1)
+    expect(state.sent?.packPlanMixed).toEqual([{ templateId: 'pack2', parcels: 3 }])
     expect(state.sent?.lines).toEqual([
-      {
-        variantId: 'v1',
-        qty: 220,
-        fromLocationId: 'loc1',
-        packPlan: [
-          { size: 2, bags: 50 },
-          { size: 3, bags: 40 },
-        ],
-      },
-      {
-        variantId: 'v2',
-        qty: 10,
-        fromLocationId: 'loc1',
-        packPlan: [{ size: 1, bags: 10 }],
-      },
+      { variantId: 'gel', qty: 3, fromLocationId: 'loc1', packPlan: [] },
+      { variantId: 'gelules', qty: 14, fromLocationId: 'loc1', packPlan: [{ size: 2, bags: 4 }] },
     ])
   })
 
-  it('blocks confirm when units exceed physical stock', async () => {
-    state.sources.v1 = [{ locationId: 'loc1', code: 'A-01', physical: 5 }]
+  it('blocks confirm with the missing count when stock is short', async () => {
+    state.sources.gel = [{ locationId: 'loc1', code: 'A-01', physical: 2, isDefault: true, reserved: 0 }]
+    state.sources.gelules = [{ locationId: 'loc1', code: 'A-01', physical: 10, isDefault: true, reserved: 0 }]
     mount()
     await pickWorker()
-    await switchToScan()
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-v1"]')!.click()
-    })
-    typeInto(input('wmsHandout.bag.pack|n=3'), '2')
+    await flushSources()
+    typeInto(input('Pack 2'), '3')
+    typeInto(input('Gélules · sac ×2'), '4')
+    await flushSources()
     expect(submitBtn()!.disabled).toBe(true)
-    expect(document.querySelector('[title*="wmsHandout.open.stockInsufficient"]')).toBeTruthy()
+    expect(document.body.textContent).toContain('wmsHandout.open.missing|n=1')
+    expect(document.body.textContent).toContain('wmsHandout.open.missing|n=4')
   })
 
-  it('shows define packs in the row menu when the product has no pack formats', async () => {
-    const proto = HTMLElement.prototype as HTMLElement & {
-      hasPointerCapture?: (id: number) => boolean
-      setPointerCapture?: (id: number) => void
-      releasePointerCapture?: (id: number) => void
-    }
-    if (!proto.hasPointerCapture) proto.hasPointerCapture = () => false
-    if (!proto.setPointerCapture) proto.setPointerCapture = () => undefined
-    if (!proto.releasePointerCapture) proto.releasePointerCapture = () => undefined
-
+  it('lists parcel models instead of the old product steppers', async () => {
     mount()
     await pickWorker()
-    await switchToScan()
-    await act(async () => {
-      document.body.querySelector<HTMLButtonElement>('[data-testid="pick-nopack"]')!.click()
-    })
-    const more = document.body.querySelector<HTMLButtonElement>('[aria-label="wmsHandout.open.more"]')
-    expect(more).toBeTruthy()
-    await act(async () => {
-      more!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))
-      more!.click()
-    })
-    expect(document.body.textContent).toContain('wmsHandout.open.definePacks')
-    const link = document.body.querySelector('a[href*="p3"]')
-    expect(link).not.toBeNull()
-  })
-
-  it('shows orders mode as the default segmented control', async () => {
-    mount()
-    await pickWorker()
-    expect(document.body.textContent).toContain('wmsHandout.open.mode.orders')
-    expect(document.body.textContent).toContain('wmsHandout.open.mode.scan')
-    expect(document.body.textContent).toContain('wmsHandout.open.emptyOrdersTitle')
+    expect(document.body.textContent).toContain('wmsHandout.assemble.title')
+    expect(document.body.textContent).toContain('Pack 2')
+    expect(document.body.textContent).not.toContain('wmsHandout.open.deselectAll')
+    expect(document.body.textContent).not.toContain('wmsHandout.open.kitUnits')
   })
 })

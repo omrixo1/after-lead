@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Badge, Button, HelpTooltip, SkeletonBar, skeletonRootClass } from '@afterlead/ui'
 import { TooltipProvider } from '@afterlead/ui/primitives/tooltip'
 
@@ -36,7 +37,12 @@ export function ToPackPanel({
   const { t } = useI18n()
   const q = usePrepackWaiting(warehouseId)
   const formats = q.data?.formats ?? []
-  const [expanded, setExpanded] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const focus = params.get('toPack')
+  const [expanded, setExpanded] = useState<string | null>(focus)
+  useEffect(() => {
+    if (focus) setExpanded(focus)
+  }, [focus])
 
   if (q.isPending && !q.data) {
     // Match empty-state height (header + one body line) so swap to content does not shift.
@@ -142,7 +148,7 @@ export function ToPackPanel({
                     held: f.withPackerUnits ?? 0,
                   })}
                 </span>
-                {onAssign && f.variantId ? (
+                {onAssign && (f.variantId || f.templateId) ? (
                   <Button
                     type="button"
                     size="sm"

@@ -349,6 +349,8 @@ export function openHandout(
     /** Explicit override after « X réservés pour des commandes — continuer ? » (SHELF mode). */
     allowReserved?: boolean
     packPlanMixed?: Array<{ templateId: string; parcels: number }> | null
+    shift?: 'morning' | 'afternoon'
+    shiftDate?: string
   },
 ) {
   return post<HandoutDetail>(token, '', {

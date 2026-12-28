@@ -5,12 +5,12 @@ import { Button } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
-import { displayProductTitle } from '@/lib/variant-display'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { fetchMyHandout, type HandoutDetail } from '@/lib/wms-handout-api'
 
 import { HandoutDeclareDialog } from './HandoutDeclareDialog'
+import { plannedParcels } from './handout-plan'
 
 /** « Chez toi » on the pack station: the worker's own handout and a shortcut to declare parcels. */
 export function MyHandoutStrip() {
@@ -28,6 +28,7 @@ export function MyHandoutStrip() {
   const h = q.data?.handout
   if (!h) return null
   const parcels = h.batches.filter((b) => b.kind === 'PACK').reduce((n, b) => n + b.parcels, 0)
+  const toBuild = plannedParcels(h)
   const canDeclare = (q.data?.templates.length ?? 0) > 0
 
   function done(next: HandoutDetail) {
@@ -52,15 +53,15 @@ export function MyHandoutStrip() {
             {h.lines.map((l) => `${l.taken} × ${l.variant?.title ?? l.variantId}`).join(' · ')}
           </p>
         ) : null}
-        {(h.packPlanMixed ?? []).length ? (
+        {toBuild.length ? (
           <ul className="mt-1 text-xs opacity-90" data-testid="packer-assemble">
             <li className="font-medium">{t('wmsHandout.assemble.title')}</li>
-            {(h.packPlanMixed ?? []).map((m) => (
-              <li key={m.templateId}>
+            {toBuild.map((p) => (
+              <li key={p.key}>
                 {t('wmsHandout.assemble.line', {
-                  n: m.parcels,
-                  name: m.name,
-                  composition: m.lines.map((l) => `${l.qty} ${displayProductTitle(l.title, null, l.title)}`).join(' + '),
+                  n: p.parcels,
+                  name: p.name,
+                  composition: p.composition,
                 })}
               </li>
             ))}

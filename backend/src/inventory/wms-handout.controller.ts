@@ -420,6 +420,8 @@ export class WmsHandoutController {
       /** The manager confirmed taking units that are reserved for orders. */
       allowReserved?: boolean
       packPlanMixed?: Array<{ templateId: string; parcels: number }> | null
+      shift?: 'morning' | 'afternoon'
+      shiftDate?: string
     },
   ) {
     const { tenantId, userId, who } = await this.ctx(req)

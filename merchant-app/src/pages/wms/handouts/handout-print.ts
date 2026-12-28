@@ -8,7 +8,7 @@ import { templateLabelsPdf, type HandoutDetail } from '@/lib/wms-handout-api'
 import { printHtmlDocument } from '@/print/run-print'
 
 import { closeNoteText } from './handout-finish'
-import { planText } from './handout-plan'
+import { planText, plannedParcels } from './handout-plan'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
@@ -28,9 +28,7 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string, showLocati
   }
   const bagsText = [...bags.values()].map((b) => `${b.parcels} × ${b.code}`).join(', ')
   const gapText = h.status === 'CLOSED' && h.closeNote ? closeNoteText(t, h.closeNote) : ''
-  const mixed = h.packPlanMixed ?? []
-  const compositionOf = (lines: Array<{ qty: number; title: string }>) =>
-    lines.map((l) => `${l.qty} ${l.title}`).join(' + ')
+  const parcels = plannedParcels(h)
   return buildTablePrintHtml({
     lang,
     title,
@@ -84,14 +82,14 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string, showLocati
           numericFrom: 3,
           alertColumn: 7,
         },
-        extra: mixed.length
+        extra: parcels.length
           ? {
               title: t('wmsHandout.assemble.title'),
-              lines: mixed.map((m) =>
+              lines: parcels.map((p) =>
                 t('wmsHandout.assemble.line', {
-                  n: m.parcels,
-                  name: m.name,
-                  composition: compositionOf(m.lines),
+                  n: p.parcels,
+                  name: p.name,
+                  composition: p.composition,
                 }),
               ),
             }

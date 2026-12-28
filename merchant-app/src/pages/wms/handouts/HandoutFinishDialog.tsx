@@ -254,7 +254,7 @@ function RetourBody({
   const [mixed, setMixed] = useState<Record<string, number>>(() => {
     if (draftSeed?.mixed) return draftSeed.mixed
     const seed: Record<string, number> = {}
-    for (const m of handout.packPlanMixed ?? []) seed[m.templateId] = m.parcels
+    for (const m of handout.packPlanMixed ?? []) seed[m.templateId] = Math.max(0, m.parcels - (m.done ?? 0))
     return seed
   })
   const [toLocationId, setToLocationId] = useState(() => draftSeed?.toLocationId ?? '')

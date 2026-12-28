@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
-import { displayProductTitle } from '@/lib/variant-display'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { ApiError } from '@/lib/api'
@@ -85,11 +84,20 @@ function DeclareBody({
   const rows = useMemo(() => declareRows(handout, templatesQ.data ?? []), [handout, templatesQ.data])
   const [actual, setActual] = useState<Record<string, number>>({})
   const countOf = (r: DeclareRow) => actual[r.key] ?? r.target
-  const unitsOver = (variantId: string) =>
-    rows.filter((r) => r.variantId === variantId).reduce((s, r) => s + r.size * countOf(r), 0) -
-    (handout.lines.find((l) => l.variantId === variantId)?.held ?? 0)
+  const usedOf = (variantId: string) =>
+    rows.reduce((s, r) => {
+      if (r.kitLines) {
+        const line = r.kitLines.find((l) => l.variantId === variantId)
+        return s + (line ? line.qty * countOf(r) : 0)
+      }
+      return r.variantId === variantId ? s + r.size * countOf(r) : s
+    }, 0)
+  const unitsOver = (variantId: string) => usedOf(variantId) - (handout.lines.find((l) => l.variantId === variantId)?.held ?? 0)
   const planBags = rows.reduce((s, r) => s + countOf(r), 0)
-  const planOver = rows.find((r) => unitsOver(r.variantId) > 0)
+  const planOverLine = handout.lines.find((l) => unitsOver(l.variantId) > 0)
+  const planOver = planOverLine
+    ? { title: planOverLine.variant?.title ?? planOverLine.variantId, variantId: planOverLine.variantId }
+    : null
 
   async function submitPlan() {
     if (!token) return
@@ -202,20 +210,6 @@ function DeclareBody({
           </>
         ) : (
           <>
-            {(handout.packPlanMixed ?? []).length ? (
-              <ul className="mb-3 grid gap-1 text-sm" data-testid="declare-assemble">
-                <li className="font-medium">{t('wmsHandout.assemble.title')}</li>
-                {(handout.packPlanMixed ?? []).map((m) => (
-                  <li key={m.templateId}>
-                    {t('wmsHandout.assemble.line', {
-                      n: m.parcels,
-                      name: m.name,
-                      composition: m.lines.map((l) => `${l.qty} ${displayProductTitle(l.title, null, l.title)}`).join(' + '),
-                    })}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
             {rows.length > 0 ? (
               <div className="grid gap-2" aria-label={t('wmsHandout.declare.planTitle')}>
                 <div>
@@ -227,15 +221,21 @@ function DeclareBody({
                     <li key={r.key} className="grid gap-1.5 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]">
                       <div className="flex items-center justify-between gap-2 text-sm">
                         <span className="min-w-0 truncate">
-                          {r.title} · <span className="font-medium">{bagKindLabel(t, r.size)}</span>
+                          {r.kitLines
+                            ? `${r.title} · ${r.kitLines.map((l) => `${l.qty} ${l.title}`).join(' + ')}`
+                            : (
+                              <>
+                                {r.title} · <span className="font-medium">{bagKindLabel(t, r.size)}</span>
+                              </>
+                            )}
                         </span>
                         <span className="text-body-sm text-neutral-500">{t('wmsHandout.declare.planTarget', { n: r.target })}</span>
                       </div>
                       <QtyInput
-                        label={`${r.title} · ${bagKindLabel(t, r.size) ?? ''}`}
+                        label={r.kitLines ? r.title : `${r.title} · ${bagKindLabel(t, r.size) ?? ''}`}
                         value={countOf(r)}
                         min={0}
-                        invalid={unitsOver(r.variantId) > 0}
+                        invalid={r.kitLines ? r.kitLines.some((l) => unitsOver(l.variantId) > 0) : unitsOver(r.variantId) > 0}
                         onChange={(n) => setActual((prev) => ({ ...prev, [r.key]: n }))}
                       />
                     </li>
