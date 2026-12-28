@@ -31,6 +31,7 @@ describe('Confirmation quantity offers and line edits', () => {
   let otherToken = ''
   let tenantId = ''
   let otherTenantId = ''
+  let ownerId = ''
   let agentAId = ''
   let agentBId = ''
   const orderIds: string[] = []
@@ -140,6 +141,7 @@ describe('Confirmation quantity offers and line edits', () => {
         { tenantId, units: 3, discountPct: 30 },
       ],
     })
+    ownerId = owner.id
     await prisma.membership.create({
       data: { userId: owner.id, tenantId, role: MembershipRole.OWNER },
     })
@@ -430,7 +432,7 @@ describe('Confirmation quantity offers and line edits', () => {
     expect(Number(stored.total)).toBe(39.92)
   })
 
-  it('agent removes the delivery line before confirming: fee 0, total follows, history entry', async () => {
+  it('admin removes the delivery line before confirming (agents cannot edit the fee): fee 0, total follows, history entry', async () => {
     const order = await prisma.order.create({
       data: {
         tenantId,
@@ -451,20 +453,20 @@ describe('Confirmation quantity offers and line edits', () => {
       },
     })
     orderIds.push(order.id)
-    await call('POST', '/confirmation/session/start', undefined, agentAToken)
-    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
-    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await call('POST', '/confirmation/session/start', undefined, ownerToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: ownerId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: ownerId } })
     await prisma.confirmationLock.create({
       data: {
         orderId: order.id,
         tenantId,
-        agentUserId: agentAId,
+        agentUserId: ownerId,
         sessionId: sess.id,
         kind: ConfirmationLockKind.CURRENT,
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
     })
-    const res = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, agentAToken)
+    const res = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, ownerToken)
     expect(res.status).toBe(200)
     const card = res.body.order as { shippingFee: number; total: number; subtotal: number }
     expect(card).toMatchObject({ shippingFee: 0, total: 39.92, subtotal: 49.9 })
@@ -476,7 +478,7 @@ describe('Confirmation quantity offers and line edits', () => {
     expect(history).toHaveLength(1)
   })
 
-  it('agent sets the delivery fee to any amount (0 → 7 → 3): total follows, history logged, « Modifié » flag set', async () => {
+  it('admin sets the delivery fee to any amount (0 → 7 → 3): total follows, history logged, « Modifié » flag set', async () => {
     const order = await prisma.order.create({
       data: {
         tenantId,
@@ -497,28 +499,28 @@ describe('Confirmation quantity offers and line edits', () => {
       },
     })
     orderIds.push(order.id)
-    await call('POST', '/confirmation/session/start', undefined, agentAToken)
-    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
-    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await call('POST', '/confirmation/session/start', undefined, ownerToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: ownerId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: ownerId } })
     await prisma.confirmationLock.create({
       data: {
         orderId: order.id,
         tenantId,
-        agentUserId: agentAId,
+        agentUserId: ownerId,
         sessionId: sess.id,
         kind: ConfirmationLockKind.CURRENT,
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
     })
     const patch = (shippingFee: number) =>
-      call('PATCH', `/confirmation/order/${order.id}`, { shippingFee }, agentAToken).then(
+      call('PATCH', `/confirmation/order/${order.id}`, { shippingFee }, ownerToken).then(
         (r) => r.body.order as { shippingFee: number; total: number; shippingFeeEdited: boolean },
       )
-    const before = await call('GET', '/confirmation/next', undefined, agentAToken)
+    const before = await call('GET', '/confirmation/next', undefined, ownerToken)
     expect((before.body.order as { shippingFeeEdited: boolean }).shippingFeeEdited).toBe(false)
     expect(await patch(7)).toMatchObject({ shippingFee: 7, total: 46.92, shippingFeeEdited: true })
     expect(await patch(3)).toMatchObject({ shippingFee: 3, total: 42.92, shippingFeeEdited: true })
-    const claimed = await call('GET', '/confirmation/next', undefined, agentAToken)
+    const claimed = await call('GET', '/confirmation/next', undefined, ownerToken)
     expect(claimed.body.order).toMatchObject({ shippingFee: 3, total: 42.92, shippingFeeEdited: true })
     const history = await prisma.orderStatusHistory.findMany({
       where: { orderId: order.id, reason: { contains: 'Frais de livraison' } },
