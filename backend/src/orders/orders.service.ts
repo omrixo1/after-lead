@@ -40,6 +40,7 @@ import { storedReason, reasonWithCode } from '../common/stored-reason'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
+import { listLinesSummaryTitle } from './order-list-lines-summary'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { ingressStatusForStock, readBlockOrdersWithoutStockBeforeConfirm } from '../inventory/ingress-stock-block'
 import { StockService } from '../inventory/stock.service'
@@ -2384,10 +2385,7 @@ export class OrdersService {
     const qty = lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0)
     const linesSubtotal =
       Math.round(lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0) * 1000) / 1000
-    const displayTitle = displayProductTitle(
-      first?.catalogTitle || first?.title,
-      first?.variantTitle,
-    )
+    const displayTitle = listLinesSummaryTitle(first)
     const displayImage =
       first?.catalogImageUrl || first?.imageUrl || null
         return {

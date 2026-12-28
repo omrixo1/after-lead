@@ -11,13 +11,13 @@ import { storedReason } from '@afterlead/shared'
 import { apiMessage } from '../common/api-text'
 import { ActivityLogService } from '../activity/activity-log.service'
 import { ConfirmationQueueEventsService } from '../confirmation/confirmation-queue-events.service'
-import type { StoredOrderLine } from '../inventory/inventory.types'
 import { PrismaService } from '../prisma/prisma.service'
 import { SalesChannelsService } from '../sales-channels/sales-channels.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import { firstEnabledStageId } from './order-stages'
 import { OrdersEventsService } from './orders-events.service'
-import { phoneNormalizedOf } from './phone-normalized'
+import { phoneNormalizedOf, samePhoneLookupWhere } from './phone-normalized'
+import { leadImportLines, leadImportProductQuery, leadPhoneBlocksImport } from './lead-import-dedupe'
 import {
   classifyLeadRows,
   LEAD_IMPORT_MAX,
@@ -370,6 +370,7 @@ export class LeadImportService {
             label: batch.label,
             queuePriority: counts.queuePriority,
             defaultProduct: counts.defaultProduct,
+            importDuplicates: counts.importDuplicates,
             row,
             catalog,
           })
@@ -453,45 +454,6 @@ export class LeadImportService {
     return variants
   }
 
-  private resolveProduct(
-    catalog: Awaited<ReturnType<LeadImportService['loadCatalog']>>,
-    query: string | null,
-  ): StoredOrderLine[] {
-    if (!query) return []
-    const q = query.trim().toLowerCase()
-    const bySku = catalog.find((v) => (v.sku ?? '').trim().toLowerCase() === q)
-    const byName =
-      bySku ??
-      catalog.find((v) => v.product.title.trim().toLowerCase() === q) ??
-      catalog.find((v) => `${v.product.title} ${v.title ?? ''}`.trim().toLowerCase() === q)
-    if (!byName) {
-      return [
-        {
-          title: query.trim(),
-          quantity: 1,
-          unitPrice: 0,
-          mappingStatus: 'UNMAPPED',
-          lineType: 'PRODUCT',
-        },
-      ]
-    }
-    const catalogTitle = byName.product.title + (byName.title ? ` — ${byName.title}` : '')
-    return [
-      {
-        title: catalogTitle,
-        variantTitle: byName.title || undefined,
-        quantity: 1,
-        unitPrice: Number(byName.price ?? 0) || 0,
-        sku: byName.sku ?? undefined,
-        variantId: byName.id,
-        mappingStatus: 'MAPPED',
-        lineType: 'PRODUCT',
-        requiresShipping: byName.requiresShipping,
-        imageUrl: byName.imageUrl || byName.product.imageUrl || undefined,
-      },
-    ]
-  }
-
   private async createLeadOrder(args: {
     tenantId: string
     actorUserId: string
@@ -502,22 +464,36 @@ export class LeadImportService {
     label: string
     queuePriority: LeadQueuePriority
     defaultProduct: string | null
+    importDuplicates: boolean
     row: LeadPreviewRow
     catalog: Awaited<ReturnType<LeadImportService['loadCatalog']>>
   }): Promise<string | null> {
     const phone = args.row.phone
     if (!phone) return null
-    const existing = await this.prisma.order.findFirst({
-      where: { tenantId: args.tenantId, leadImportBatchId: args.batchId, phoneNormalized: phone },
-      select: { id: true },
-    })
-    if (existing) return null
+    const phoneNormalized = phoneNormalizedOf(phone)
     const name = args.row.name.trim() || 'Lead'
-    const productQuery = args.row.product || args.defaultProduct
-    const lines = this.resolveProduct(args.catalog, productQuery)
+    const productQuery = leadImportProductQuery(args.row.product, args.defaultProduct)
+    const lines = leadImportLines(args.catalog, productQuery)
     const linesNet = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0)
     const snapshot = { name, note: args.row.note, lines }
-    const created = await this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$interactiveTransaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`lead-phone:${args.tenantId}:${phoneNormalized ?? phone}`}, 0))`
+      const sameBatch = await tx.order.findFirst({
+        where: {
+          tenantId: args.tenantId,
+          leadImportBatchId: args.batchId,
+          phoneNormalized: phoneNormalized ?? phone,
+        },
+        select: { id: true },
+      })
+      if (sameBatch) return null
+      if (!args.importDuplicates) {
+        const hits = await tx.order.findMany({
+          where: { tenantId: args.tenantId, ...samePhoneLookupWhere(phone) },
+          select: { id: true, externalNumber: true, status: true, createdAt: true },
+        })
+        if (leadPhoneBlocksImport(hits, false)) return null
+      }
       const settings = await tx.tenantInventorySettings.upsert({
         where: { tenantId: args.tenantId },
         create: { tenantId: args.tenantId, manualOrderSeq: 1 },

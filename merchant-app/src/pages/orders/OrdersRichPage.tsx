@@ -247,6 +247,7 @@ import { storageGet, storageRemove, storageSet, __storageFlushPending } from '@/
 import { moveOrderToStage, type WorkflowStage } from '@/lib/workflow-api'
 import { cancelShipperOrder, sendOrdersToShipper } from '@/lib/shipper-api'
 import { displayProductTitle } from '@/lib/variant-display'
+import { productsFromLinesSummary } from '@/pages/orders/order-list-products'
 import {
   cancelShipment,
   createManifest,
@@ -971,39 +972,7 @@ function displayOrderId(item: OrderListItem) {
 
 function mapListItem(item: OrderListItem): OrderRow {
   const ago = agoFrom(item.createdAt)
-  const products: ProductLine[] = []
-  const lineItems = item.linesSummary.items ?? []
-  if (lineItems.length > 0) {
-    for (const [index, line] of lineItems.entries()) {
-      products.push({
-        name: displayProductTitle(line.title) || '—',
-        variant: line.variantTitle ?? undefined,
-        qty: line.qty || 1,
-        price: line.unitPrice != null ? moneyLabel(line.unitPrice, item.currency) : '',
-        unitPrice: line.unitPrice,
-        imageUrl: line.imageUrl ?? undefined,
-        variantId: index === 0 ? item.linesSummary.variantId ?? undefined : undefined,
-        nonPhysical: Boolean(line.nonPhysical),
-        unitsPerItem: line.unitsPerItem,
-        discountPct: line.discountPct,
-      })
-    }
-    for (let i = lineItems.length; i < item.linesSummary.count; i++) {
-      products.push({ name: '…', qty: 1, price: '' })
-    }
-  } else if (item.linesSummary.count > 0 || item.linesSummary.title) {
-    products.push({
-      name: displayProductTitle(item.linesSummary.title) || '—',
-      qty: item.linesSummary.qty || 1,
-      price: '',
-      imageUrl: item.linesSummary.imageUrl ?? undefined,
-      variantId: item.linesSummary.variantId ?? undefined,
-      nonPhysical: Boolean(item.linesSummary.nonPhysicalOnly),
-    })
-    for (let i = 1; i < item.linesSummary.count; i++) {
-      products.push({ name: '…', qty: 1, price: '' })
-    }
-  }
+  const products: ProductLine[] = productsFromLinesSummary(item, moneyLabel)
   const unitsCount =
     item.linesSummary.qty ||
     products.reduce((sum, p) => sum + (p.name === '…' ? 0 : p.qty || 0), 0)
