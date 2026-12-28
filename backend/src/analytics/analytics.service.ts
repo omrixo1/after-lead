@@ -29,6 +29,7 @@ export type AnalyticsReportId =
   | 'confirmations'
   | 'presence'
   | 'delivery'
+  | 'leads'
 
 type CacheEntry = { at: number; data: unknown }
 
@@ -481,6 +482,8 @@ export class AnalyticsService {
           return this.presenceReport(args.tenantId, filters, restricted)
         case 'delivery':
           return this.deliveryReport(args.tenantId, filters, restricted)
+        case 'leads':
+          return this.leadsReport(args.tenantId, filters)
         default:
           return { error: 'unknown_report' }
       }
@@ -1338,11 +1341,16 @@ export class AnalyticsService {
 
   /** Store scope as a SQL fragment (alias '' = bare "Order" table). */
   private storeSql(filters: DashboardFilters, alias = 'o'): Prisma.Sql {
-    if (!filters.boutiqueIds) return Prisma.empty
     const col = Prisma.raw(alias ? `${alias}."boutiqueId"` : '"boutiqueId"')
-    return filters.boutiqueIds.length
-      ? Prisma.sql`AND ${col} IN (${Prisma.join(filters.boutiqueIds)})`
-      : Prisma.sql`AND FALSE`
+    const store = !filters.boutiqueIds
+      ? Prisma.empty
+      : filters.boutiqueIds.length
+        ? Prisma.sql`AND ${col} IN (${Prisma.join(filters.boutiqueIds)})`
+        : Prisma.sql`AND FALSE`
+    const lead = alias
+      ? Prisma.sql`AND NOT (${Prisma.raw(`"${alias}"`)}."isLead" = true AND ${Prisma.raw(`"${alias}"`)}."confirmedAt" IS NULL)`
+      : Prisma.sql`AND NOT ("isLead" = true AND "confirmedAt" IS NULL)`
+    return Prisma.sql`${store} ${lead}`
   }
 
   private storeWhere(filters: DashboardFilters): Prisma.OrderWhereInput {
@@ -1354,6 +1362,7 @@ export class AnalyticsService {
       tenantId,
       ...this.storeWhere(filters),
       createdAt: { gte: filters.from, lt: filters.to },
+      NOT: { isLead: true, confirmedAt: null },
       ...(filters.memberIds.length ? { assignedUserId: { in: filters.memberIds } } : {}),
       ...(filters.connectionId ? { connectionId: filters.connectionId } : {}),
       ...(filters.provider
@@ -2058,6 +2067,80 @@ export class AnalyticsService {
         ${this.storeSql(filters)}
     `
     return rows[0]?.rate ?? null
+  }
+
+  private async leadsReport(tenantId: string, filters: DashboardFilters) {
+    const batches = await this.prisma.leadImportBatch.findMany({
+      where: {
+        tenantId,
+        createdAt: { gte: filters.from, lt: filters.to },
+        ...(filters.boutiqueIds ? { boutiqueId: { in: filters.boutiqueIds } } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: { boutique: { select: { id: true, name: true } } },
+    })
+    const ids = batches.map((b) => b.id)
+    const orders = ids.length
+      ? await this.prisma.order.findMany({
+          where: { tenantId, leadImportBatchId: { in: ids } },
+          select: {
+            leadImportBatchId: true,
+            status: true,
+            confirmedAt: true,
+            confirmationAttempts: {
+              where: { undoneAt: null, contactMade: true },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        })
+      : []
+    const delivered = new Set<OrderStatus>([
+      OrderStatus.DELIVERED,
+      OrderStatus.PAID,
+      OrderStatus.PARTIALLY_DELIVERED,
+    ])
+    const byBatch = new Map<string, typeof orders>()
+    for (const o of orders) {
+      const key = o.leadImportBatchId
+      if (!key) continue
+      const list = byBatch.get(key) ?? []
+      list.push(o)
+      byBatch.set(key, list)
+    }
+    const pct = (n: number, d: number) => (d ? Math.round((n / d) * 1000) / 10 : null)
+    const campaigns = batches.map((batch) => {
+      const rows = byBatch.get(batch.id) ?? []
+      const imported = rows.length
+      const reached = rows.filter((o) => o.confirmationAttempts.length > 0).length
+      const confirmed = rows.filter((o) => o.confirmedAt != null).length
+      const deliveredCount = rows.filter((o) => delivered.has(o.status)).length
+      return {
+        id: batch.id,
+        label: batch.label,
+        boutique: batch.boutique,
+        createdAt: batch.createdAt.toISOString(),
+        imported,
+        reached,
+        confirmed,
+        delivered: deliveredCount,
+        reachedRate: pct(reached, imported),
+        confirmedRate: pct(confirmed, imported),
+        deliveredRate: pct(deliveredCount, imported),
+      }
+    })
+    return {
+      report: 'leads',
+      generatedAt: new Date().toISOString(),
+      campaigns,
+      kpis: {
+        imported: campaigns.reduce((s, c) => s + c.imported, 0),
+        reached: campaigns.reduce((s, c) => s + c.reached, 0),
+        confirmed: campaigns.reduce((s, c) => s + c.confirmed, 0),
+        delivered: campaigns.reduce((s, c) => s + c.delivered, 0),
+      },
+    }
   }
 }
 

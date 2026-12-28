@@ -39,6 +39,7 @@ const REPORTS: AnalyticsReportId[] = [
   'confirmations',
   'presence',
   'delivery',
+  'leads',
 ]
 
 @Controller('analytics')

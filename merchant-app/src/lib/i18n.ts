@@ -38,6 +38,7 @@ import { CONFIRMATION_QUEUE_I18N } from '@/lib/confirmation-queue-messages'
 import { CONFIRMATION_RELANCE_I18N } from '@/lib/confirmation-relance-messages'
 import { SCHEDULED_DELIVERY_I18N } from '@/lib/scheduled-delivery-messages'
 import { ORDERS_UI_I18N } from '@/lib/orders-messages'
+import { LEAD_IMPORT_I18N } from '@/lib/lead-import-messages'
 import { SCAN_DISPATCH_I18N } from '@/lib/scan-dispatch-messages'
 import { LIVREUR_I18N } from '@/lib/livreur-messages'
 import { SHIPPER_PRODUCTS_I18N } from '@/lib/shipper-products-messages'
@@ -774,6 +775,7 @@ const messages = {
     ...CONFIRMATION_RELANCE_I18N.fr,
     ...SCHEDULED_DELIVERY_I18N.fr,
     ...ORDERS_UI_I18N.fr,
+    ...LEAD_IMPORT_I18N.fr,
     ...SHIPPING_UI_I18N.fr,
     ...SCAN_DISPATCH_I18N.fr,
     ...LIVREUR_I18N.fr,
@@ -4197,6 +4199,7 @@ const messages = {
     ...CONFIRMATION_RELANCE_I18N.en,
     ...SCHEDULED_DELIVERY_I18N.en,
     ...ORDERS_UI_I18N.en,
+    ...LEAD_IMPORT_I18N.en,
     ...SHIPPING_UI_I18N.en,
     ...SCAN_DISPATCH_I18N.en,
     ...LIVREUR_I18N.en,
@@ -7617,6 +7620,7 @@ const messages = {
     ...CONFIRMATION_RELANCE_I18N.ar,
     ...SCHEDULED_DELIVERY_I18N.ar,
     ...ORDERS_UI_I18N.ar,
+    ...LEAD_IMPORT_I18N.ar,
     ...SHIPPING_UI_I18N.ar,
     ...SCAN_DISPATCH_I18N.ar,
     ...LIVREUR_I18N.ar,

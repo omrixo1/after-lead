@@ -270,4 +270,39 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Product not found.',
     ar: 'المنتج غير موجود.',
   },
+  'leads.ownerOnly': {
+    fr: 'L’import de leads est réservé au propriétaire et aux administrateurs',
+    en: 'Lead import is limited to the owner and administrators',
+    ar: 'استيراد العملاء المحتملين مخصص للمالك والمسؤولين',
+  },
+  'leads.labelRequired': {
+    fr: 'Indiquez un libellé de campagne',
+    en: 'Enter a campaign label',
+    ar: 'أدخل اسم الحملة',
+  },
+  'leads.boutiqueRequired': {
+    fr: 'Choisissez une boutique',
+    en: 'Choose a store',
+    ar: 'اختر متجرًا',
+  },
+  'leads.rowsRequired': {
+    fr: 'Ajoutez au moins un numéro',
+    en: 'Add at least one phone number',
+    ar: 'أضف رقم هاتف واحدًا على الأقل',
+  },
+  'leads.tooMany': {
+    fr: 'Maximum {max} leads par import',
+    en: 'Maximum {max} leads per import',
+    ar: 'الحد الأقصى {max} عميل محتمل لكل استيراد',
+  },
+  'leads.nothingToImport': {
+    fr: 'Aucun lead valide à importer',
+    en: 'No valid lead to import',
+    ar: 'لا يوجد عميل محتمل صالح للاستيراد',
+  },
+  'leads.batchNotFound': {
+    fr: 'Import introuvable',
+    en: 'Import not found',
+    ar: 'الاستيراد غير موجود',
+  },
 } as const

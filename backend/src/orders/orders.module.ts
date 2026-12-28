@@ -1,6 +1,7 @@
 import { Module, forwardRef } from '@nestjs/common'
 
 import { ActivityModule } from '../activity/activity.module'
+import { ConfirmationModule } from '../confirmation/confirmation.module'
 import { InventoryModule } from '../inventory/inventory.module'
 import { SalesChannelsModule } from '../sales-channels/sales-channels.module'
 import { ShippingModule } from '../shipping/shipping.module'
@@ -12,6 +13,8 @@ import { OrderSlaScheduler } from './order-sla.scheduler'
 import { OrderTransitionService } from './order-transition.service'
 import { OrderWorkflowController } from './order-workflow.controller'
 import { OrderWorkflowService } from './order-workflow.service'
+import { LeadImportController } from './lead-import.controller'
+import { LeadImportService } from './lead-import.service'
 import { OrdersController } from './orders.controller'
 import { OrdersEventsService } from './orders-events.service'
 import { OrdersService } from './orders.service'
@@ -22,11 +25,13 @@ import { OrdersService } from './orders.service'
     forwardRef(() => ShippingModule),
     SalesChannelsModule,
     ActivityModule,
+    forwardRef(() => ConfirmationModule),
   ],
-  controllers: [OrdersController, OrderWorkflowController],
+  controllers: [LeadImportController, OrdersController, OrderWorkflowController],
   providers: [
     OrderChangeHooks,
     OrdersService,
+    LeadImportService,
     OrdersEventsService,
     OrderTransitionService,
     OrderOutboxService,

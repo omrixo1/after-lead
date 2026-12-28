@@ -312,6 +312,8 @@ export type ConfirmationOrderCard = {
   externalNumber: string | null
   status: string
   source: string
+  isLead?: boolean
+  leadCampaign?: string | null
   connection: { id: string; name: string; provider: string; externalAccountId: string } | null
   boutique: { id: string; name: string; logo: string | null; confirmationScript?: string | null } | null
   createdAt: string

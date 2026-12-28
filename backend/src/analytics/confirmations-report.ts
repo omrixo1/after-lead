@@ -122,6 +122,7 @@ export async function buildConfirmationsReport(
           ? { source: filters.provider }
           : { connection: { provider: filters.provider } }
         : {}),
+      NOT: { isLead: true, confirmedAt: null },
     },
     select: {
       id: true,

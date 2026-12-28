@@ -169,6 +169,7 @@ export const ANALYTICS_TABS: readonly NavTab[] = [
   { id: 'preparation', labelKey: 'nav.analytics.preparation', query: 'preparation' },
   { id: 'livraison', labelKey: 'nav.analytics.delivery', query: 'livraison' },
   { id: 'produits', labelKey: 'nav.analytics.products', query: 'produits' },
+  { id: 'leads', labelKey: 'nav.analytics.leads', query: 'leads' },
 ]
 
 export const POS_NAV: readonly NavNode[] = [

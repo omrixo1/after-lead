@@ -56,6 +56,7 @@ import {
   Gift,
   Package,
   Boxes,
+  Phone,
   PhoneMissed,
   PhoneOff,
   Pin,
@@ -104,6 +105,7 @@ import { isIntigoCarrier } from '@/pages/orders/intigo-cancel-policy'
 import { CodCollectDialog } from '@/pages/orders/CodCollectDialog'
 import { DeleteOrderDialog } from '@/pages/orders/DeleteOrderDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
+import { ImportLeadsDialog } from '@/pages/orders/ImportLeadsDialog'
 import { PostponeSheet } from '@/pages/orders/PostponeSheet'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
@@ -424,6 +426,8 @@ type OrderRow = {
   /** Probable kit without composition — blocked for prep/stock. */
   hasUndefinedKit?: boolean
   isFree?: boolean
+  isLead?: boolean
+  leadCampaign?: string | null
   freeReason?: string | null
   unreleasedReason?: 'address' | 'carrier' | 'stock' | null
   releasedToWarehouseAt?: string | null
@@ -1051,6 +1055,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     probableDuplicate: Boolean(item.probableDuplicate),
     hasUndefinedKit: Boolean(item.hasUndefinedKit),
     isFree: Boolean(item.isFree),
+    isLead: Boolean(item.isLead),
+    leadCampaign: item.leadCampaign ?? null,
     freeReason: item.freeReason ?? null,
     unreleasedReason: item.unreleasedReason ?? null,
     releasedToWarehouseAt: item.releasedToWarehouseAt ?? null,
@@ -1931,6 +1937,7 @@ export function OrdersRichPage() {
     setHoverPreview(null)
   }
   const [createOpen, setCreateOpen] = useState(false)
+  const [leadsOpen, setLeadsOpen] = useState(false)
   function setBulkNotice(
     message: string | null,
     retryIds?: string[] | null,
@@ -4605,6 +4612,16 @@ export function OrdersRichPage() {
         short: t('livreur.noActive'),
       })
     }
+    if (order.isLead) {
+      flags.push({
+        id: 'lead',
+        icon: Phone,
+        tone: 'violet',
+        showLabel: true,
+        label: t('leads.badge', { campaign: order.leadCampaign || '—' }),
+        short: t('leads.badge', { campaign: order.leadCampaign || '—' }),
+      })
+    }
     if (order.isFree) {
       const code = (order.freeReason ?? '').split(':')[0]?.trim() || 'OTHER'
       const reasonKey = `orderForm.freeReason.${code}` as 'orderForm.freeReason.OTHER'
@@ -5424,6 +5441,9 @@ export function OrdersRichPage() {
           overflow={[
             { id: 'reload', label: t('orders.reload'), onSelect: () => reload() },
             { id: 'export', label: t('orders.export'), onSelect: () => exportFilteredCsv() },
+            ...(canManageTeam(user)
+              ? [{ id: 'import-leads', label: t('leads.import'), onSelect: () => setLeadsOpen(true) }]
+              : []),
           ]}
           desktop={
             <div className="flex items-center gap-1.5">
@@ -5446,6 +5466,11 @@ export function OrdersRichPage() {
               <Button type="button" variant="secondary" onClick={() => exportFilteredCsv()}>
                 {t('orders.export')}
               </Button>
+              {canManageTeam(user) ? (
+                <Button type="button" variant="secondary" onClick={() => setLeadsOpen(true)}>
+                  {t('leads.import')}
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => setCreateOpen(true)}>
                 {t('orders.create')}
               </Button>
@@ -7113,6 +7138,12 @@ export function OrdersRichPage() {
           onConfirm={(iso) => void confirmPostpone(iso)}
         />
       ) : null}
+      <ImportLeadsDialog
+        open={leadsOpen}
+        onOpenChange={setLeadsOpen}
+        token={token}
+        onDone={() => void loadOrders()}
+      />
       <CreateOrderDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
@@ -7315,6 +7346,8 @@ export function OrdersRichPage() {
                 createdAt: openOrder.createdAt,
                 source: openOrder.source,
                 sourceRaw: openOrder.sourceRaw,
+                isLead: openOrder.isLead,
+                leadCampaign: openOrder.leadCampaign,
                 channelName: openOrder.channelName,
                 boutiqueName: openOrder.boutiqueName,
                 isCod: openOrder.isCod,

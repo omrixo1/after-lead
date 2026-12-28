@@ -104,6 +104,8 @@ export type OrderDrawerRow = {
   createdAt?: string
   source: string
   sourceRaw?: string | null
+  isLead?: boolean
+  leadCampaign?: string | null
   channelName?: string | null
   boutiqueName?: string | null
   externalChangedAt?: string | null
@@ -880,6 +882,7 @@ export function OrderDrawer({
 
               <div className="mb-3 flex min-h-5 flex-wrap items-center gap-2 text-body-sm text-content-secondary">
                 <span className="inline-block size-2 rounded-full bg-[#46a31c]" aria-hidden />
+                {order.isLead ? <span>{t('leads.badge', { campaign: order.leadCampaign || '—' })}</span> : null}
                 {metaShop ? <span>{metaShop}</span> : null}
                 {order.date ? (
                   <>

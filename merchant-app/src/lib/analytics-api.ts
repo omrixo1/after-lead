@@ -20,6 +20,7 @@ export type AnalyticsReportId =
   | 'confirmations'
   | 'presence'
   | 'delivery'
+  | 'leads'
 
 export type AnalyticsFilters = {
   preset: AnalyticsPreset
@@ -149,4 +150,5 @@ export const ANALYTICS_REPORTS: Array<{
   },
   { id: 'presence', path: 'presence', titleKey: 'analytics.presence.title', descKey: 'analytics.presence.desc' },
   { id: 'delivery', path: 'livraison', titleKey: 'analytics.delivery.title', descKey: 'analytics.delivery.desc' },
+  { id: 'leads', path: 'leads', titleKey: 'analytics.leads.title', descKey: 'analytics.leads.desc' },
 ]

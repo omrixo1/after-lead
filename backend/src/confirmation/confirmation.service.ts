@@ -994,6 +994,8 @@ export class ConfirmationService {
     delivery_not_before?: string | null
     schedule_released_at?: Date | string | null
     recall_before_ship?: boolean | null
+    is_lead?: boolean | null
+    lead_campaign?: string | null
   }) {
     const lines = Array.isArray(row.lines_json) ? (row.lines_json as StoredOrderLine[]) : []
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
@@ -1023,6 +1025,8 @@ export class ConfirmationService {
         externalNumber: row.external_number ?? null,
         status: row.status,
         source: row.source ?? null,
+        isLead: row.is_lead === true,
+        leadCampaign: row.lead_campaign ?? null,
         connection: null,
         boutique: null,
         createdAt: createdAt.toISOString(),
@@ -3619,6 +3623,7 @@ export class ConfirmationService {
       include: {
         connection: { select: { id: true, name: true, provider: true, externalAccountId: true } },
         boutique: { select: { id: true, name: true, logo: true, confirmationScript: true } },
+        leadImportBatch: { select: { label: true } },
       },
     })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
@@ -3649,6 +3654,8 @@ export class ConfirmationService {
           externalNumber: order.externalNumber,
           status: order.status,
           source: order.source,
+          isLead: order.isLead === true,
+          leadCampaign: order.leadImportBatch?.label ?? null,
           connection: order.connection,
           boutique: order.boutique,
           createdAt: order.createdAt.toISOString(),
@@ -3900,6 +3907,8 @@ export class ConfirmationService {
         externalNumber: order.externalNumber,
         status: order.status,
         source: order.source,
+        isLead: order.isLead === true,
+        leadCampaign: order.leadImportBatch?.label ?? null,
         connection: order.connection,
         boutique: order.boutique,
         createdAt: order.createdAt.toISOString(),

@@ -145,6 +145,9 @@ const LIST_SELECT = {
   freeReason: true,
   customerShippingWaived: true,
   confirmedAtCreation: true,
+  isLead: true,
+  leadImportBatchId: true,
+  leadImportBatch: { select: { id: true, label: true } },
   releasedToWarehouseAt: true,
   carrier: true,
   trackingNumber: true,
@@ -2426,6 +2429,9 @@ export class OrdersService {
       freeReason: (row as { freeReason?: string | null }).freeReason ?? null,
       customerShippingWaived: Boolean((row as { customerShippingWaived?: boolean }).customerShippingWaived),
       confirmedAtCreation: Boolean((row as { confirmedAtCreation?: boolean }).confirmedAtCreation),
+      isLead: Boolean((row as { isLead?: boolean }).isLead),
+      leadCampaign:
+        ((row as { leadImportBatch?: { label?: string } | null }).leadImportBatch?.label ?? null),
       warehouseId: row.warehouseId ?? row.warehouse?.id ?? null,
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }

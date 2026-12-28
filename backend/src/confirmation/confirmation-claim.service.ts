@@ -78,6 +78,8 @@ type ClaimRow = {
   schedule_released_at?: Date | string | null
   recall_before_ship?: boolean | null
   boutique_id?: string | null
+  is_lead?: boolean | null
+  lead_campaign?: string | null
   /** Other open orders of the same customer (candidates, filtered by normalized phone in JS). */
   sibling_rows?: Array<{ id: string; phone: string }> | null
 }
@@ -260,6 +262,8 @@ export class ConfirmationClaimService {
         updatedAt: true,
         attemptCount: true,
         source: true,
+        isLead: true,
+        leadImportBatch: { select: { label: true } },
         callbackAt: true,
         deliveryNotBefore: true,
         scheduleReleasedAt: true,
@@ -331,6 +335,8 @@ export class ConfirmationClaimService {
       updated_at: order.updatedAt,
       attempt_count: order.attemptCount,
       source: order.source,
+      is_lead: order.isLead === true,
+      lead_campaign: order.leadImportBatch?.label ?? null,
       callback_at: order.callbackAt,
       delivery_not_before: order.deliveryNotBefore ? String(order.deliveryNotBefore).slice(0, 10) : null,
       schedule_released_at: order.scheduleReleasedAt,
@@ -1066,7 +1072,9 @@ export class ConfirmationClaimService {
                    o."deliveryNotBefore"::text AS delivery_not_before,
                    o."scheduleReleasedAt" AS schedule_released_at,
                    o."recallBeforeShip" AS recall_before_ship,
-                   o."boutiqueId" AS boutique_id
+                   o."boutiqueId" AS boutique_id,
+                   o."isLead" AS is_lead,
+                   (SELECT lib.label FROM "LeadImportBatch" lib WHERE lib.id = o."leadImportBatchId") AS lead_campaign
             FROM "ConfirmationLock" cl
             JOIN "Order" o ON o.id = cl."orderId"
             CROSS JOIN _agent_lock
@@ -1111,7 +1119,9 @@ export class ConfirmationClaimService {
                    o."deliveryNotBefore"::text AS delivery_not_before,
                    o."scheduleReleasedAt" AS schedule_released_at,
                    o."recallBeforeShip" AS recall_before_ship,
-                   o."boutiqueId" AS boutique_id
+                   o."boutiqueId" AS boutique_id,
+                   o."isLead" AS is_lead,
+                   (SELECT lib.label FROM "LeadImportBatch" lib WHERE lib.id = o."leadImportBatchId") AS lead_campaign
             FROM "Order" o
             LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
             CROSS JOIN _agent_lock
@@ -1160,7 +1170,7 @@ export class ConfirmationClaimService {
                    shipping_locality, shipping_landmark, shipping_zip, customer_address_raw,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
                    "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id,
-                   delivery_not_before, schedule_released_at, recall_before_ship
+                   delivery_not_before, schedule_released_at, recall_before_ship, is_lead, lead_campaign
             FROM held
             UNION ALL
             SELECT id, customer_phone, connection_id, shipping_gov, total_amount, claim_tier,
@@ -1170,7 +1180,7 @@ export class ConfirmationClaimService {
                    shipping_locality, shipping_landmark, shipping_zip, customer_address_raw,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
                    "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id,
-                   delivery_not_before, schedule_released_at, recall_before_ship
+                   delivery_not_before, schedule_released_at, recall_before_ship, is_lead, lead_campaign
             FROM candidate
             LIMIT 1
           ),
@@ -1227,6 +1237,7 @@ export class ConfirmationClaimService {
                  p."createdAt" AS created_at, p."updatedAt" AS updated_at,
                  p.attempt_count, p.recall_count, p.source, p.callback_at, p.boutique_id,
                  p.delivery_not_before, p.schedule_released_at, p.recall_before_ship,
+                 p.is_lead, p.lead_campaign,
                  (
                    SELECT COALESCE(json_agg(json_build_object('id', sb.id, 'phone', sb."customerPhone")), '[]'::json)
                    FROM (
@@ -1347,14 +1358,15 @@ export class ConfirmationClaimService {
       settings.assignmentMode === 'PUSH' && agentUserId
         ? `(CASE WHEN o."assignedUserId" = '${agentUserId.replace(/'/g, "''")}' THEN 0 ELSE 1 END) ASC, `
         : ''
+    const leadPriority = `o."manualPriority" DESC, `
     if (settings.queueOrder === 'recent') {
-      return `ORDER BY ${assignedFirst}o."createdAt" DESC, o.id ASC`
+      return `ORDER BY ${assignedFirst}${leadPriority}o."createdAt" DESC, o.id ASC`
     }
     if (settings.queueOrder === 'oldest') {
-      return `ORDER BY ${assignedFirst}o."createdAt" ASC, o.id ASC`
+      return `ORDER BY ${assignedFirst}${leadPriority}o."createdAt" ASC, o.id ASC`
     }
     if (!settings.prioritizeEnabled) {
-      return `ORDER BY ${assignedFirst}COALESCE(o."callbackAt", o."createdAt") ASC, o.id ASC`
+      return `ORDER BY ${assignedFirst}${leadPriority}COALESCE(o."callbackAt", o."createdAt") ASC, o.id ASC`
     }
     const { order } = resolvePriorityParams(settings)
     const matchers = enabledMatchers(order)
@@ -1393,6 +1405,7 @@ export class ConfirmationClaimService {
     if (!tierInserted && firstMatcherIdx < 0) {
       parts.unshift(`COALESCE(o."callbackAt", o."createdAt") ASC`)
     }
+    parts.unshift(`o."manualPriority" DESC`)
     parts.push(`o.id ASC`)
     const assigned = assignedFirst.replace(/,\s*$/, '')
     return assigned ? `ORDER BY ${assigned},\n        ${parts.join(',\n        ')}` : `ORDER BY\n        ${parts.join(',\n        ')}`

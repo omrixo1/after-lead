@@ -589,6 +589,9 @@ export class DashboardService {
         Prisma.sql`AND ${Prisma.raw(`"${alias}"."assignedUserId"`)} IN (${Prisma.join(f.memberIds)})`,
       )
     }
+    parts.push(
+      Prisma.sql`AND NOT (${Prisma.raw(`"${alias}"`)}."isLead" = true AND ${Prisma.raw(`"${alias}"`)}."confirmedAt" IS NULL)`,
+    )
     return parts.length > 0 ? Prisma.join(parts, ' ') : Prisma.empty
   }
 

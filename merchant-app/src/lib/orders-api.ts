@@ -61,6 +61,8 @@ export type OrderListItem = {
   /** Confirmed and held until its release day (the date is still editable). */
   scheduleHeld?: boolean
   isFree?: boolean
+  isLead?: boolean
+  leadCampaign?: string | null
   freeReason?: string | null
   customerShippingWaived?: boolean
   confirmedAtCreation?: boolean

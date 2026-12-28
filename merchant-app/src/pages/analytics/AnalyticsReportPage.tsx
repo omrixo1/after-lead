@@ -39,6 +39,7 @@ import {
 } from '@/components/charts'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import { ConfirmationsReportView } from '@/pages/analytics/ConfirmationsReportView'
+import { LeadsReportView } from '@/pages/analytics/LeadsReportView'
 import {
   formatCount,
   formatPct,
@@ -232,6 +233,8 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
                 <AnalyticsReportSkeleton kpiCount={6} chartCount={2} chartHeight={220} tableCols={7} />
               ) : reportId === 'presence' ? (
                 <AnalyticsReportSkeleton kpiCount={6} chartCount={1} chartHeight={280} tableCols={6} />
+              ) : reportId === 'leads' ? (
+                <AnalyticsReportSkeleton kpiCount={4} chartCount={0} tableCols={6} />
               ) : (
                 <AnalyticsReportSkeleton />
               )
@@ -268,6 +271,7 @@ function ReportBody({
   if (reportId === 'confirmations')
     return <ConfirmationsReportView data={data} onExport={onExport} t={t} />
   if (reportId === 'presence') return <PresenceReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'leads') return <LeadsReportView data={data} loading={false} />
   return <DeliveryReport data={data} onExport={onExport} t={t} />
 }
 

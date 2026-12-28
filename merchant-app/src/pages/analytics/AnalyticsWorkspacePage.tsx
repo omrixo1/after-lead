@@ -84,7 +84,7 @@ export function AnalyticsWorkspacePage() {
         }),
       staleTime: 60_000,
     })
-    const reportIds = ['orders', 'confirmations', 'agents', 'teams', 'presence', 'delivery', 'products'] as const
+    const reportIds = ['orders', 'confirmations', 'agents', 'teams', 'presence', 'delivery', 'products', 'leads'] as const
     for (const id of reportIds) {
       void queryClient.prefetchQuery({
         queryKey: queryKeys.reports.report(scope, id, filterKey),

@@ -41,6 +41,8 @@ export function CustomerAddressBlock({
   order: {
     customerName: string
     id: string
+    isLead?: boolean
+    leadCampaign?: string | null
     externalNumber?: string | null
     phone2?: string | null
     shippingAddress: string
@@ -141,6 +143,12 @@ export function CustomerAddressBlock({
         <p className="min-w-0 shrink truncate text-chart-value text-content" dir="auto">
           {order.customerName}
         </p>
+        {order.isLead ? (
+          <Badge variant="ai" data-testid="lead-badge">
+            <Phone aria-hidden />
+            {t('leads.badge', { campaign: order.leadCampaign || '—' })}
+          </Badge>
+        ) : null}
         <div className="flex min-w-0 max-w-[65%] items-center gap-1.5 overflow-hidden">
           {history.count > 0 ? (
             <span
@@ -206,6 +214,8 @@ function MotionlessCustomerCard({
   order: {
     customerName: string
     id: string
+    isLead?: boolean
+    leadCampaign?: string | null
     externalNumber?: string | null
     phone?: string
     phoneE164?: string
@@ -267,6 +277,12 @@ function MotionlessCustomerCard({
               <span className={cn('inline-flex items-center rounded-lg px-1.5 py-0.5 text-badge', statusToneClass)}>
                 {statusLabel}
               </span>
+            ) : null}
+            {order.isLead ? (
+              <Badge variant="ai" data-testid="lead-badge">
+                <Phone aria-hidden />
+                {t('leads.badge', { campaign: order.leadCampaign || '—' })}
+              </Badge>
             ) : null}
             {order.deliveryNotBefore ? (
               <Badge variant="info" data-testid="delivery-date-badge">
