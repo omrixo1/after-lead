@@ -1120,4 +1120,34 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Enter the signer name',
     ar: 'أدخل اسم الموقّع',
   },
+  'orders.unblock.notBlocked': {
+    fr: 'Cette commande n’est pas bloquée',
+    en: 'This order is not blocked',
+    ar: 'هذا الطلب غير معلّق',
+  },
+  'orders.unblock.reasonRequired': {
+    fr: 'Indiquez la raison',
+    en: 'Enter a reason',
+    ar: 'أدخل السبب',
+  },
+  'orders.unblock.templateRequired': {
+    fr: 'Choisissez un format de colis',
+    en: 'Pick a pack format',
+    ar: 'اختر صيغة الطرد',
+  },
+  'orders.unblock.stillBlocked': {
+    fr: 'La commande reste bloquée : {reason}',
+    en: 'The order is still blocked: {reason}',
+    ar: 'الطلب ما زال معلّقاً: {reason}',
+  },
+  'orders.unblock.shelfShort': {
+    fr: 'Stock rayon insuffisant pour préparer sans colis prêt',
+    en: 'Not enough shelf stock to prepare without a ready parcel',
+    ar: 'مخزون الرف غير كافٍ للتحضير دون طرد جاهز',
+  },
+  'orders.unblock.agentForbidden': {
+    fr: 'Les agents ne peuvent pas débloquer une commande',
+    en: 'Agents cannot unblock an order',
+    ar: 'لا يمكن للوكلاء إلغاء تعليق الطلب',
+  },
 } as const

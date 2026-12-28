@@ -8,6 +8,7 @@ import { ShippingModule } from '../shipping/shipping.module'
 import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderLineBackfillService } from './order-line-backfill.service'
 import { OrderLookupService } from './order-lookup.service'
+import { OrderUnblockService } from './order-unblock.service'
 import { OrderOutboxService } from './order-outbox.service'
 import { OrderSlaScheduler } from './order-sla.scheduler'
 import { OrderTransitionService } from './order-transition.service'
@@ -39,6 +40,7 @@ import { OrdersService } from './orders.service'
     OrderWorkflowService,
     OrderLineBackfillService,
     OrderLookupService,
+    OrderUnblockService,
   ],
   exports: [
     OrderChangeHooks,
@@ -50,6 +52,7 @@ import { OrdersService } from './orders.service'
     OrderWorkflowService,
     OrderLineBackfillService,
     OrderLookupService,
+    OrderUnblockService,
   ],
 })
 export class OrdersModule {}

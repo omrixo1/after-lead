@@ -56,6 +56,7 @@ import { firstEnabledStageId } from './order-stages'
 import { dayOf, NOT_SCHEDULE_HELD } from './scheduled-delivery'
 import { ActivityLogService } from '../activity/activity-log.service'
 import { afterLeadLabelPrintedOnIntigo } from '../shipping/carrier-tracking'
+import { orderBlockReasons, missingTemplateVariantId } from './order-block-reasons'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
 import {
@@ -480,6 +481,8 @@ export class OrdersService {
           shipmentSyncedAt: row.shipmentSyncedAt,
         }),
         unreleasedReason: unreleasedReasonOf(row, assigned),
+        blockReasons: orderBlockReasons(row),
+        blockVariantId: missingTemplateVariantId(row.parcelWaitJson),
       }
     })
 
@@ -694,11 +697,11 @@ export class OrdersService {
         }>
       >`
         WITH filtered AS (
-          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError", o."deliveryNotBefore", o."scheduleReleasedAt"
+          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError", o."parcelWaitJson", o."deliveryNotBefore", o."scheduleReleasedAt"
           FROM "Order" o
           WHERE ${whereSql} AND o.status IN (${statusLiterals(active)})
           UNION ALL
-          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError", o."deliveryNotBefore", o."scheduleReleasedAt"
+          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError", o."parcelWaitJson", o."deliveryNotBefore", o."scheduleReleasedAt"
           FROM "Order" o
           WHERE ${whereSql} AND o.status IN (${statusLiterals(COUNTS_TERMINAL_STATUSES)}) AND o."createdAt" >= ${cutoff}
         )
@@ -707,8 +710,17 @@ export class OrdersService {
           (SELECT COUNT(*)::int FROM filtered WHERE status IN ('RETURN_IN_TRANSIT', 'RETURNED')) AS "returns",
           (SELECT COUNT(*)::int FROM filtered
              WHERE "releasedToWarehouseAt" IS NULL
-               AND "shipmentLastError" IS NOT NULL
                AND status IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL')
+               AND (
+                 "shipmentLastError" IS NOT NULL
+                 OR (
+                   jsonb_typeof("parcelWaitJson") = 'array'
+                   AND EXISTS (
+                     SELECT 1 FROM jsonb_array_elements("parcelWaitJson") w
+                     WHERE w->>'reason' = 'NO_TEMPLATE'
+                   )
+                 )
+               )
           ) AS "release_blocked",
           (SELECT COUNT(*)::int FROM filtered
              WHERE status = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL
@@ -2258,12 +2270,24 @@ export class OrdersService {
       and.push({ releasedToWarehouseAt: { not: null } })
     }
     if (args.releaseBlocked) {
+      const blocked = await this.prisma.$queryRaw<{ id: string }[]>`
+        SELECT o.id FROM "Order" o
+        WHERE o."tenantId" = ${args.tenantId}
+          AND o."releasedToWarehouseAt" IS NULL
+          AND o.status IN ('CONFIRMED'::"OrderStatus", 'AWAITING_STOCK'::"OrderStatus", 'AWAITING_PARCEL'::"OrderStatus")
+          AND (
+            o."shipmentLastError" IS NOT NULL
+            OR (
+              jsonb_typeof(o."parcelWaitJson") = 'array'
+              AND EXISTS (
+                SELECT 1 FROM jsonb_array_elements(o."parcelWaitJson") w
+                WHERE w->>'reason' = 'NO_TEMPLATE'
+              )
+            )
+          )
+      `
       and.push({
-        releasedToWarehouseAt: null,
-        shipmentLastError: { not: null },
-        status: {
-          in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL],
-        },
+        id: { in: blocked.length ? blocked.map((r) => r.id) : ['__none__'] },
       })
     }
     if (args.scheduled === '1') {
@@ -2504,6 +2528,7 @@ export class OrdersService {
             return {
               title: displayProductTitle(l.catalogTitle || l.title),
               variantTitle,
+              variantId: l.variantId ?? null,
               qty: Number(l.quantity) || 0,
               unitPrice: Number(l.unitPrice) || 0,
               imageUrl: l.catalogImageUrl || l.imageUrl || null,
@@ -2615,15 +2640,30 @@ export class OrdersService {
       internalNote: (row.internalNote as string | null | undefined) ?? null,
       packageOpen: (row.packageOpen as boolean | null | undefined) ?? null,
       parcelWait: Array.isArray(row.parcelWaitJson)
-        ? (row.parcelWaitJson as Array<{ templateId?: string | null; name: string; qty: number; reason?: string }>).map(
+        ? (row.parcelWaitJson as Array<{ templateId?: string | null; name: string; qty: number; reason?: string; variantId?: string | null }>).map(
             (w) => ({
               templateId: w.templateId ?? null,
               name: String(w.name ?? ''),
               qty: Number(w.qty) || 0,
               reason: w.reason ?? null,
+              variantId: w.variantId ?? null,
             }),
           )
         : null,
+      blockReasons: orderBlockReasons({
+        releasedToWarehouseAt: (row as { releasedToWarehouseAt?: Date | string | null }).releasedToWarehouseAt,
+        shipmentLastError: (row as { shipmentLastError?: string | null }).shipmentLastError,
+        parcelWaitJson: row.parcelWaitJson,
+      }),
+      blockVariantId:
+        missingTemplateVariantId(row.parcelWaitJson) ??
+        (orderBlockReasons({
+          releasedToWarehouseAt: (row as { releasedToWarehouseAt?: Date | string | null }).releasedToWarehouseAt,
+          shipmentLastError: (row as { shipmentLastError?: string | null }).shipmentLastError,
+          parcelWaitJson: row.parcelWaitJson,
+        }).includes('no_template')
+          ? (lines.find((l) => l.variantId)?.variantId ?? null)
+          : null),
     }
   }
 

@@ -15,7 +15,7 @@ type ChipT = (key: MessageKey, vars?: Record<string, string | number>) => string
 export function buildColisChip(args: {
   parcelOnly: boolean
   status: string
-  parcelWait?: Array<{ name: string; qty: number }> | null
+  parcelWait?: Array<{ name: string; qty: number; reason?: string | null }> | null
   shortages?: Array<{ title: string; need: number; available: number }> | null
   stockHoldReason?: string | null
   prepack?: OrderPrepack | null
@@ -24,6 +24,9 @@ export function buildColisChip(args: {
   const { parcelOnly, status, parcelWait, shortages, stockHoldReason, prepack, t } = args
 
   if (parcelOnly) {
+    if (parcelWait?.some((w) => w.reason === 'NO_TEMPLATE')) {
+      return { tone: 'neutral', label: t('orders.chip.noPackTemplate') }
+    }
     if (status === 'parcel' || (parcelWait?.length ?? 0) > 0) {
       // « Colis à préparer » (orange): confirmed without a ready bag, a packer makes it. What is missing stays in the tooltip.
       const detail = parcelWait?.length

@@ -58,6 +58,7 @@ import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import { useInventorySettingsQuery, useShippingSettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
 import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
 import { splitLineTitle } from '@/lib/variant-display'
@@ -133,6 +134,9 @@ export type OrderDrawerRow = {
     qty: number
     reason: string | null
   }> | null
+  blockReasons?: Array<'no_template' | 'carrier'>
+  blockVariantId?: string | null
+  releasedToWarehouseAt?: string | null
   packageOpen?: boolean | null
   lotId?: string | null
   lotRef?: string | null
@@ -504,6 +508,7 @@ export function OrderDrawer({
   const { t, locale } = useI18n()
   const stageLabel = useStageLabel()
   const { token, user } = useAuth()
+  const { can } = useMyAccess(token)
   const carrierEditable = canChangeCarrier(user?.membershipRole)
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
@@ -575,10 +580,22 @@ export function OrderDrawer({
         trackingNumber: order.trackingNumber ?? detail?.trackingNumber,
         carrierStatusRaw: detail?.carrierStatusRaw ?? order.carrierStatusRaw,
         carrierKey: order.carrierKey ?? detail?.carrier ?? order.carrier,
+        releaseBlocked: Boolean(
+          (order.blockReasons ?? detail?.blockReasons ?? []).length ||
+            (!(order.releasedToWarehouseAt ?? detail?.releasedToWarehouseAt) &&
+              (order.shipmentLastError ||
+                detail?.shipmentLastError ||
+                (order.parcelWait ?? detail?.parcelWait)?.some((w) => w.reason === 'NO_TEMPLATE'))),
+        ),
+        blockReasons: order.blockReasons ?? detail?.blockReasons ?? [],
+        blockVariantId: order.blockVariantId ?? detail?.blockVariantId ?? null,
+        canPickTemplate: can('wms.handouts.manage'),
+        canShelfRelease: can('wms.handouts.manage') || can('inventory.adjust'),
+        canShippingUnblock: can('delivery.manage') || can('orders.manage'),
       },
       role,
     )
-  }, [order, detail, role, packStation, reservationMode])
+  }, [order, detail, role, packStation, reservationMode, can])
 
   const footerActions = useMemo(
     () =>

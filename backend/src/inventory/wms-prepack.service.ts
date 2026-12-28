@@ -29,6 +29,7 @@ import { InventorySettingsService } from './inventory-settings.service'
 import { planBags, planWaitingBags } from './pack-allocation'
 import { lineUnitDemands, packFormatSizesOf } from './pack-format-sizes'
 import { loadOfferInfo } from './quantity-offers'
+import { isShelfReleaseJson } from './shelf-release'
 import { StockEventsService } from './stock-events.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
@@ -1770,6 +1771,14 @@ export class WmsPrepackService implements OnModuleInit {
         message?: string
       }
   > {
+    const held = await (args.tx ?? this.prisma).order.findFirst({
+      where: { id: args.orderId, tenantId: args.tenantId },
+      select: { parcelWaitJson: true, warehouseId: true },
+    })
+    if (isShelfReleaseJson(held?.parcelWaitJson) && (await this.stock.hasActiveReservation(args.orderId, args.tx))) {
+      const settings = await this.inventorySettings.getSettings(args.tenantId)
+      return { ok: true, warehouseId: held?.warehouseId ?? args.preferredWarehouseId ?? settings.defaultWarehouse?.id ?? '' }
+    }
     // Demand resolution may create bag models (default formats): do it on the pool, before any row lock is taken.
     const demand = await this.resolveParcelDemand(args.tenantId, args.lines)
     if (args.tx) return this.reserveDemand(args, demand, args.tx)
@@ -1796,16 +1805,24 @@ export class WmsPrepackService implements OnModuleInit {
   > {
     await this.releaseForOrder(args.tenantId, args.orderId, db)
     if (demand.missingTemplates.length) {
+      const missing = demand.missingTemplates.map((m) => ({
+        templateId: null as string | null,
+        name: m.title,
+        qty: m.qty,
+        reason: 'NO_TEMPLATE' as const,
+        variantId: m.variantId,
+      }))
+      await db.order.update({
+        where: { id: args.orderId },
+        data: {
+          parcelWaitJson: missing as never,
+          shipmentLastError: apiMessage('inventory.missingPackTemplate').message,
+        },
+      })
       return {
         ok: false,
         warehouseId: args.preferredWarehouseId ?? null,
-        missing: demand.missingTemplates.map((m) => ({
-          templateId: null,
-          name: m.title,
-          qty: m.qty,
-          reason: 'NO_TEMPLATE',
-          variantId: m.variantId,
-        })),
+        missing,
         shortages: demand.missingTemplates.map((m) => ({
           variantId: m.variantId,
           title: m.title,
@@ -1915,6 +1932,13 @@ export class WmsPrepackService implements OnModuleInit {
         })),
         message: apiMessage('prepack.partialReserve', { detail }).message,
       }
+    }
+    const heldError = await db.order.findFirst({
+      where: { id: args.orderId },
+      select: { shipmentLastError: true },
+    })
+    if (heldError?.shipmentLastError && heldError.shipmentLastError.includes(apiMessage('inventory.missingPackTemplate').message)) {
+      await db.order.update({ where: { id: args.orderId }, data: { shipmentLastError: null } })
     }
     this.notify(args.tenantId, warehouseId)
     return { ok: true, warehouseId }
@@ -2196,16 +2220,23 @@ export class WmsPrepackService implements OnModuleInit {
         title: true,
         isBundle: true,
         packTemplateId: true,
-        packTemplate: { select: { id: true, name: true, code: true, active: true } },
+        packTemplate: { select: { id: true, name: true, code: true, active: true, lines: { select: { variantId: true, qty: true } } } },
         product: { select: { title: true } },
         bundleComponents: { select: { componentVariantId: true }, take: 1 },
       },
     })
     const byId = new Map(variants.map((v) => [v.id, v]))
-    const isPlain = (v: (typeof variants)[number]) => !v.isBundle && v.bundleComponents.length === 0
+    const linkedCustom = (v: (typeof variants)[number]) => {
+      const tpl = v.packTemplate?.active ? v.packTemplate : null
+      if (!tpl) return false
+      return !(tpl.lines.length === 1 && tpl.lines[0]!.variantId === v.id)
+    }
+    const isPlain = (v: (typeof variants)[number]) =>
+      !v.isBundle && v.bundleComponents.length === 0 && !linkedCustom(v)
 
     const templateFor = async (v: (typeof variants)[number]) => {
-      let template = v.packTemplate?.active ? v.packTemplate : null
+      let template: { id: string; name: string; code: string; active: boolean } | null =
+        v.packTemplate?.active ? v.packTemplate : null
       if (!template) {
         const sig = prepackSignature([{ variantId: v.id, qty: 1 }])
         template = await this.prisma.wmsPackTemplate.findFirst({

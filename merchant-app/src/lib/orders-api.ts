@@ -73,6 +73,8 @@ export type OrderListItem = {
   hasUndefinedKit?: boolean
   releasedToWarehouseAt?: string | null
   unreleasedReason?: 'address' | 'carrier' | 'stock' | null
+  blockReasons?: Array<'no_template' | 'carrier'>
+  blockVariantId?: string | null
   warehouseId?: string | null
   warehouse?: { id: string; name: string; code: string | null } | null
   carrierAccountId?: string | null
@@ -91,6 +93,7 @@ export type OrderListItem = {
     items?: Array<{
       title: string
       variantTitle?: string | null
+      variantId?: string | null
       qty: number
       unitPrice?: number
       imageUrl?: string | null
@@ -167,6 +170,7 @@ export type OrderListItem = {
     name: string
     qty: number
     reason: string | null
+    variantId?: string | null
   }> | null
   deliveryNote?: string | null
   internalNote?: string | null
@@ -408,6 +412,54 @@ export function fetchOrderSources(token: string) {
 
 export function fetchOrderDetail(token: string, id: string) {
   return apiFetch<OrderDetail>(`/orders/${id}`, { token })
+}
+
+export type OrderUnblockResult = {
+  orderId: string
+  ref: string
+  unblocked: boolean
+  reasons: Array<'no_template' | 'carrier'>
+  remainingReason: 'no_template' | 'carrier' | null
+  status: OrderStatusApi
+}
+
+export function recheckOrderUnblock(token: string, id: string) {
+  return apiFetch<OrderUnblockResult>(`/orders/${encodeURIComponent(id)}/unblock`, { token, method: 'POST' })
+}
+
+export function linkOrderPackTemplate(token: string, id: string, templateId: string) {
+  return apiFetch<OrderUnblockResult>(`/orders/${encodeURIComponent(id)}/unblock/link-template`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ templateId }),
+  })
+}
+
+export function createOrderPackTemplate(
+  token: string,
+  id: string,
+  body: { name?: string; lines: Array<{ variantId: string; qty: number }> },
+) {
+  return apiFetch<OrderUnblockResult>(`/orders/${encodeURIComponent(id)}/unblock/create-template`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function shelfReleaseOrder(token: string, id: string, reason: string) {
+  return apiFetch<OrderUnblockResult>(`/orders/${encodeURIComponent(id)}/unblock/shelf`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  })
+}
+
+export function retryOrderCarrier(token: string, id: string) {
+  return apiFetch<OrderUnblockResult>(`/orders/${encodeURIComponent(id)}/unblock/retry-carrier`, {
+    token,
+    method: 'POST',
+  })
 }
 
 export type OrderTimelineFilter = 'all' | 'status' | 'call' | 'shipping' | 'stock' | 'note'

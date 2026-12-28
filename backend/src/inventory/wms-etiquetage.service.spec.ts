@@ -54,6 +54,7 @@ describe('WmsEtiquetageService', () => {
     prisma as never,
     inventorySettings as never,
     prepack as never,
+    { shipOrder: jest.fn() } as never,
   )
 
   beforeEach(() => {

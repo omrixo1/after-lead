@@ -28,6 +28,7 @@ import { CARRIER_NONE } from '../common/feature-flags'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { phoneNormalizedOf } from '../orders/phone-normalized'
+import { isShelfReleaseJson } from '../inventory/shelf-release'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { orderCod, sumCod } from './cod-amount'
@@ -173,6 +174,7 @@ const ORDER_SELECT = {
   isCod: true,
   currency: true,
   lines: true,
+  parcelWaitJson: true,
   boutique: { select: { id: true, name: true, color: true } },
 } satisfies Prisma.OrderSelect
 
@@ -180,6 +182,10 @@ type ScanOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>
 
 function orderRef(o: { externalNumber: string | null; trackingNumber: string | null; id: string }) {
   return o.externalNumber?.trim() || o.trackingNumber?.trim() || o.id.slice(0, 10)
+}
+
+function shelfReleased(order: { parcelWaitJson?: unknown }) {
+  return isShelfReleaseJson(order.parcelWaitJson)
 }
 
 /**
@@ -412,7 +418,10 @@ export class ScanDispatchService implements OnModuleInit {
       status: OrderStatus.CONFIRMED,
       cancelled: false,
       labelPrintedAt: { not: null },
-      prepackAllocations: { some: { status: WmsPrepackAllocationStatus.RESERVED } },
+      OR: [
+        { prepackAllocations: { some: { status: WmsPrepackAllocationStatus.RESERVED } } },
+        { parcelWaitJson: { path: ['kind'], equals: 'shelf_release' } },
+      ],
       ...this.storeFilter(storeIds),
     }
   }
@@ -545,7 +554,7 @@ export class ScanDispatchService implements OnModuleInit {
     const input = this.precheckInput(order, carrier, missing)
     const base = precheckOrder(input, { coveredGovs, requireDelegation: carrier?.requireDelegation !== false })
     if (base) return base
-    if (!bags.length) return { code: 'no_bags', severity: 'error' }
+    if (!bags.length && !shelfReleased(order)) return { code: 'no_bags', severity: 'error' }
     if (row.snapshot && row.snapshot !== orderSnapshot(input)) return { code: 'changed', severity: 'warn' }
     return null
   }
@@ -613,11 +622,17 @@ export class ScanDispatchService implements OnModuleInit {
         AND o.cancelled = false
         AND o."labelPrintedAt" IS NOT NULL
         AND COALESCE(o."labelPrintedVersion", 1) = o."labelVersion"
-        AND EXISTS (
-          SELECT 1 FROM "WmsPrepackAllocation" a
-          WHERE a."orderId" = o.id
-            AND a."tenantId" = ${tenantId}
-            AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+        AND (
+          EXISTS (
+            SELECT 1 FROM "WmsPrepackAllocation" a
+            WHERE a."orderId" = o.id
+              AND a."tenantId" = ${tenantId}
+              AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+          )
+          OR (
+            jsonb_typeof(o."parcelWaitJson") = 'object'
+            AND o."parcelWaitJson"->>'kind' = 'shelf_release'
+          )
         )
         ${storeFilter}
     `
@@ -1339,9 +1354,15 @@ export class ScanDispatchService implements OnModuleInit {
                   OR o."labelPrintedAt" < o."shipmentSyncedAt"
                 )
               )
-              AND EXISTS (
-                SELECT 1 FROM "WmsPrepackAllocation" a
-                WHERE a."orderId" = o.id AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+              AND (
+                EXISTS (
+                  SELECT 1 FROM "WmsPrepackAllocation" a
+                  WHERE a."orderId" = o.id AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+                )
+                OR (
+                  jsonb_typeof(o."parcelWaitJson") = 'object'
+                  AND o."parcelWaitJson"->>'kind' = 'shelf_release'
+                )
               )
               AND NOT EXISTS (
                 SELECT 1 FROM "ShipmentScanBatchItem" i
@@ -1800,7 +1821,7 @@ export class ScanDispatchService implements OnModuleInit {
       this.audit({ tenantId, userId, orderId: order.id, ref, kind: 'scan.duplicate', params: { ref } })
       return withCounts({ result: 'duplicate', orderId: order.id, ref }, current!.id)
     }
-    if (!allocations.length) return reject('no_bags')
+    if (!allocations.length && !shelfReleased(order)) return reject('no_bags')
 
     let carrier: OrderCarrierRef | null = carrierRow
       ? {

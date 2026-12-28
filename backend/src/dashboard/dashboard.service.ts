@@ -1092,7 +1092,7 @@ export class DashboardService {
     >(Prisma.sql`
       WITH filtered AS (
         SELECT o."status", o."stageId", o."createdAt", o."releasedToWarehouseAt", o."shipmentLastError",
-          o."deliveryNotBefore", o."scheduleReleasedAt"
+          o."parcelWaitJson", o."deliveryNotBefore", o."scheduleReleasedAt"
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId}
           ${this.filterSql(f)}
@@ -1103,8 +1103,18 @@ export class DashboardService {
           'all', COUNT(*)::int,
           'returns', COUNT(*) FILTER (WHERE "status" IN ('RETURN_IN_TRANSIT', 'RETURNED'))::int,
           'releaseBlocked', COUNT(*) FILTER (
-            WHERE "releasedToWarehouseAt" IS NULL AND "shipmentLastError" IS NOT NULL
+            WHERE "releasedToWarehouseAt" IS NULL
               AND "status" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL')
+              AND (
+                "shipmentLastError" IS NOT NULL
+                OR (
+                  jsonb_typeof("parcelWaitJson") = 'array'
+                  AND EXISTS (
+                    SELECT 1 FROM jsonb_array_elements("parcelWaitJson") w
+                    WHERE w->>'reason' = 'NO_TEMPLATE'
+                  )
+                )
+              )
           )::int,
           'confirmedUnreleased', COUNT(*) FILTER (
             WHERE "status" = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL

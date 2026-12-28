@@ -93,6 +93,26 @@ export const STORED_REASONS = {
   returnReceiptScan: { fr: 'Scan réception retour', en: 'Return receipt scan', ar: 'مسح استلام الإرجاع' },
   markPacked: { fr: 'Marquer emballée', en: 'Marked as packed', ar: 'تمييز كمغلّف' },
   packVerified: { fr: 'Colisage validé', en: 'Packing verified', ar: 'تم التحقق من التغليف' },
+  unblockTemplateLinked: {
+    fr: 'Format de colis « {name} » lié au produit pour les prochaines commandes',
+    en: 'Pack format “{name}” linked to the product for future orders',
+    ar: 'رُبطت صيغة الطرد «{name}» بالمنتج للطلبات القادمة',
+  },
+  unblockShelfRelease: {
+    fr: 'Préparer sans colis prêt : {reason}',
+    en: 'Prepare without a ready parcel: {reason}',
+    ar: 'التحضير دون طرد جاهز: {reason}',
+  },
+  unblockCarrierRetry: {
+    fr: 'Renvoyer au transporteur',
+    en: 'Resend to the carrier',
+    ar: 'إعادة الإرسال إلى الناقل',
+  },
+  unblockParcelReserve: {
+    fr: 'Réservation colis après déblocage',
+    en: 'Parcel reserved after unblock',
+    ar: 'حجز الطرد بعد إلغاء التعليق',
+  },
 
   // --- dotations préparateurs + colis prêts ---
   handoutOut: { fr: 'Dotation — {worker}', en: 'Handout — {worker}', ar: 'عهدة — {worker}' },

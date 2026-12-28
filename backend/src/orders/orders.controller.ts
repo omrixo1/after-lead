@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -30,6 +31,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { assertExpectedStatus, parseExpectedStatus } from './expected-status'
 import { OrderLookupService } from './order-lookup.service'
 import { OrdersEventsService } from './orders-events.service'
+import { OrderUnblockService } from './order-unblock.service'
 import { OrdersService } from './orders.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -60,6 +62,7 @@ function parseStatus(raw?: string): OrderStatus | OrderStatus[] | 'returns' | un
 export class OrdersController {
   constructor(
     private readonly orders: OrdersService,
+    private readonly unblock: OrderUnblockService,
     private readonly ordersEvents: OrdersEventsService,
     private readonly lookupService: OrderLookupService,
     private readonly tenantContext: TenantContextService,
@@ -521,6 +524,76 @@ export class OrdersController {
       },
       req.user.sub,
     )
+  }
+
+  private assertUnblockActor(req: AuthedRequest) {
+    if (req.user.membershipRole === MembershipRole.AGENT) {
+      throw new ForbiddenException(apiMessage('orders.unblock.agentForbidden'))
+    }
+  }
+
+  /** Re-run Bloquées checks. Clears the order when no reason remains. */
+  @RequirePermission('wms.handouts.manage', 'inventory.adjust', 'delivery.manage', 'orders.manage')
+  @Post(':id/unblock')
+  async recheckUnblock(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.assertUnblockActor(req)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    return this.unblock.recheck(tenantId, id, req.user.sub)
+  }
+
+  @RequirePermission('wms.handouts.manage')
+  @Post(':id/unblock/link-template')
+  async linkPackTemplate(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { templateId?: string },
+  ) {
+    this.assertUnblockActor(req)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    if (!body?.templateId?.trim()) throw new BadRequestException(apiMessage('orders.unblock.templateRequired'))
+    return this.unblock.linkTemplate(tenantId, id, body.templateId.trim(), req.user.sub)
+  }
+
+  @RequirePermission('wms.handouts.manage')
+  @Post(':id/unblock/create-template')
+  async createPackTemplate(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { name?: string | null; lines?: Array<{ variantId: string; qty: number }> },
+  ) {
+    this.assertUnblockActor(req)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    return this.unblock.createTemplate(
+      tenantId,
+      id,
+      { name: body?.name, lines: Array.isArray(body?.lines) ? body.lines : [] },
+      req.user.sub,
+    )
+  }
+
+  @RequirePermission('wms.handouts.manage', 'inventory.adjust')
+  @Post(':id/unblock/shelf')
+  async shelfRelease(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+  ) {
+    this.assertUnblockActor(req)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    return this.unblock.shelfRelease(tenantId, id, body?.reason ?? '', req.user.sub)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post(':id/unblock/retry-carrier')
+  async retryCarrier(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.assertUnblockActor(req)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    return this.unblock.retryCarrier(tenantId, id, req.user.sub)
   }
 
   /** Customer delivery fee from the order page (owner / admin). */

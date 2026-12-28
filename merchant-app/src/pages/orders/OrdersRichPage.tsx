@@ -102,6 +102,7 @@ import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
 import { scanLockText } from '@/pages/orders/label-scan-view'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
+import { OrderUnblockDialogs, type UnblockDialogKind, type UnblockLine } from '@/pages/orders/OrderUnblockDialogs'
 import { CancelOrderDialog, type CancelOrderTarget } from '@/pages/orders/CancelOrderDialog'
 import { isIntigoCarrier } from '@/pages/orders/intigo-cancel-policy'
 import { CodCollectDialog } from '@/pages/orders/CodCollectDialog'
@@ -196,9 +197,15 @@ import {
   patchOrderShippingFee,
   patchOrderLabel,
   patchOrderStatus,
+  createOrderPackTemplate,
+  linkOrderPackTemplate,
+  recheckOrderUnblock,
+  retryOrderCarrier,
+  shelfReleaseOrder,
   type OrderDetail,
   type OrderListItem,
   type OrderStatusApi,
+  type OrderUnblockResult,
   type OrdersCountsResponse,
 } from '@/lib/orders-api'
 import {
@@ -244,6 +251,7 @@ import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
 import { NewOrdersBanner } from '@/pages/orders/NewOrdersBanner'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
@@ -482,7 +490,10 @@ type OrderRow = {
     name: string
     qty: number
     reason: string | null
+    variantId?: string | null
   }> | null
+  blockReasons?: Array<'no_template' | 'carrier'>
+  blockVariantId?: string | null
   stageId?: string | null
   stageName?: string | null
   stageNameI18n?: StageNameI18n | null
@@ -978,6 +989,17 @@ function displayOrderId(item: OrderListItem) {
   return raw || item.id
 }
 
+function unblockLinesOf(order: OrderRow | null): UnblockLine[] {
+  if (!order) return []
+  return order.products
+    .filter((p) => Boolean(p.variantId) && p.name !== '…')
+    .map((p) => ({
+      variantId: p.variantId!,
+      qty: p.qty || 1,
+      name: p.variant ? `${p.name} · ${p.variant}` : p.name,
+    }))
+}
+
 function mapListItem(item: OrderListItem): OrderRow {
   const ago = agoFrom(item.createdAt)
   const products: ProductLine[] = productsFromLinesSummary(item, moneyLabel)
@@ -1069,6 +1091,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     labelStale: Boolean(item.labelStale),
     afterLeadLabelOnIntigo: Boolean(item.afterLeadLabelOnIntigo),
     parcelWait: item.parcelWait ?? null,
+    blockReasons: item.blockReasons ?? [],
+    blockVariantId: item.blockVariantId ?? item.parcelWait?.find((w) => w.reason === 'NO_TEMPLATE')?.variantId ?? null,
     shortages: item.shortages ?? null,
     stageId: item.stageId ?? null,
     stageName: item.stageName ?? null,
@@ -1760,6 +1784,10 @@ export function OrdersRichPage() {
   const manageApps = canManageApps(user)
   const canForcePrepare = canManageTeam(user)
   const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
+  const { can } = useMyAccess(token)
+  const canPickTemplate = can('wms.handouts.manage')
+  const canShelfRelease = can('wms.handouts.manage') || can('inventory.adjust')
+  const canShippingUnblock = can('delivery.manage') || can('orders.manage')
   const carrierEditable = canChangeCarrier(membershipRole)
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -1861,6 +1889,8 @@ export function OrdersRichPage() {
         : null
   usePageLocationDetail(orderCrumb)
   const [whDialogOrderId, setWhDialogOrderId] = useState<string | null>(null)
+  const [unblockDraft, setUnblockDraft] = useState<{ kind: UnblockDialogKind; ids: string[] } | null>(null)
+  const [unblockBusy, setUnblockBusy] = useState(false)
   const [carrierDialog, setCarrierDialog] = useState<{ ids: string[]; currentId: string | null } | null>(null)
   /** « N commandes sans livreur »: asked before printing, then the print goes on with those ids. */
   const [assignDialog, setAssignDialog] = useState<{ orders: Array<{ orderId: string; ref: string }>; ids: string[] } | null>(null)
@@ -2910,6 +2940,12 @@ export function OrdersRichPage() {
       trackingNumber: order.trackingNumber,
       carrierStatusRaw: order.carrierStatusRaw,
       carrierKey: order.carrierKey,
+      releaseBlocked: stage === 'releaseBlocked' || Boolean(order.blockReasons?.length),
+      blockReasons: order.blockReasons ?? [],
+      blockVariantId: order.blockVariantId ?? null,
+      canPickTemplate,
+      canShelfRelease,
+      canShippingUnblock,
     }
   }
 
@@ -2982,7 +3018,7 @@ export function OrdersRichPage() {
         selectedOrders.map(toActionContext),
         membershipRole,
       ).filter((a) => a.id !== 'view' && a.id !== 'call' && a.id !== 'whatsapp'),
-    [selectedOrders, membershipRole],
+    [selectedOrders, membershipRole, stage, canPickTemplate, canShelfRelease, canShippingUnblock],
   )
 
   const hasActiveFilters =
@@ -3459,6 +3495,31 @@ export function OrdersRichPage() {
     }
   }
 
+  async function runUnblockAction(ids: string[], fn: (id: string) => Promise<OrderUnblockResult>) {
+    if (!token || !ids.length) return
+    setUnblockBusy(true)
+    try {
+      for (const id of ids) {
+        try {
+          const res = await fn(id)
+          if (res.unblocked) {
+            toast.success(t('orders.unblock.done', { ref: res.ref }))
+          } else {
+            const reason = res.remainingReason
+              ? t(res.remainingReason === 'no_template' ? 'orders.unblock.reason.no_template' : 'orders.unblock.reason.carrier')
+              : t('orders.unblock.failed')
+            toast.warning(t('orders.unblock.still', { reason }))
+          }
+        } catch (err) {
+          toast.error(err instanceof Error && err.message ? err.message : t('orders.unblock.failed'))
+        }
+      }
+      await loadOrders({ silent: true })
+    } finally {
+      setUnblockBusy(false)
+    }
+  }
+
   function executeOrderAction(
     action: OrderAction,
     orderId: string,
@@ -3565,6 +3626,21 @@ export function OrdersRichPage() {
           }),
         )
         return
+      case 'pick_pack_template':
+        setUnblockDraft({ kind: 'pick_template', ids: [orderId] })
+        return
+      case 'create_pack_template':
+        setUnblockDraft({ kind: 'create_template', ids: [orderId] })
+        return
+      case 'shelf_release':
+        setUnblockDraft({ kind: 'shelf_release', ids: [orderId] })
+        return
+      case 'retry_intigo':
+        if (token) void runUnblockAction([orderId], (id) => retryOrderCarrier(token, id))
+        return
+      case 'unblock_order':
+        if (token) void runUnblockAction([orderId], (id) => recheckOrderUnblock(token, id))
+        return
       default:
         if (action.toStatus === 'POSTPONED') {
           setPostponeDraft({ ids: [orderId], source })
@@ -3644,6 +3720,21 @@ export function OrdersRichPage() {
     }
     if (action.id === 'postpone') {
       setPostponeDraft({ ids, source: 'bulk' })
+      return
+    }
+    if (action.id === 'pick_pack_template' || action.id === 'create_pack_template' || action.id === 'shelf_release') {
+      setUnblockDraft({
+        kind: action.id === 'pick_pack_template' ? 'pick_template' : action.id === 'create_pack_template' ? 'create_template' : 'shelf_release',
+        ids,
+      })
+      return
+    }
+    if (action.id === 'retry_intigo') {
+      if (token) void runUnblockAction(ids, (id) => retryOrderCarrier(token, id))
+      return
+    }
+    if (action.id === 'unblock_order') {
+      if (token) void runUnblockAction(ids, (id) => recheckOrderUnblock(token, id))
       return
     }
     const bulkStatus = bulkStatusForAction(action, {
@@ -4656,15 +4747,19 @@ export function OrdersRichPage() {
         icon: Truck,
         tone: 'amber',
         showLabel: true,
-        label: reason
-          ? `${t('orders.unreleased.chip')} · ${t(
-              reason === 'address'
-                ? 'orders.unreleased.address'
-                : reason === 'carrier'
-                  ? 'orders.unreleased.carrier'
-                  : 'orders.unreleased.stock',
-            )}`
-          : t('orders.unreleased.chip'),
+        label: (() => {
+          const base = reason
+            ? `${t('orders.unreleased.chip')} · ${t(
+                reason === 'address'
+                  ? 'orders.unreleased.address'
+                  : reason === 'carrier'
+                    ? 'orders.unreleased.carrier'
+                    : 'orders.unreleased.stock',
+              )}`
+            : t('orders.unreleased.chip')
+          if (!order.shipmentLastError) return base
+          return `${base} · ${localizeStoredReason({ reason: order.shipmentLastError }, t)}`
+        })(),
         short: t('orders.unreleased.chip'),
       })
     }
@@ -5245,7 +5340,7 @@ export function OrdersRichPage() {
     },
     // The helpers are re-declared every render; these are the values they read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readyLotGroups, renderedRows, t, locale, stageLabel, membershipRole, packStation, reservationMode, workflowStagesData, slaHours],
+    [readyLotGroups, renderedRows, t, locale, stageLabel, membershipRole, packStation, reservationMode, workflowStagesData, slaHours, stage, canPickTemplate, canShelfRelease, canShippingUnblock],
   )
   const livreurSelection = useMemo(
     () => ({ ids: [...selected], orders: selectedOrders }),
@@ -6999,6 +7094,38 @@ export function OrdersRichPage() {
         }}
       />
 
+      <OrderUnblockDialogs
+        kind={unblockDraft?.kind ?? null}
+        token={token ?? null}
+        lines={unblockLinesOf(orders.find((o) => o.internalId === unblockDraft?.ids[0]) ?? null)}
+        busy={unblockBusy}
+        onClose={() => {
+          if (!unblockBusy) setUnblockDraft(null)
+        }}
+        onPick={(templateId) => {
+          const ids = unblockDraft?.ids ?? []
+          if (token) void runUnblockAction(ids, (id) => linkOrderPackTemplate(token, id, templateId)).then(() => setUnblockDraft(null))
+        }}
+        onCreate={(body) => {
+          const ids = unblockDraft?.ids ?? []
+          if (token) {
+            void runUnblockAction(ids, (id) =>
+              createOrderPackTemplate(token, id, {
+                name: body.name,
+                lines: unblockLinesOf(orders.find((o) => o.internalId === id) ?? null).map((l) => ({
+                  variantId: l.variantId,
+                  qty: l.qty,
+                })),
+              }),
+            ).then(() => setUnblockDraft(null))
+          }
+        }}
+        onShelf={(reason) => {
+          const ids = unblockDraft?.ids ?? []
+          if (token) void runUnblockAction(ids, (id) => shelfReleaseOrder(token, id, reason)).then(() => setUnblockDraft(null))
+        }}
+      />
+
       <ChangeWarehouseDialog
         open={Boolean(whDialogOrderId)}
         orderId={whDialogOrderId}
@@ -7370,6 +7497,9 @@ export function OrdersRichPage() {
                 shortages: openOrder.shortages,
                 stockHoldReason: openOrder.stockHoldReason,
                 parcelWait: openOrder.parcelWait,
+                blockReasons: openOrder.blockReasons,
+                blockVariantId: openOrder.blockVariantId,
+                releasedToWarehouseAt: openOrder.releasedToWarehouseAt,
                 packageOpen: openOrder.packageOpen,
                 lotId: openOrder.lotId,
                 lotRef: openOrder.lotRef,

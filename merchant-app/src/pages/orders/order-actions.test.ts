@@ -254,6 +254,77 @@ describe('getOrderActions', () => {
   })
 })
 
+describe('Bloquées unblock actions', () => {
+  const blocked = {
+    status: 'confirmed' as const,
+    releaseBlocked: true,
+    canPickTemplate: true,
+    canShelfRelease: true,
+    canShippingUnblock: true,
+  }
+
+  it('missing pack format: pick, create, shelf — not Débloquer', () => {
+    expect(ids('confirmed', 'OWNER', { ...blocked, blockReasons: ['no_template'], blockVariantId: 'v1' })).toEqual(
+      expect.arrayContaining(['pick_pack_template', 'create_pack_template', 'shelf_release']),
+    )
+    expect(ids('confirmed', 'OWNER', { ...blocked, blockReasons: ['no_template'] })).not.toContain('unblock_order')
+  })
+
+  it('carrier failure: Renvoyer à Intigo', () => {
+    expect(ids('confirmed', 'OWNER', { ...blocked, blockReasons: ['carrier'] })).toContain('retry_intigo')
+  })
+
+  it('Débloquer only when no blocking reason is left', () => {
+    expect(ids('confirmed', 'OWNER', { ...blocked, blockReasons: [] })).toContain('unblock_order')
+  })
+
+  it('agents never see unblock actions', () => {
+    const list = ids('confirmed', 'AGENT', { ...blocked, blockReasons: ['no_template', 'carrier'] })
+    expect(list).not.toContain('pick_pack_template')
+    expect(list).not.toContain('retry_intigo')
+    expect(list).not.toContain('unblock_order')
+  })
+
+  it('hides inventory actions without the matching permission', () => {
+    expect(
+      ids('confirmed', 'OWNER', {
+        ...blocked,
+        canPickTemplate: false,
+        canShelfRelease: true,
+        blockReasons: ['no_template'],
+      }),
+    ).toEqual(expect.arrayContaining(['shelf_release']))
+    expect(
+      ids('confirmed', 'OWNER', {
+        ...blocked,
+        canPickTemplate: false,
+        canShelfRelease: true,
+        blockReasons: ['no_template'],
+      }),
+    ).not.toContain('pick_pack_template')
+  })
+
+  it('bulk pick/create only when selected rows share the blocked variant', () => {
+    const same = intersectOrderActions(
+      [
+        { ...blocked, blockReasons: ['no_template'], blockVariantId: 'v1' },
+        { ...blocked, blockReasons: ['no_template'], blockVariantId: 'v1' },
+      ],
+      'OWNER',
+    ).map((a) => a.id)
+    expect(same).toContain('pick_pack_template')
+    const mixed = intersectOrderActions(
+      [
+        { ...blocked, blockReasons: ['no_template'], blockVariantId: 'v1' },
+        { ...blocked, blockReasons: ['no_template'], blockVariantId: 'v2' },
+      ],
+      'OWNER',
+    ).map((a) => a.id)
+    expect(mixed).not.toContain('pick_pack_template')
+    expect(mixed).toContain('shelf_release')
+  })
+})
+
 describe('intersectOrderActions', () => {
   it('multi ready → store pickup + reprint + view', () => {
     const idsList = intersectOrderActions(

@@ -30,7 +30,7 @@ export function productsFromLinesSummary(
         price: line.unitPrice != null ? moneyLabel(line.unitPrice, item.currency) : '',
         unitPrice: line.unitPrice,
         imageUrl: line.imageUrl ?? undefined,
-        variantId: index === 0 ? item.linesSummary.variantId ?? undefined : undefined,
+        variantId: line.variantId ?? (index === 0 ? item.linesSummary.variantId ?? undefined : undefined),
         nonPhysical: Boolean(line.nonPhysical),
         unitsPerItem: line.unitsPerItem,
         discountPct: line.discountPct,

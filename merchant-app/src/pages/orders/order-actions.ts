@@ -67,6 +67,11 @@ export type OrderActionId =
   | 'accept_exchange'
   | 'withdraw_request'
   | 'start_return'
+  | 'pick_pack_template'
+  | 'create_pack_template'
+  | 'shelf_release'
+  | 'retry_intigo'
+  | 'unblock_order'
 
 export type OrderActionDialog =
   | 'confirm'
@@ -76,6 +81,9 @@ export type OrderActionDialog =
   | 'carrier'
   | 'delete'
   | 'cancel_shipment'
+  | 'pick_template'
+  | 'create_template'
+  | 'shelf_release'
 
 export type OrderActionIcon =
   | 'eye'
@@ -126,6 +134,16 @@ export type OrderActionContext = {
   trackingNumber?: string | null
   carrierStatusRaw?: string | null
   carrierKey?: string | null
+  /** Bloquées: remaining reasons after the last check. */
+  releaseBlocked?: boolean
+  blockReasons?: Array<'no_template' | 'carrier'>
+  blockVariantId?: string | null
+  /** Same permission as creating / linking a pack format. */
+  canPickTemplate?: boolean
+  /** Same permission as a one-off shelf release. */
+  canShelfRelease?: boolean
+  /** Same permission as carrier retry / shipping. */
+  canShippingUnblock?: boolean
 }
 
 const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
@@ -633,7 +651,55 @@ export function getOrderActions(
   }
 
   pushIntigoOrderCancel(actions, order)
+  pushUnblockActions(actions, order, role)
   return sortActions(actions)
+}
+
+function pushUnblockActions(
+  actions: OrderAction[],
+  order: OrderActionContext,
+  role: MembershipRole | null | undefined,
+) {
+  if (!order.releaseBlocked) return
+  if (role === 'AGENT') return
+  const reasons = order.blockReasons ?? []
+  if (reasons.includes('no_template') && order.canPickTemplate) {
+    actions.push({
+      id: 'pick_pack_template',
+      label: tr('orders.unblock.pickTemplate'),
+      icon: 'package',
+      needsDialog: 'pick_template',
+    })
+    actions.push({
+      id: 'create_pack_template',
+      label: tr('orders.unblock.createTemplate'),
+      icon: 'package',
+      needsDialog: 'create_template',
+    })
+  }
+  if (reasons.includes('no_template') && order.canShelfRelease) {
+    actions.push({
+      id: 'shelf_release',
+      label: tr('orders.unblock.shelfRelease'),
+      icon: 'warehouse',
+      needsDialog: 'shelf_release',
+    })
+  }
+  if (reasons.includes('carrier') && order.canShippingUnblock) {
+    actions.push({
+      id: 'retry_intigo',
+      label: tr('orders.unblock.retryIntigo'),
+      icon: 'truck',
+    })
+  }
+  if (!reasons.length && (order.canPickTemplate || order.canShelfRelease || order.canShippingUnblock)) {
+    actions.push({
+      id: 'unblock_order',
+      label: tr('orders.unblock.unblock'),
+      icon: 'check',
+      primary: true,
+    })
+  }
 }
 
 /** Intersection des actions communes (même id) pour la barre bulk. */
@@ -667,6 +733,11 @@ export function bulkStatusForAction(
     'cancel_shipment',
     'add_manifest',
     'delete',
+    'pick_pack_template',
+    'create_pack_template',
+    'shelf_release',
+    'retry_intigo',
+    'unblock_order',
   ])
   if (PER_ORDER.has(action.id)) return null
   const api = direct[action.id] ?? action.toStatus
@@ -685,9 +756,14 @@ export function intersectOrderActions(
   if (orders.length === 0) return []
   const lists = orders.map((o) => getOrderActions(o, role))
   const first = lists[0]!
-  return first.filter((action) =>
-    lists.every((list) => list.some((a) => a.id === action.id)),
-  )
+  return first.filter((action) => {
+    if (!lists.every((list) => list.some((a) => a.id === action.id))) return false
+    if (action.id === 'pick_pack_template' || action.id === 'create_pack_template') {
+      const variant = orders[0]?.blockVariantId ?? null
+      return Boolean(variant) && orders.every((o) => o.blockVariantId === variant)
+    }
+    return true
+  })
 }
 
 /** Actions affichables dans le dropdown pastille (hors liens utilitaires). */

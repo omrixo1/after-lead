@@ -39,4 +39,13 @@ describe('buildColisChip — waiting for a parcel', () => {
     expect(chip?.label).toBe('Colis à préparer')
     expect(chip?.detail).toBe('Il manque 1 × Ski Wax × 3')
   })
+
+  it('reads « Format de colis introuvable » when no bag format matches', () => {
+    const chip = buildColisChip({
+      ...base,
+      status: 'parcel',
+      parcelWait: [{ name: 'Pack Duo', qty: 1, reason: 'NO_TEMPLATE' }],
+    })
+    expect(chip?.label).toBe('Format de colis introuvable')
+  })
 })

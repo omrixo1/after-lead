@@ -24,6 +24,8 @@ import { intigoNidScan } from '../shipping/intigo-label-scan'
 import { isSenderAddressComplete, normalizeScanInput } from '@afterlead/shared'
 import { qrOrderIdOf } from '../scan/qr-order-id'
 import { InventorySettingsService } from './inventory-settings.service'
+import { isShelfReleaseJson } from './shelf-release'
+import { StockService } from './stock.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
 type ScanLookupRow = {
@@ -57,6 +59,7 @@ export class WmsEtiquetageService {
     private readonly prisma: PrismaService,
     private readonly inventorySettings: InventorySettingsService,
     private readonly prepack: WmsPrepackService,
+    private readonly stock: StockService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
     @Optional() private readonly outbox?: OrderOutboxService,
     @Optional() private readonly moduleRef?: ModuleRef,
@@ -345,10 +348,16 @@ export class WmsEtiquetageService {
     // Q1 — indexed lookup (trackingNumber index today; externalNumber index via pending migration)
     const found = await this.prisma.$queryRaw<ScanLookupRow[]>`
       SELECT o.id, o.status, o."warehouseId", o."externalNumber", o."trackingNumber", o."stageId",
-             EXISTS (
-               SELECT 1 FROM "WmsPrepackAllocation" a
-               WHERE a."orderId" = o.id
-                 AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+             (
+               EXISTS (
+                 SELECT 1 FROM "WmsPrepackAllocation" a
+                 WHERE a."orderId" = o.id
+                   AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+               )
+               OR (
+                 jsonb_typeof(o."parcelWaitJson") = 'object'
+                 AND o."parcelWaitJson"->>'kind' = 'shelf_release'
+               )
              ) AS "hasReserved"
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
@@ -529,7 +538,24 @@ export class WmsEtiquetageService {
     `
     const row = committed[0]
     const bagsUsed = Number(row?.bagsUsed ?? 0)
-    if (!bagsUsed) return null
+    if (!bagsUsed) {
+      const held = await this.prisma.order.findFirst({
+        where: { id: order.id, tenantId },
+        select: { parcelWaitJson: true, lines: true, status: true, stageId: true },
+      })
+      if (!isShelfReleaseJson(held?.parcelWaitJson)) return null
+      await this.stock.shipOrder({
+        tenantId,
+        orderId: order.id,
+        lines: (Array.isArray(held?.lines) ? held!.lines : []) as import('./inventory.types').StoredOrderLine[],
+        actorUserId: args.actorUserId,
+      })
+      await this.prisma.order.updateMany({
+        where: { id: order.id, tenantId, status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING] } },
+        data: { status: OrderStatus.READY_TO_SHIP },
+      })
+      return { bagsUsed: 0, serverMs: Math.round(performance.now() - t0) }
+    }
 
     const claimed = parseClaimed(row?.claimed)
     const serverMs = Math.round(performance.now() - t0)
