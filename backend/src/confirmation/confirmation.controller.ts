@@ -230,6 +230,44 @@ export class ConfirmationController {
   }
 
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
+  @Get('search')
+  async search(@Req() req: AuthedRequest, @Query('q') q?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const boutiqueIds = this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId))
+    return this.confirmation.searchOrders(
+      tenantId,
+      req.user.sub,
+      req.user.membershipRole ?? MembershipRole.AGENT,
+      q ?? '',
+      boutiqueIds,
+    )
+  }
+
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
+  @Post('search/open')
+  async searchOpen(@Req() req: AuthedRequest, @Body() body: { orderId?: string; parkedOrderId?: string }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const orderId = body?.orderId?.trim()
+    if (!orderId) throw new BadRequestException(apiMessage('inventory.orderNotFound'))
+    const scope = await this.stores.scopeForRequest(req.user, tenantId)
+    await this.stores.assertOrder(scope, tenantId, orderId)
+    return this.confirmation.openSearchedOrder(
+      tenantId,
+      req.user.sub,
+      req.user.membershipRole ?? MembershipRole.AGENT,
+      orderId,
+      { boutiqueIds: this.stores.resolve(scope), parkedOrderId: body?.parkedOrderId },
+    )
+  }
+
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
+  @Post('search/return')
+  async searchReturn(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.confirmation.returnFromSearch(tenantId, req.user.sub)
+  }
+
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('next')
   async next(@Req() req: AuthedRequest, @Query('orderId') orderId?: string, @Query('order') order?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

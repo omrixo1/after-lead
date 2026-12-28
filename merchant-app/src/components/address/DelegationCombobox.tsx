@@ -1,4 +1,4 @@
-import { forwardRef, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { forwardRef, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import {
   canonicalGovernorate,
@@ -21,16 +21,6 @@ export type DelegationPick = Delegation & { matchedLocality?: string | null }
 
 function allDelegations(): Delegation[] {
   return Object.keys(TN_DELEGATIONS).flatMap((g) => delegationsOf(g))
-}
-
-function uniqueDelegation(governorate: string | null | undefined, value: string): Delegation | null {
-  const key = foldGeoName(value)
-  if (!key) return null
-  const pool = canonicalGovernorate(governorate) ? delegationsOf(governorate) : allDelegations()
-  const hits = pool.filter((d) => foldGeoName(d.name) === key || d.ar === value.trim())
-  if (hits.length === 1) return hits[0]!
-  if (hits.length > 1) return null
-  return matchDelegation(governorate, value)
 }
 
 /**
@@ -87,11 +77,16 @@ export const DelegationCombobox = forwardRef<
     const q = (query ?? '').trim()
     if (allowAnyGovernorate) {
       if (geo) {
-        return geo.searchDelegations(q, {
+        const found = geo.searchDelegations(q, {
           governorate: gov || null,
           // Typed search stays short. Empty + no gouvernorat used to mount every délégation (~264).
           limit: q ? 12 : gov ? 300 : 24,
         })
+        // Keep the already selected délégation in the list so the open list can scroll to it.
+        if (!q && picked && !found.some((d) => d.name === picked.name && d.governorate === picked.governorate)) {
+          return [picked, ...found]
+        }
+        return found
       }
       const pool = gov ? delegationsOf(gov) : allDelegations()
       const key = foldGeoName(q)
@@ -109,9 +104,53 @@ export const DelegationCombobox = forwardRef<
         (d) => !foldGeoName(d.name).startsWith(key) && (foldGeoName(d.name).includes(key) || d.ar.includes(query!.trim())),
       ),
     ]
-  }, [allowAnyGovernorate, geo, gov, governorate, query])
+  }, [allowAnyGovernorate, geo, gov, governorate, query, picked])
 
   const current = Math.min(active, Math.max(0, options.length - 1))
+
+  useEffect(() => {
+    if (!open || query !== null || !picked) return
+    const i = options.findIndex((d) => d.name === picked.name && d.governorate === picked.governorate)
+    if (i >= 0) setActive(i)
+  }, [open, query, picked])
+
+  useEffect(() => {
+    if (!open) return
+    const id = window.requestAnimationFrame(() => {
+      document.getElementById(listId)?.querySelector('[data-picked="true"]')?.scrollIntoView({ block: 'nearest' })
+      const el = innerRef.current
+      if (query === null && el && document.activeElement === el) el.select()
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [open, listId, picked, query])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setQuery(null)
+      setOpen(false)
+      setEverywhere(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (innerRef.current?.contains(target)) return
+      if (document.getElementById(listId)?.contains(target)) return
+      setQuery(null)
+      setOpen(false)
+      setEverywhere(false)
+    }
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => window.removeEventListener('pointerdown', onPointer, true)
+  }, [open, listId])
   const showEverywhere = allowAnyGovernorate && Boolean(canonicalGovernorate(governorate)) && !everywhere
 
   const setRefs = (el: HTMLInputElement | null) => {
@@ -160,7 +199,8 @@ export const DelegationCombobox = forwardRef<
           <AddressComboOption
             key={`${d.governorate}|${d.name}`}
             active={i === current}
-            aria-selected={i === current}
+            aria-selected={picked?.name === d.name && picked?.governorate === d.governorate}
+            data-picked={picked?.name === d.name && picked?.governorate === d.governorate ? 'true' : undefined}
             data-testid="address-deleg-option"
             onMouseDown={(e) => e.preventDefault()}
             onMouseEnter={() => setActive(i)}
@@ -215,17 +255,20 @@ export const DelegationCombobox = forwardRef<
         placeholder={noGovLocked ? t('address.pickGovernorateFirst') : t('address.searchDelegation')}
         onFocus={(e) => {
           setOpen(true)
+          const el = e.currentTarget
+          el.select()
+          window.requestAnimationFrame(() => el.select())
+        }}
+        onMouseDown={() => {
+          if (!noGovLocked) setOpen(true)
+        }}
+        onMouseUp={(e) => {
+          e.preventDefault()
           e.currentTarget.select()
         }}
         onBlur={() =>
           window.setTimeout(() => {
-            if (query !== null) {
-              const exact = uniqueDelegation(gov || governorate, query)
-              if (exact && (!gov || exact.governorate === canonicalGovernorate(gov) || everywhere || !governorate)) {
-                if (onPick) onPick(exact)
-                else onChange(exact.name)
-              }
-            }
+            // Click outside / tab away: drop the typed search and keep the previous délégation.
             setQuery(null)
             setOpen(false)
             setEverywhere(false)

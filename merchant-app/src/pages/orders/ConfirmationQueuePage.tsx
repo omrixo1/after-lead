@@ -93,6 +93,8 @@ import {
   endConfirmationSession,
   fetchConfirmationBoot,
   fetchConfirmationNext,
+  openConfirmationSearchOrder,
+  returnFromConfirmationSearch,
   fetchConfirmationPrefetch,
   fetchConfirmationSession,
   newOutcomeMutationId,
@@ -174,6 +176,7 @@ import { useConfirmationOrderTabLock } from '@/lib/confirmation-tab-lock'
 import { PendingSyncChip } from '@/pages/orders/PendingSyncChip'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
+import { ConfirmationSearch } from '@/pages/orders/ConfirmationSearch'
 import {
   addressPatch,
   EMPTY_ADDRESS,
@@ -1083,6 +1086,15 @@ export function ConfirmationQueuePage() {
   const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
+  /** Inbound call opened from search. The queued order stays parked until « Retour à la file ». */
+  const [inbound, setInbound] = useState<{
+    readOnly: boolean
+    heldBy: string | null
+    parked: boolean
+    parkedCard: ConfirmationOrderCard | null
+  } | null>(null)
+  const inboundRef = useRef(inbound)
+  inboundRef.current = inbound
   /** Server-reserved N+1 card — shown instantly on outcome click. */
   const [prefetch, setPrefetch] = useState<ConfirmationOrderCard | null>(null)
   const prefetchRef = useRef<ConfirmationOrderCard | null>(null)
@@ -1504,7 +1516,7 @@ export function ConfirmationQueuePage() {
 
   /** Fetches (and reserves) N+1 in the background so the next order shows instantly. Never touches the current card. */
   const refillPrefetch = useCallback(async () => {
-    if (!token) return
+    if (!token || inboundRef.current) return
     try {
       const res = await fetchConfirmationPrefetch(token)
       const card = res.order
@@ -1519,12 +1531,12 @@ export function ConfirmationQueuePage() {
   // While the agent works on an order, N+1 is loaded in the background (once per current order).
   const prefetchAskedFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!order?.id || !token || state?.state !== 'ACTIVE') return
+    if (!order?.id || !token || state?.state !== 'ACTIVE' || inbound) return
     if (prefetchRef.current && prefetchRef.current.id !== order.id) return
     if (prefetchAskedFor.current === order.id) return
     prefetchAskedFor.current = order.id
     void refillPrefetch()
-  }, [order?.id, token, state?.state, refillPrefetch])
+  }, [order?.id, token, state?.state, refillPrefetch, inbound])
 
   const onQueueSignal = useCallback(async () => {
     const s = stateRef.current
@@ -1900,7 +1912,7 @@ export function ConfirmationQueuePage() {
       deliverySchedule?: DeliverySchedule
     },
   ) {
-    if (!token || !order || orderTabForeign) return
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly) return
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation + exact address (the card is already open on the missing field).
@@ -1989,6 +2001,8 @@ export function ConfirmationQueuePage() {
       setOkFlash(true)
       if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
       okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
+      // Inbound call: the parked queue order comes back from the server, not from the N+1 slot.
+      if (inboundRef.current?.parked) return
       if (nextCard && !rejectBlockRef.current.has(nextCard.id)) {
         justPromotedIdRef.current = nextCard.id
         if (bundled?.orderId === nextCard.id) {
@@ -2079,7 +2093,13 @@ export function ConfirmationQueuePage() {
             extra?.deliverySchedule || outcome === 'confirmed' ? '' : outcomeSaveHint(outcome),
           )
         }
-        if (res.order) {
+        if (inboundRef.current?.parked) {
+          // Outcome on an inbound call counts like a normal call, then the parked queue order comes back.
+          const back = await returnFromConfirmationSearch(token)
+          setInbound(null)
+          applyNextPayload(back)
+          void refillPrefetch()
+        } else if (res.order) {
           if (rejectBlockRef.current.has(res.order.id)) {
             // Never re-serve a rejected order via prefetch/next until resolved.
             setOrder(current)
@@ -2264,7 +2284,7 @@ export function ConfirmationQueuePage() {
   /** PATCH partiel de la commande en cours (édition inline de la colonne
    * commande) ; la carte renvoyée par le serveur fait foi pour les totaux. */
   async function patchCurrent(patch: Record<string, unknown>) {
-    if (!token || !order || orderTabForeign) return
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly) return
     await run(async () => {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
@@ -2445,7 +2465,7 @@ export function ConfirmationQueuePage() {
    */
   function removeLine(index: number) {
     const cur = orderRef.current
-    if (!token || !cur || orderTabForeign) return
+    if (!token || !cur || orderTabForeign || inboundRef.current?.readOnly) return
     const line = cur.lines[index]
     if (!line) return
     const prevPreview = stockPreview
@@ -2490,7 +2510,7 @@ export function ConfirmationQueuePage() {
 
   /** Offer chip of a line: only after a click/key (never on mount). Shopify unit lowers ask for a reason first. */
   function changeLineOffer(index: number, offer: ComputedOffer) {
-    if (!token || !orderRef.current || orderTabForeign) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2506,7 +2526,7 @@ export function ConfirmationQueuePage() {
   }
 
   function applyLineOffer(index: number, offer: ComputedOffer, reason?: string) {
-    if (!token || !orderRef.current || orderTabForeign) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2535,7 +2555,7 @@ export function ConfirmationQueuePage() {
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
   function addProduct(pick: AddProductPick) {
-    if (!token || !orderRef.current || orderTabForeign) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly) return
     const cur = orderRef.current
     if (!cur) return
     const line: CartLineView = {
@@ -2856,6 +2876,38 @@ export function ConfirmationQueuePage() {
           onAbandon={abandonOutcome}
         />
 
+        {token && state.state === 'ACTIVE' ? (
+          <ConfirmationSearch
+            token={token}
+            onPick={(orderId) => {
+              void (async () => {
+                try {
+                  const previous = inboundRef.current
+                  const parkedCard = previous ? previous.parkedCard : orderRef.current
+                  const opened = await openConfirmationSearchOrder(token, orderId, previous?.parkedCard?.id)
+                  if (!opened.readOnly && !opened.parked) {
+                    setInbound(null)
+                    setOrder(opened.order)
+                    setError(null)
+                    return
+                  }
+                  setPrefetch(null)
+                  setInbound({
+                    readOnly: opened.readOnly,
+                    heldBy: opened.heldBy,
+                    parked: opened.parked,
+                    parkedCard,
+                  })
+                  setOrder(opened.order)
+                  setError(null)
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : t('confirmationQueue.claimError'))
+                }
+              })()
+            }}
+          />
+        ) : null}
+
         <span className="min-w-2 flex-1" />
 
         <ResponsiveHeaderActions
@@ -3144,6 +3196,40 @@ export function ConfirmationQueuePage() {
         />
       </header>
 
+      {inbound && order ? (
+        <div
+          data-testid="confirmation-inbound-bar"
+          className="flex h-8 shrink-0 items-center justify-between gap-3 bg-info-soft px-4 text-body-sm text-info-strong"
+        >
+          <span className="min-w-0 truncate">
+            {t('confirmationQueue.search.inbound')}
+            {inbound.heldBy ? ` · ${t('confirmationQueue.search.heldBy', { agent: inbound.heldBy })}` : ''}
+            {inbound.readOnly && !inbound.heldBy ? ` · ${t('confirmationQueue.search.readOnly')}` : ''}
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            className="h-6 shrink-0 px-2 text-body-xs"
+            onClick={() => {
+              void (async () => {
+                if (!token) return
+                if (inbound.readOnly && !inbound.parked) {
+                  setOrder(inbound.parkedCard)
+                  setInbound(null)
+                  return
+                }
+                const back = await returnFromConfirmationSearch(token)
+                setInbound(null)
+                applyNextPayload(back)
+                void refillPrefetch()
+              })()
+            }}
+          >
+            {t('confirmationQueue.search.back')}
+          </Button>
+        </div>
+      ) : null}
+
       {orderTabForeign && order ? (
         <div
           data-testid="confirmation-readonly-bar"
@@ -3288,7 +3374,7 @@ export function ConfirmationQueuePage() {
             <div
               className={cn(
                 'flex flex-col gap-[10px]',
-                orderTabForeign && 'pointer-events-none select-none opacity-80',
+                (orderTabForeign || inbound?.readOnly) && 'pointer-events-none select-none opacity-80',
               )}
             >
               {order.boutique?.confirmationScript ? (
@@ -3521,8 +3607,8 @@ export function ConfirmationQueuePage() {
             <DecisionPanel
               okFlash={okFlash}
               order={order}
-              busy={busy || orderTabForeign}
-              active={active && !orderTabForeign}
+              busy={busy || orderTabForeign || Boolean(inbound?.readOnly)}
+              active={active && !orderTabForeign && !inbound?.readOnly}
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               confirmAwaitsStock={confirmAwaitsStockNow}
@@ -3678,8 +3764,8 @@ export function ConfirmationQueuePage() {
               <DecisionPanel
                 okFlash={okFlash}
                 order={order}
-                busy={busy || orderTabForeign}
-                active={active && !orderTabForeign}
+                busy={busy || orderTabForeign || Boolean(inbound?.readOnly)}
+                active={active && !orderTabForeign && !inbound?.readOnly}
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 confirmAwaitsStock={confirmAwaitsStockNow}

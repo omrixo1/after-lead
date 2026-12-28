@@ -640,6 +640,39 @@ export function endConfirmationSession(token: string) {
   return apiFetch<ConfirmationSessionState>('/confirmation/session/end', { method: 'POST', token })
 }
 
+export type ConfirmationSearchHit = {
+  id: string
+  externalNumber: string | null
+  customerName: string | null
+  customerPhone: string
+  status: string
+  createdAt: string
+  total: number
+  currency: string
+  history: { orders: number; delivered: number; refused: number }
+}
+
+export function searchConfirmationOrders(token: string, q: string) {
+  return apiFetch<{ items: ConfirmationSearchHit[] }>(`/confirmation/search?q=${encodeURIComponent(q)}`, { token })
+}
+
+export function openConfirmationSearchOrder(token: string, orderId: string, parkedOrderId?: string | null) {
+  return apiFetch<{
+    order: ConfirmationOrderCard
+    readOnly: boolean
+    heldBy: string | null
+    parked: boolean
+  }>('/confirmation/search/open', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ orderId, ...(parkedOrderId ? { parkedOrderId } : {}) }),
+  })
+}
+
+export function returnFromConfirmationSearch(token: string) {
+  return apiFetch<ConfirmationNextResponse>('/confirmation/search/return', { method: 'POST', token, body: JSON.stringify({}) })
+}
+
 export function fetchConfirmationNext(token: string, orderId?: string | null) {
   const q = orderId?.trim() ? `?order=${encodeURIComponent(orderId.trim())}` : ''
   return apiFetch<ConfirmationNextResponse>(`/confirmation/next${q}`, { token })

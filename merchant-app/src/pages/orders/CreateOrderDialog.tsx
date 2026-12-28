@@ -6,7 +6,7 @@ import { ClipboardList } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { AddressFields } from '@/components/address/AddressFields'
 import { Checkbox } from '@/components/ui/checkbox'
-import { addressIssues, EMPTY_ADDRESS, zipInvalid, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
+import { addressIssues, EMPTY_ADDRESS, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import {
   Modal,
   ModalBody,
@@ -158,7 +158,7 @@ export function CreateOrderDialog({
 
   const zoneIssues = addressIssues(address, { requireDelegation: true })
   const missingZone = zoneIssues.governorate || zoneIssues.delegation
-  const addressInvalid = missingZone || zoneEditInvalid(EMPTY_ADDRESS, address) || zipInvalid(address.shippingZip)
+  const addressInvalid = missingZone || zoneEditInvalid(EMPTY_ADDRESS, address)
   const missingFreeReason = isFree && (!freeReason || (freeReason === 'OTHER' && !freeNote.trim()))
 
   async function submit() {
@@ -174,9 +174,6 @@ export function CreateOrderDialog({
         shippingGov: address.shippingGov || undefined,
         shippingCity: address.shippingCity.trim() || undefined,
         shippingAddress: address.shippingAddress.trim() || undefined,
-        shippingLocality: address.shippingLocality.trim() || undefined,
-        shippingLandmark: address.shippingLandmark.trim() || undefined,
-        shippingZip: address.shippingZip.trim() || undefined,
         ...(note.trim() ? { deliveryNote: note.trim() } : {}),
         computeTotal: true,
         ...(isFree || waiveShipping ? { shippingFee: 0, customerShippingWaived: true } : fee !== null || feeQ.data ? { shippingFee: shownFee } : {}),
@@ -275,7 +272,14 @@ export function CreateOrderDialog({
             <h3 className="text-body-md text-content">
               {t('address.title')}
             </h3>
-            <AddressFields value={address} onChange={setAddress} requireDelegation showErrors={tried} />
+            <AddressFields
+              value={address}
+              onChange={setAddress}
+              requireDelegation
+              showErrors={tried}
+              details={false}
+              exactAddress
+            />
           </div>
 
           <OrderLinesEditor

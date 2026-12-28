@@ -421,6 +421,7 @@ export function ConfirmationQueueSkeleton() {
         <SkeletonBar width={64} />
         <SkeletonBar width={112} />
         <SkeletonBar width={88} />
+        <Field className="h-8 w-56" />
         <SkeletonBar width={72} className="ms-auto" />
         <Field className="h-8 w-20" />
         <Field className="h-8 w-28" />

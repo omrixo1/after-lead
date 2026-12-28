@@ -22,6 +22,7 @@ export function AddressFields({
   focusField,
   showErrors = true,
   details = true,
+  exactAddress = false,
 }: {
   value: AddressValue
   onChange: (next: AddressValue) => void
@@ -31,6 +32,8 @@ export function AddressFields({
   showErrors?: boolean
   /** Localité, code postal and repère (off where only the zone and street can be fixed). */
   details?: boolean
+  /** Confirmation model: the street field is « Adresse exacte (facultatif) ». */
+  exactAddress?: boolean
 }) {
   const { t, locale } = useI18n()
   const uid = useId()
@@ -51,8 +54,12 @@ export function AddressFields({
             invalid={showErrors && issues.governorate}
             autoFocus={focusField === 'shippingGov'}
             onChange={(nextGov) => {
-              const keep = matchDelegation(nextGov, value.shippingCity)
-              onChange({ ...value, shippingGov: nextGov, shippingCity: keep ? keep.name : '' })
+              // A new gouvernorat always clears the délégation: the old one belongs to the previous zone.
+              onChange({
+                ...value,
+                shippingGov: nextGov,
+                shippingCity: nextGov === value.shippingGov ? value.shippingCity : '',
+              })
             }}
           />
         </div>
@@ -133,16 +140,18 @@ export function AddressFields({
       ) : null}
       <div className="sm:col-span-2">
         <label htmlFor={`${uid}-street`} className={addressLabelCls}>
-          {t('address.street')}
-          <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
-            ({t('address.optional')})
-          </span>
+          {exactAddress ? t('address.exact') : t('address.street')}
+          {exactAddress ? null : (
+            <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
+              ({t('address.optional')})
+            </span>
+          )}
         </label>
         <Input
           id={`${uid}-street`}
           data-testid="address-street"
                     value={value.shippingAddress}
-          placeholder={t('address.streetHint')}
+          placeholder={exactAddress ? t('address.exactHint') : t('address.streetHint')}
           autoFocus={focusField === 'shippingAddress'}
           onChange={(e) => onChange({ ...value, shippingAddress: e.target.value })}
           dir="auto"

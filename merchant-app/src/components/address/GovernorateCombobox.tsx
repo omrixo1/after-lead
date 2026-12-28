@@ -1,4 +1,4 @@
-import { forwardRef, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { forwardRef, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { canonicalGovernorate, foldGeoName, governorateLabel } from '@afterlead/shared'
 
@@ -53,6 +53,51 @@ export const GovernorateCombobox = forwardRef<
     : all
   const current = Math.min(active, Math.max(0, options.length - 1))
 
+  // Opening the list lands on the selected gouvernorat, not the top of the list.
+  useEffect(() => {
+    if (!open || query !== null || !picked) return
+    const i = options.findIndex((g) => g === picked)
+    if (i >= 0) setActive(i)
+  }, [open, query, picked])
+
+  useEffect(() => {
+    if (!open) return
+    const id = window.requestAnimationFrame(() => {
+      document.getElementById(listId)?.querySelector('[data-picked="true"]')?.scrollIntoView({ block: 'nearest' })
+      // Re-render after open moves the caret; keep the current value selected so typing replaces it.
+      const el = innerRef.current
+      if (query === null && el && document.activeElement === el) el.select()
+    })
+    return () => window.cancelAnimationFrame(id)
+  }, [open, listId, picked, query])
+
+  // Dialogs close on Escape during capture, before the input sees the key. Restore the previous value first.
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setQuery(null)
+      setOpen(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (innerRef.current?.contains(target)) return
+      if (document.getElementById(listId)?.contains(target)) return
+      setQuery(null)
+      setOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointer, true)
+    return () => window.removeEventListener('pointerdown', onPointer, true)
+  }, [open, listId])
+
   const choose = (g: string) => {
     onChange(g)
     setQuery(null)
@@ -104,18 +149,19 @@ export const GovernorateCombobox = forwardRef<
         placeholder={placeholder ?? t('address.choose')}
         onFocus={(e) => {
           setOpen(true)
+          const el = e.currentTarget
+          el.select()
+          // The click that focuses the field places the caret after focus; reselect so typing replaces the value.
+          window.requestAnimationFrame(() => el.select())
+        }}
+        onMouseDown={() => setOpen(true)}
+        onMouseUp={(e) => {
+          e.preventDefault()
           e.currentTarget.select()
         }}
         onBlur={() =>
           window.setTimeout(() => {
-            if (query !== null) {
-              const exact = all.find(
-                (g) =>
-                  foldGeoName(labelOf(g)) === foldGeoName(query) ||
-                  foldGeoName(g) === foldGeoName(query),
-              )
-              if (exact) onChange(exact)
-            }
+            // Click outside / tab away: drop the typed search and keep the previous value.
             setQuery(null)
             setOpen(false)
           }, 120)
@@ -145,7 +191,8 @@ export const GovernorateCombobox = forwardRef<
                 <AddressComboOption
                   key={g}
                   active={i === current}
-                  aria-selected={i === current}
+                  aria-selected={picked === g}
+                  data-picked={picked === g ? 'true' : undefined}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => choose(g)}
