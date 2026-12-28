@@ -23,12 +23,19 @@ export function useConfirmationAddress(order: AddressSource | null) {
   const [draft, setDraft] = useState<{ orderId: string; value: AddressValue } | null>(null)
   const draftRef = useRef(draft)
 
+  const [unsavedOrderId, setUnsavedOrderId] = useState<string | null>(null)
+
   const onDraftChange = useCallback((orderId: string, value: AddressValue) => {
     draftRef.current = { orderId, value }
     setDraft(draftRef.current)
   }, [])
 
+  const onUnsavedChange = useCallback((orderId: string, unsaved: boolean) => {
+    setUnsavedOrderId(unsaved ? orderId : null)
+  }, [])
+
   const addressNow = order ? (draft?.orderId === order.id ? draft.value : toAddressValue(order)) : null
+  const addressUnsaved = Boolean(order && unsavedOrderId === order.id)
 
   /** Latest address of `o`, readable from callbacks between renders. */
   const currentAddress = useCallback((o: AddressSource): AddressValue => {
@@ -56,7 +63,9 @@ export function useConfirmationAddress(order: AddressSource | null) {
   return {
     addressNow,
     zoneMissing: addressNow != null && zoneBlocks(addressNow),
+    addressUnsaved,
     onDraftChange,
+    onUnsavedChange,
     currentAddress,
     flushAddressDraft,
   }

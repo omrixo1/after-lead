@@ -28,8 +28,11 @@ export function useAddressAutoSave({
   const [followed, setFollowed] = useState(value)
   /** Draft last handed to `onSave`. */
   const [sent, setSent] = useState<AddressValue | null>(null)
+  /** Last address known to be on the server: the order prop, then every successful save (the prop may lag). */
+  const persisted = useRef(value)
   if (Object.keys(addressPatch(followed, value)).length > 0) {
     setFollowed(value)
+    persisted.current = value
     const untouched = draft === sent || Object.keys(addressPatch(followed, draft)).length === 0
     if (untouched && Object.keys(addressPatch(draft, value)).length > 0) setDraft(value)
   }
@@ -46,24 +49,36 @@ export function useAddressAutoSave({
     latest.current.onDraftChange?.(draft)
   }, [draft])
 
-  async function saveNow() {
+  async function saveNow(): Promise<boolean> {
     if (timerRef.current) window.clearTimeout(timerRef.current)
     timerRef.current = null
-    const { value: saved, draft: d, onSave: persist } = latest.current
-    const { patch } = savableAddressPatch(saved, d)
-    if (Object.keys(patch).length === 0 || !persist) return
+    const { draft: d, onSave: persist } = latest.current
+    const { patch } = savableAddressPatch(persisted.current, d)
+    if (Object.keys(patch).length === 0 || !persist) return true
     setSent(d)
     setSaving(true)
     try {
       await persist(patch)
+      persisted.current = { ...persisted.current, ...patch }
       setSavedHint(true)
       if (hintTimerRef.current) window.clearTimeout(hintTimerRef.current)
       hintTimerRef.current = window.setTimeout(() => setSavedHint(false), SAVED_HINT_MS)
+      return true
     } catch {
       // The caller shows the error; the draft stays as typed and still counts for the page.
+      return false
     } finally {
       setSaving(false)
     }
+  }
+
+  /** Annuler: put the previous values back, including on the server if a draft was already autosaved. */
+  async function restore(next: AddressValue): Promise<boolean> {
+    if (timerRef.current) window.clearTimeout(timerRef.current)
+    timerRef.current = null
+    setDraft(next)
+    latest.current = { ...latest.current, draft: next }
+    return saveNow()
   }
 
   useEffect(() => {
@@ -84,5 +99,5 @@ export function useAddressAutoSave({
     [],
   )
 
-  return { draft, setDraft, saving, savedHint, saveNow }
+  return { draft, setDraft, saving, savedHint, saveNow, restore }
 }

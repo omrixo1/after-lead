@@ -28,6 +28,7 @@ export function CustomerAddressBlock({
   requireDelegation,
   onSave,
   onDraftChange,
+  onUnsavedChange,
   layout = 'default',
   statusLabel,
   statusApi,
@@ -85,6 +86,8 @@ export function CustomerAddressBlock({
   onSave: (patch: AddressPatch) => Promise<unknown> | void
   /** Unsaved edits of the address card, with the order they belong to. */
   onDraftChange?: (orderId: string, draft: AddressValue) => void
+  /** Confirmation: the address card is in edit mode and Enregistrer has not been pressed. */
+  onUnsavedChange?: (orderId: string, unsaved: boolean) => void
   layout?: 'default' | 'confirmation'
   statusLabel?: string
   /** Prefer API status so the shared StatusPill (tone + progress) is used. */
@@ -128,6 +131,7 @@ export function CustomerAddressBlock({
           value={toAddressValue(order)}
           onSave={onSave}
           onDraftChange={onDraftChange ? (draft) => onDraftChange(order.id, draft) : undefined}
+          onUnsavedChange={onUnsavedChange ? (unsaved) => onUnsavedChange(order.id, unsaved) : undefined}
           customerRaw={order.customerAddressRaw}
           carrierAccountId={carrierAccountId}
           focusSearchRequest={focusAddressSearch}

@@ -326,8 +326,10 @@ const btnSoft =
 const confirmShellCard = 'rounded-[12px] border-0 bg-card px-[14px] py-[12px] shadow-card'
 /** Right column cards: 12px 14px padding. */
 const callPanelCard = 'rounded-[12px] border-0 bg-card px-[14px] py-[12px] shadow-card'
-/** Columns scroll on their own only below 860px; the page itself never scrolls. */
-const confirmColScroll = 'min-h-0 overflow-hidden [@media(max-height:859px)]:overflow-y-auto'
+/** Left column: independent vertical scroll under the session header. */
+const confirmLeftScroll = 'min-h-0 overflow-y-auto'
+/** Right column stays put and scrolls itself only when the screen is too short. */
+const confirmRightScroll = 'min-h-0 overflow-y-auto'
 const sessionStatChip =
   'inline-flex h-6 items-center gap-1 rounded-full bg-fill px-2 text-body-sm text-muted-foreground'
 
@@ -552,6 +554,8 @@ export function DecisionPanel(props: {
   undefinedKit?: boolean
   /** The order's carrier needs a délégation and it is empty: « Confirmer » is disabled. */
   zoneMissing: boolean
+  /** Address card still in edit mode: « Confirmer » is disabled until Enregistrer. */
+  addressUnsaved?: boolean
   /** Name of the order's carrier when it does not deliver the chosen place: « Confirmer » is disabled with the reason. */
   outOfZone: string | null
   /** « Changer de livreur »: opens the carrier menu of the Livraison card (absent: the member cannot change it). */
@@ -609,6 +613,7 @@ export function DecisionPanel(props: {
     emptyOrder,
     undefinedKit,
     zoneMissing,
+    addressUnsaved,
     outOfZone,
     parcelMode,
     parcelBlock,
@@ -618,7 +623,8 @@ export function DecisionPanel(props: {
   } = props
   const { t } = useI18n()
   const disabled = busy || !active
-  const confirmBlocked = emptyOrder || Boolean(undefinedKit) || zoneMissing || Boolean(outOfZone) || Boolean(parcelBlock)
+  const confirmBlocked =
+    emptyOrder || Boolean(undefinedKit) || zoneMissing || Boolean(addressUnsaved) || Boolean(outOfZone) || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
   const confirmOff = confirmBlocked || checking
   const confirmAwaitsStock = !parcelMode && Boolean(props.confirmAwaitsStock ?? willAwaitStock)
@@ -633,6 +639,7 @@ export function DecisionPanel(props: {
     parcelFormats: parcelBlock ? (props.parcelBlockFormats ?? '') : null,
     parcelChecking: Boolean(props.parcelChecking),
     outOfZone,
+    addressUnsaved: Boolean(addressUnsaved),
   })
   if (reasonSlot.nextState !== reasonSlotState) setReasonSlotState(reasonSlot.nextState)
   const relancePlan = normalizeRelancePlan(order.relancePlan ?? defaultRelancePlan())
@@ -734,6 +741,8 @@ export function DecisionPanel(props: {
                   ? t('confirmationQueue.undefinedKit')
                 : zoneMissing
                   ? t('confirmationQueue.zoneRequired')
+                  : addressUnsaved
+                    ? t('address.unsavedConfirm')
                   : outOfZone
                     ? t('confirmationQueue.block.outOfZone', { carrier: outOfZone })
                   : parcelBlock
@@ -779,7 +788,7 @@ export function DecisionPanel(props: {
           <DropdownMenu
             open={props.statusMenuOpen}
             onOpenChange={(open) => {
-              if (open && (zoneMissing || outOfZone || parcelBlock || checking)) return
+              if (open && (zoneMissing || addressUnsaved || outOfZone || parcelBlock || checking)) return
               props.onStatusMenuChange(open)
             }}
           >
@@ -1240,7 +1249,9 @@ export function ConfirmationQueuePage() {
   const {
     addressNow,
     zoneMissing,
+    addressUnsaved,
     onDraftChange: onAddressDraftChange,
+    onUnsavedChange: onAddressUnsavedChange,
     currentAddress: draftAddressOf,
     flushAddressDraft: flushDraftOf,
   } = useConfirmationAddress(order)
@@ -1919,6 +1930,11 @@ export function ConfirmationQueuePage() {
     // The card as the agent sees it counts: a délégation picked but not saved yet is saved just below.
     if (outcome === 'confirmed' && zoneBlocks(currentAddress(order))) {
       toast.error(t('confirmationQueue.zoneRequired'))
+      return
+    }
+    if (outcome === 'confirmed' && addressUnsaved) {
+      toast.error(t('address.unsavedConfirm'))
+      focusAddressSearch()
       return
     }
     if (outcome === 'confirmed' && zipInvalid(currentAddress(order).shippingZip)) {
@@ -2739,7 +2755,7 @@ export function ConfirmationQueuePage() {
       if (e.key === 'Enter') {
         if (statusMenuOpen) return
         e.preventDefault()
-        if (zoneMissing || outOfZoneCarrier || parcelBlock || parcelChecking) return
+        if (zoneMissing || addressUnsaved || outOfZoneCarrier || parcelBlock || parcelChecking) return
         setStatusMenuOpen(true)
         setRecallMenuOpen(false)
         setChipPanel('none')
@@ -2750,7 +2766,7 @@ export function ConfirmationQueuePage() {
       if (k === 'c') {
         e.preventDefault()
         // No gouvernorat / délégation yet: « Confirmer » is disabled, so the shortcut does nothing.
-        if (zoneMissing || parcelBlock || parcelChecking) return
+        if (zoneMissing || addressUnsaved || parcelBlock || parcelChecking) return
         // Out of the carrier's zone: say why (the reason under « Confirmer ») and open the carrier menu.
         if (outOfZoneCarrier) {
           openCarrierMenu()
@@ -2802,7 +2818,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow, confirmAwaitsStockNow, stockShortNow])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, addressUnsaved, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow, confirmAwaitsStockNow, stockShortNow])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -3301,7 +3317,7 @@ export function ConfirmationQueuePage() {
           }
         />
       ) : (
-        <div className="grid min-h-0 flex-1 grid-cols-1 items-start gap-[10px] overflow-hidden p-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:gap-x-3 lg:pb-3">
+        <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-[10px] overflow-hidden p-3 pb-[76px] lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)] lg:gap-x-3 lg:pb-3">
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={order.id}
@@ -3318,7 +3334,7 @@ export function ConfirmationQueuePage() {
                   : { duration: 0 }
               }
               className={cn(
-                cn(confirmColScroll, 'flex flex-col gap-[10px] transition-shadow duration-500'),
+                cn(confirmLeftScroll, 'flex h-full flex-col gap-[10px] transition-shadow duration-500'),
                 arriveFlash && 'rounded-xl ring-2 ring-emerald-400/80 shadow-[0_0_0_4px_rgba(52,211,153,0.15)]',
               )}
             >
@@ -3394,6 +3410,7 @@ export function ConfirmationQueuePage() {
                 requireDelegation
                 onSave={saveAddress}
                 onDraftChange={onAddressDraftChange}
+                onUnsavedChange={onAddressUnsavedChange}
                 carrierAccountId={carrierPreview?.carrierId ?? null}
                 focusAddressSearch={addressSearchRequest}
                 statusLabel={orderStatusLabel(order.status)}
@@ -3603,7 +3620,7 @@ export function ConfirmationQueuePage() {
           </AnimatePresence>
 
           {/* Panneau décision — colonne droite 400px */}
-          <aside className={cn(confirmColScroll, 'sticky top-0 hidden flex-col gap-[10px] lg:flex lg:w-[400px] lg:shrink-0')}>
+          <aside className={cn(confirmRightScroll, 'hidden h-full flex-col gap-[10px] lg:flex lg:w-[400px] lg:shrink-0')}>
             <DecisionPanel
               okFlash={okFlash}
               order={order}
@@ -3615,6 +3632,7 @@ export function ConfirmationQueuePage() {
               emptyOrder={(order.lines ?? []).length === 0}
               undefinedKit={Boolean(order.hasUndefinedKit)}
               zoneMissing={zoneMissing}
+              addressUnsaved={addressUnsaved}
               outOfZone={outOfZoneCarrier}
               onChangeCarrier={carrierEditable ? openCarrierMenu : undefined}
               address={addressNow ?? toAddressValue(order)}
@@ -3673,7 +3691,7 @@ export function ConfirmationQueuePage() {
               <button
                 type="button"
                 disabled={
-                  busy || !active || (order.lines ?? []).length === 0 || Boolean(order.hasUndefinedKit) || zoneMissing || Boolean(outOfZoneCarrier) || Boolean(parcelBlock) || parcelChecking
+                  busy || !active || (order.lines ?? []).length === 0 || Boolean(order.hasUndefinedKit) || zoneMissing || addressUnsaved || Boolean(outOfZoneCarrier) || Boolean(parcelBlock) || parcelChecking
                 }
                 aria-busy={parcelChecking || undefined}
                 title={parcelBlock ?? undefined}
@@ -3681,7 +3699,7 @@ export function ConfirmationQueuePage() {
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-body-md disabled:opacity-50',
                   parcelChecking && 'skeleton-pulse',
-                  (order.lines ?? []).length === 0 || Boolean(order.hasUndefinedKit) || zoneMissing || outOfZoneCarrier || parcelBlock || parcelChecking
+                  (order.lines ?? []).length === 0 || Boolean(order.hasUndefinedKit) || zoneMissing || addressUnsaved || outOfZoneCarrier || parcelBlock || parcelChecking
                     ? 'bg-fill text-content-secondary'
                     : orderStockPreview?.willAwaitStock
                       ? 'bg-warning-strong text-on-inverse'
@@ -3772,6 +3790,7 @@ export function ConfirmationQueuePage() {
                 emptyOrder={(order.lines ?? []).length === 0}
                 undefinedKit={Boolean(order.hasUndefinedKit)}
                 zoneMissing={zoneMissing}
+                addressUnsaved={addressUnsaved}
                 outOfZone={outOfZoneCarrier}
                 onChangeCarrier={
                   carrierEditable

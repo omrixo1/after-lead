@@ -37,6 +37,12 @@ describe('confirmBlockReasons (every reason under « Confirmer »)', () => {
     expect(reasons.map((r) => r.id)).toEqual(['emptyOrder', 'governorate'])
   })
 
+  it('edit mode not yet saved: « Adresse non enregistrée »', () => {
+    expect(
+      confirmBlockReasons({ emptyOrder: false, address: address(), parcelFormats: null, addressUnsaved: true }).map((r) => r.key),
+    ).toEqual(['address.unsavedConfirm'])
+  })
+
   it('a place outside the carrier zone: « Hors zone Intigo » with « Changer de livreur », never confirmed silently', () => {
     const reasons = confirmBlockReasons({ emptyOrder: false, address: address(), parcelFormats: null, outOfZone: 'Intigo' })
     expect(reasons.map((r) => [r.id, r.key, r.params, r.fix])).toEqual([

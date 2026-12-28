@@ -118,7 +118,7 @@ describe('ConfirmationAddressCard', () => {
     vi.useRealTimers()
   })
 
-  it('incomplete: customer text on top, délégation focused, no global search; confident guess fills gov + délégation', async () => {
+  it('incomplete: customer text on top, délégation focused, no global search; guess stays in the chosen gouvernorat', async () => {
     mount(incomplete, { customerRaw: raw })
     await flushGeo()
     await wait(0)
@@ -127,11 +127,39 @@ describe('ConfirmationAddressCard', () => {
     expect(document.activeElement).toBe(deleg())
     expect($('address-gov')).not.toBeNull()
     expect($('address-deleg')).not.toBeNull()
+    expect(govInput().value).toMatch(/Tunis/)
+    expect(deleg().value).not.toMatch(/Beni Khalled|بني خلاد/)
+    expect($('address-street')!.tagName).toBe('TEXTAREA')
+    expect(document.querySelector('kbd')!.textContent).toBe('D')
+    expect($('address-unsaved')!.textContent).toBe('address.unsaved')
+    expect($('address-save')).not.toBeNull()
+    expect($('address-cancel')).not.toBeNull()
+  })
+
+  it('confident guess without a chosen gouvernorat still fills gov + délégation', async () => {
+    mount({ ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' }, { customerRaw: raw })
+    await flushGeo()
+    await wait(0)
     expect(govInput().value).toMatch(/Ariana/)
     expect(deleg().value).toMatch(/Ariana Médina|أريانة/)
     expect($('address-status')!.dataset.status).toBe('complete')
-    expect($('address-street')!.tagName).toBe('TEXTAREA')
-    expect(document.querySelector('kbd')!.textContent).toBe('D')
+  })
+
+  it('Arabic « سليمان » with Nabeul already chosen prefills Soliman, never Beni Khalled', async () => {
+    mount({ ...EMPTY_ADDRESS, shippingGov: 'Nabeul', shippingAddress: 'Rue 1' }, { customerRaw: 'سليمان قرب السوق' })
+    await flushGeo()
+    await wait(0)
+    expect(govInput().value).toMatch(/Nabeul|نابل/)
+    expect(deleg().value).toMatch(/Soliman|سليمان/)
+    expect(deleg().value).not.toMatch(/Beni Khalled|بني خلاد/)
+  })
+
+  it('« نابل » alone leaves the délégation empty', async () => {
+    mount({ ...EMPTY_ADDRESS, shippingGov: 'Nabeul', shippingAddress: 'Rue 1' }, { customerRaw: 'نابل' })
+    await flushGeo()
+    await wait(0)
+    expect(deleg().value).toBe('')
+    expect($('address-status')!.dataset.status).toBe('delegation')
   })
 
   it('ambiguous customer text leaves gouvernorat + délégation empty', async () => {
@@ -214,7 +242,7 @@ describe('ConfirmationAddressCard', () => {
     expect($('address-coverage')!.textContent).toContain('address.search.outOfZone')
   })
 
-  it('« Modifier » and the page request (D) open the délégation combobox', async () => {
+  it('« Modifier » and the page request (D) open the délégation combobox; blur does not fold the card', async () => {
     const { rerender } = mount(complete)
     await wait(0)
     act(() => $('address-edit')!.click())
@@ -222,12 +250,43 @@ describe('ConfirmationAddressCard', () => {
     expect(document.activeElement).toBe(deleg())
     expect(($('address-street') as HTMLTextAreaElement).value).toBe('12 rue de Marseille — face à la poste')
     expect($('address-fee')).not.toBeNull()
+    expect($('address-unsaved')).not.toBeNull()
     act(() => deleg().blur())
     await wait(150)
+    expect($('address-deleg-input')).not.toBeNull()
+    act(() => $('address-save')!.click())
+    await wait(0)
     expect($('address-deleg-input')).toBeNull()
     rerender(1)
     await wait(0)
     expect(document.activeElement).toBe(deleg())
+  })
+
+  it('Annuler restores the previous values; Enregistrer folds to the summary', async () => {
+    const { onSave } = mount(complete)
+    await wait(0)
+    act(() => $('address-edit')!.click())
+    await wait(0)
+    typeArea($('address-street') as HTMLTextAreaElement, 'Rue neuve')
+    await wait(ADDRESS_AUTOSAVE_MS)
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ shippingAddress: 'Rue neuve' }))
+    await act(async () => {
+      $('address-cancel')!.click()
+    })
+    await wait(0)
+    expect($('address-summary')!.textContent).toContain('12 rue de Marseille — face à la poste')
+    expect(onSave).toHaveBeenLastCalledWith(
+      expect.objectContaining({ shippingAddress: '12 rue de Marseille', shippingLandmark: 'face à la poste' }),
+    )
+    act(() => $('address-edit')!.click())
+    await wait(0)
+    typeArea($('address-street') as HTMLTextAreaElement, 'Rue sauvée')
+    await act(async () => {
+      $('address-save')!.click()
+    })
+    await wait(0)
+    expect($('address-summary')!.textContent).toContain('Rue sauvée')
+    expect($('address-unsaved')).toBeNull()
   })
 
   it('exact address: typed changes save once, 600 ms after the last key; Ctrl/Cmd+S at once; landmark cleared', async () => {

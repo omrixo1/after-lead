@@ -349,7 +349,9 @@ function foldName(value: string): string {
 function nameEqualsGovernorate(name: string | null | undefined): boolean {
   if (!name) return false
   const folded = foldName(name)
-  return Object.keys(TN_DELEGATIONS).some((gov) => foldName(gov) === folded)
+  return Object.keys(TN_DELEGATIONS).some(
+    (gov) => foldName(gov) === folded || foldName(governorateLabel(gov, 'ar') ?? '') === folded,
+  )
 }
 
 /** Gouvernorat names (FR / AR) written as whole words in the customer's text. */
@@ -361,10 +363,10 @@ function namedGovernoratesInText(q: string): string[] {
   return found
 }
 
-/** A délégation or localité whose own name is in the text, not merely the gouvernorat name. */
+/** A délégation or localité whose own name (Latin or Arabic) is in the text, not merely the gouvernorat name. */
 function specificPlaceNamed(q: string, place: GeoPlace): boolean {
   const qs = queryToks(q)
-  for (const name of [place.locality, place.delegation]) {
+  for (const name of [place.locality, place.localityAr, place.delegation, place.delegationAr]) {
     if (!name || nameEqualsGovernorate(name)) continue
     for (const variant of nameToks(name)) {
       if (variant.length > 0 && variant.every((w) => bestIn(w, qs, false).score >= 2)) return true
@@ -377,10 +379,15 @@ function specificPlaceNamed(q: string, place: GeoPlace): boolean {
  * Confident gouvernorat + délégation from the customer's free text.
  * Null when the best guess is only a gouvernorat, the query is generic, two délégations score too close,
  * or the text names a gouvernorat that the guess would contradict without a more specific place.
+ * With `governorate`, only a délégation of that gouvernorat named in the text is returned — never the first of the list.
  */
-export function guessDeliveryZone(q: string): { governorate: string; delegation: string } | null {
+export function guessDeliveryZone(
+  q: string,
+  opts?: { governorate?: string | null },
+): { governorate: string; delegation: string } | null {
   if (queryIsGeneric(q)) return null
-  const hits = scoredPlaces(q, 'guess').slice(0, 12)
+  const govFilter = canonicalGovernorate(opts?.governorate)
+  const hits = scoredPlaces(q, 'guess', govFilter ? (e) => e.place.governorate === govFilter : undefined).slice(0, 12)
   if (!hits.length) return null
   const top = hits[0]
   if (!top.place.delegation || top.score < 3) return null
@@ -389,7 +396,10 @@ export function guessDeliveryZone(q: string): { governorate: string; delegation:
     (h) => h.place.delegation && `${h.place.governorate}|${h.place.delegation}` !== key,
   )
   const named =
-    foldedIncludesName(q, top.place.delegation) || foldedIncludesName(q, top.place.locality)
+    foldedIncludesName(q, top.place.delegation) ||
+    foldedIncludesName(q, top.place.delegationAr) ||
+    foldedIncludesName(q, top.place.locality) ||
+    foldedIncludesName(q, top.place.localityAr)
   if (rival) {
     const clear = top.score >= rival.score + 1.2 || top.score >= rival.score * 1.18
     const namedLead = named && top.score >= rival.score + 0.8
@@ -397,6 +407,10 @@ export function guessDeliveryZone(q: string): { governorate: string; delegation:
   }
   const namedGovs = namedGovernoratesInText(q)
   const specific = specificPlaceNamed(q, top.place)
+  if (govFilter) {
+    if (top.place.governorate !== govFilter || !specific) return null
+    return { governorate: govFilter, delegation: top.place.delegation }
+  }
   if (namedGovs.length > 1) return null
   if (namedGovs.length > 0 && !namedGovs.includes(top.place.governorate) && !specific) return null
   // « Béja » names the gouvernorat; Béja Nord vs Béja Sud is a guess, so leave the fields empty.

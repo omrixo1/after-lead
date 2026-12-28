@@ -82,6 +82,29 @@ describe('geo search', () => {
     expect(guessDeliveryZone('Béja')).toBeNull()
   })
 
+  it('matches Arabic délégation names and Latin transliterations, and never defaults a délégation', () => {
+    const samples: Array<[string, { governorate: string; delegation: string } | null]> = [
+      ['سليمان', { governorate: 'Nabeul', delegation: 'Soliman' }],
+      ['نابل سليمان', { governorate: 'Nabeul', delegation: 'Soliman' }],
+      ['سليمان نابل', { governorate: 'Nabeul', delegation: 'Soliman' }],
+      ['Slimane', { governorate: 'Nabeul', delegation: 'Soliman' }],
+      ['Soliman', { governorate: 'Nabeul', delegation: 'Soliman' }],
+      ['Nabeul Slimane', { governorate: 'Nabeul', delegation: 'Soliman' }],
+      ['الحمامات', { governorate: 'Nabeul', delegation: 'Hammamet' }],
+      ['قرمبالية', { governorate: 'Nabeul', delegation: 'Grombalia' }],
+      ['Hammamet près de la plage', { governorate: 'Nabeul', delegation: 'Hammamet' }],
+      ['نابل', null],
+    ]
+    expect(samples).toHaveLength(10)
+    for (const [text, expected] of samples) expect(guessDeliveryZone(text)).toEqual(expected)
+    expect(guessDeliveryZone('سليمان قرب السوق', { governorate: 'Nabeul' })).toEqual({
+      governorate: 'Nabeul',
+      delegation: 'Soliman',
+    })
+    expect(guessDeliveryZone('près de la pharmacie', { governorate: 'Nabeul' })).toBeNull()
+    expect(guessDeliveryZone('سليمان', { governorate: 'Tunis' })).toBeNull()
+  })
+
   it('never prefills a gouvernorat that contradicts a gouvernorat named in the customer text', () => {
     expect(guessDeliveryZone('Test, Béja')).toBeNull()
     expect(guessDeliveryZone('Béja, Sidi Bouzid Est')).toBeNull()

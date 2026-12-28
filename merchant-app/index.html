@@ -276,8 +276,8 @@
               body = div('', 'display:flex;flex-direction:column;height:100%;min-height:0;overflow:hidden',
                 div('p-bb', flex + 'height:44px;gap:10px;padding:0 16px;flex-shrink:0',
                   bar('96px') + pill(72) + pill(80) + pill(180) + pill(72, 'margin-inline-start:auto') + pill(64) + pill(72)) +
-                div('', 'display:grid;flex:1;min-height:0;gap:10px;padding:12px;grid-template-columns:minmax(0,1fr) 400px',
-                  div('', 'display:flex;flex-direction:column;gap:10px;min-width:0',
+                div('', 'display:grid;flex:1;min-height:0;gap:10px;padding:12px;overflow:hidden;grid-template-columns:minmax(0,1fr) 400px;grid-template-rows:minmax(0,1fr)',
+                  div('', 'display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow-y:auto',
                     div('p-card', 'padding:12px 14px;border-radius:12px',
                       bar('120px', 'p-v') + bar('200px', '', 'margin-top:8px') +
                       div('', 'margin-top:10px;padding-top:10px;border-top:1px dashed #eee', bar('280px'))) +
@@ -292,7 +292,7 @@
                       div('', flex + 'gap:10px;margin-top:10px',
                         '<i class="p-l" style="width:34px;height:34px;border-radius:8px;flex:none"></i>' + bar('40%') + bar('64px', '', 'margin-inline-start:auto')) +
                       div('', 'margin-top:8px;padding-top:8px;border-top:1px solid #eee', bar('48%', 'p-v')))) +
-                  div('', 'display:flex;flex-direction:column;gap:10px;min-width:0',
+                  div('', 'display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow-y:auto',
                     div('p-card', 'padding:12px 14px;border-radius:12px',
                       bar('48px') + bar('140px', 'p-v', 'margin-top:8px') +
                       div('', 'display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px',

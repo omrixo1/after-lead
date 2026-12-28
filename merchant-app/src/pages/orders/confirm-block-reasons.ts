@@ -4,7 +4,7 @@ import { addressIssues, type AddressValue } from '@/components/address/address-m
 export type ConfirmBlockFix = 'address' | 'preparation' | 'carrier'
 
 export type ConfirmBlockReason = {
-  id: 'emptyOrder' | 'governorate' | 'delegation' | 'outOfZone' | 'noParcel'
+  id: 'emptyOrder' | 'governorate' | 'delegation' | 'unsaved' | 'outOfZone' | 'noParcel'
   /** i18n key and its params. */
   key: string
   params?: Record<string, string>
@@ -21,13 +21,15 @@ export function confirmBlockReasons(args: {
   address: AddressValue
   parcelFormats: string | null
   outOfZone?: string | null
+  addressUnsaved?: boolean
 }): ConfirmBlockReason[] {
   const out: ConfirmBlockReason[] = []
   if (args.emptyOrder) out.push({ id: 'emptyOrder', key: 'confirmationQueue.emptyOrderHint', fix: null })
   const issues = addressIssues(args.address, { requireDelegation: true })
   if (issues.governorate) out.push({ id: 'governorate', key: 'address.missing.governorate', fix: 'address' })
   else if (issues.delegation) out.push({ id: 'delegation', key: 'address.missing.delegation', fix: 'address' })
-  else if (args.outOfZone) {
+  if (args.addressUnsaved) out.push({ id: 'unsaved', key: 'address.unsavedConfirm', fix: 'address' })
+  else if (!issues.governorate && !issues.delegation && args.outOfZone) {
     out.push({ id: 'outOfZone', key: 'confirmationQueue.block.outOfZone', params: { carrier: args.outOfZone }, fix: 'carrier' })
   }
   if (args.parcelFormats != null) {
@@ -60,6 +62,7 @@ export function resolveConfirmReasonSlot(
     parcelFormats: string | null
     parcelChecking: boolean
     outOfZone?: string | null
+    addressUnsaved?: boolean
   },
 ): {
   reasons: ConfirmBlockReason[]
@@ -73,6 +76,7 @@ export function resolveConfirmReasonSlot(
     address: args.address,
     parcelFormats: args.parcelFormats,
     outOfZone: args.outOfZone,
+    addressUnsaved: args.addressUnsaved,
   })
   const showParcelSkeleton = args.parcelChecking && !args.emptyOrder && args.parcelFormats == null
   const activeRows = reasons.length + (showParcelSkeleton ? 1 : 0)

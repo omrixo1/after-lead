@@ -40,6 +40,10 @@ export const GEO_QUERY_ALIASES: Readonly<Record<string, string>> = {
   kairouane: 'kairouan',
   mannouba: 'manouba',
   'menzel temim': 'menzel temime',
+  slimane: 'soliman',
+  slemane: 'soliman',
+  solimane: 'soliman',
+  sulayman: 'soliman',
   tadhamen: 'ettadhamen',
   // Arabic, glued forms
   'بنعروس': 'بن عروس',

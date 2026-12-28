@@ -48,7 +48,7 @@ function Card(props: {
   save: (patch: Partial<AddressValue>) => Promise<unknown>
   submit: () => void
 }) {
-  const { zoneMissing, onDraftChange, flushAddressDraft } = useConfirmationAddress(order)
+  const { zoneMissing, addressUnsaved, onDraftChange, onUnsavedChange, flushAddressDraft } = useConfirmationAddress(order)
   return (
     <>
       <CustomerAddressBlock
@@ -57,11 +57,12 @@ function Card(props: {
         requireDelegation
         onSave={props.save}
         onDraftChange={onDraftChange}
+        onUnsavedChange={onUnsavedChange}
       />
       <Button
         type="button"
         data-testid="confirm-outcome"
-        disabled={zoneMissing}
+        disabled={zoneMissing || addressUnsaved}
         onClick={async () => {
           if (await flushAddressDraft(order, props.save)) props.submit()
         }}
@@ -114,18 +115,19 @@ describe('confirmation address: the card as the agent sees it decides Confirmer'
     vi.useRealTimers()
   })
 
-  it('pick a place → Confirmer enabled at once, without saving first; the header badge says « Complète »', async () => {
+  it('pick a place → Confirmer stays blocked until Enregistrer; the header says the address is unsaved', async () => {
     const save = vi.fn(async () => undefined)
     const { confirm } = mount(save)
     expect(confirm().disabled).toBe(true)
     expect($('address-status')!.dataset.status).toBe('delegation')
     await pickPlace('la marsa')
-    expect(confirm().disabled).toBe(false)
     expect($('address-status')!.dataset.status).toBe('complete')
+    expect($('address-unsaved')!.textContent).toBe('address.unsaved')
+    expect(confirm().disabled).toBe(true)
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('Confirmer with an unsaved place saves the address first, then sends the outcome', async () => {
+  it('Enregistrer then Confirmer: the address is saved, then the outcome is sent', async () => {
     const calls: string[] = []
     const save = vi.fn(async (patch: Partial<AddressValue>) => {
       calls.push(`save:${JSON.stringify(patch)}`)
@@ -133,21 +135,27 @@ describe('confirmation address: the card as the agent sees it decides Confirmer'
     const { confirm, submit } = mount(save)
     submit.mockImplementation(() => calls.push('outcome'))
     await pickPlace('la marsa')
+    await act(async () => $('address-save')!.click())
+    await wait(0)
+    expect(confirm().disabled).toBe(false)
     await act(async () => confirm().click())
     expect(calls[0]).toMatch(/^save:/)
     expect(calls.at(-1)).toBe('outcome')
     expect(JSON.parse(calls[0].slice(5))).toEqual(expect.objectContaining({ shippingCity: 'La Marsa' }))
   })
 
-  it('a failed address save sends no outcome (the edit stays on the card)', async () => {
+  it('a failed Enregistrer keeps edit mode and sends no outcome', async () => {
     const save = vi.fn(async () => {
       throw new Error('400')
     })
     const { confirm, submit } = mount(save)
     await pickPlace('la marsa')
-    await act(async () => confirm().click())
-    expect(save).toHaveBeenCalledTimes(1)
+    await act(async () => $('address-save')!.click())
+    await wait(0)
+    expect(save).toHaveBeenCalled()
     expect(submit).not.toHaveBeenCalled()
+    expect(confirm().disabled).toBe(true)
     expect($('address-status')!.dataset.status).toBe('complete')
+    expect($('address-deleg-input')).not.toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin } from 'lucide-react'
+import { useMotionEnabled } from '@afterlead/ui'
 import { delegationLabel, governorateLabel } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
@@ -21,6 +22,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
+import { AddressCardMode } from './AddressCardMode'
 import { customerRawText } from './AddressCard'
 import {
   addressIssues,
@@ -69,14 +71,22 @@ function autosizeExact(el: HTMLTextAreaElement) {
   el.style.height = `${Math.max(EXACT_MIN_H, el.scrollHeight)}px`
 }
 
+function overlayOpen(): boolean {
+  return Boolean(
+    document.querySelector('[data-testid="address-search-overlay"]') ||
+      document.querySelector('[role="listbox"]'),
+  )
+}
+
 /**
  * Delivery address card: Gouvernorat → Délégation on one row, then one exact-address textarea.
- * Saves itself 600 ms after the last change. Used on the confirmation screen and in the order drawer Livraison card.
+ * Drafts save themselves 600 ms after the last change. The card returns to the summary only on Enregistrer.
  */
 export function ConfirmationAddressCard({
   value,
   onSave,
   onDraftChange,
+  onUnsavedChange,
   customerRaw,
   carrierAccountId,
   focusSearchRequest = 0,
@@ -91,6 +101,8 @@ export function ConfirmationAddressCard({
   onSave?: (patch: Partial<AddressValue>) => Promise<unknown> | void
   /** Every edit, saved or not: the page checks what the agent sees, not only the saved order. */
   onDraftChange?: (draft: AddressValue) => void
+  /** True while the card is in edit mode and Enregistrer has not been pressed. */
+  onUnsavedChange?: (unsaved: boolean) => void
   customerRaw?: string | null
   /** The order's carrier: coverage + fee of the selected place. */
   carrierAccountId?: string | null
@@ -108,8 +120,9 @@ export function ConfirmationAddressCard({
   const scope = useQueryScope()
   const fieldId = useId()
   const geo = useClientGeo()
+  const motionOn = useMotionEnabled()
   const canEdit = !readOnly && Boolean(onSave)
-  const { draft, setDraft, saving, savedHint, saveNow } = useAddressAutoSave({
+  const { draft, setDraft, saving, savedHint, saveNow, restore } = useAddressAutoSave({
     value,
     onSave: onSave ?? (async () => undefined),
     onDraftChange,
@@ -153,20 +166,36 @@ export function ConfirmationAddressCard({
   const sectionRef = useRef<HTMLElement>(null)
   const exactShown = composeExactAddress(draft)
   const guessedFor = useRef<string | null>(null)
-  const agentTouchedZone = useRef(false)
+  const agentPickedDelegation = useRef(false)
+  const baselineRef = useRef<AddressValue>({ ...value })
+  const wasEditing = useRef(editing)
 
-  // Confident guess from « Le client a écrit »: pre-select gouvernorat + délégation, otherwise leave empty.
+  const showEditor = editing && canEdit
+  const unsaved = showEditor
+
+  // Snapshot the values Annuler restores, the first time this edit session opens.
+  if (showEditor && !wasEditing.current) baselineRef.current = { ...value }
+  wasEditing.current = showEditor
+
+  useEffect(() => {
+    onUnsavedChange?.(unsaved)
+  }, [unsaved, onUnsavedChange])
+
+  // Confident guess from « Le client a écrit ». With a gouvernorat already chosen, only a délégation of that
+  // gouvernorat named in the text is filled — never the first of the list (Beni Khalled).
   useEffect(() => {
     if (!canEdit || !geo || !raw) return
-    if (guessedFor.current === raw) return
+    if (agentPickedDelegation.current) return
     const zone = addressIssues(draft, { requireDelegation: true })
     if (!zone.governorate && !zone.delegation) {
-      guessedFor.current = raw
+      guessedFor.current = `${raw}|${draft.shippingGov}`
       return
     }
-    if (agentTouchedZone.current) return
-    const guess = geo.guessDeliveryZone(raw)
-    guessedFor.current = raw
+    const chosen = zone.governorate ? '' : draft.shippingGov
+    const key = `${raw}|${chosen}`
+    if (guessedFor.current === key) return
+    guessedFor.current = key
+    const guess = geo.guessDeliveryZone(raw, chosen ? { governorate: chosen } : undefined)
     if (!guess) return
     setDraft((d) => ({
       ...d,
@@ -175,8 +204,6 @@ export function ConfirmationAddressCard({
     }))
   }, [canEdit, geo, raw, draft, setDraft])
 
-  const showEditor = editing && canEdit
-
   useEffect(() => {
     if (!editing) return
     const zone = addressIssues(value, { requireDelegation: true })
@@ -184,26 +211,46 @@ export function ConfirmationAddressCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useEffect(() => {
-    if (!focusSearchRequest && !requestOpenEdit) return
-    sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    delegRef.current?.focus()
-  }, [focusSearchRequest, requestOpenEdit])
+    if (!showEditor) return
+    sectionRef.current?.scrollIntoView({ behavior: motionOn ? 'smooth' : 'auto', block: 'nearest' })
+    if (focusSearchRequest || requestOpenEdit) delegRef.current?.focus()
+  }, [showEditor, focusSearchRequest, requestOpenEdit, motionOn])
 
   useLayoutEffect(() => {
     if (!showEditor || !streetRef.current) return
     autosizeExact(streetRef.current)
   }, [exactShown, showEditor])
 
-  /** Focus left the card: save now and, once complete, fold to one line. */
+  async function commitEdit() {
+    const ok = await saveNow()
+    if (!ok) return
+    setEditing(false)
+  }
+
+  async function cancelEdit() {
+    agentPickedDelegation.current = false
+    guessedFor.current = null
+    const ok = await restore(baselineRef.current)
+    if (!ok) return
+    setEditing(false)
+  }
+
+  /** Blur still flushes the draft; the card stays in edit until Enregistrer or Annuler. */
   function onCardBlur(e: FocusEvent<HTMLElement>) {
     const next = e.relatedTarget as Node | null
     if (next && e.currentTarget.contains(next)) return
     if (next && (next as HTMLElement).closest?.('[data-testid="address-search-overlay"]')) return
     void saveNow()
-    if (!issues.incomplete) setEditing(false)
   }
 
   const onCardKeyDown = (e: KeyboardEvent) => {
+    if (!showEditor) return
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault()
+      e.stopPropagation()
+      void commitEdit()
+      return
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       e.stopPropagation()
@@ -211,14 +258,20 @@ export function ConfirmationAddressCard({
     }
   }
 
-  /** Esc leaves the exact-address field (Enter inserts a new line). */
-  const onExactKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Escape') {
+  useEffect(() => {
+    if (!showEditor) return
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (overlayOpen()) return
       e.preventDefault()
       e.stopPropagation()
-      e.currentTarget.blur()
+      void cancelEdit()
     }
-  }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+    // cancelEdit closes over the current baseline and restore.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showEditor, restore])
 
   const statusBadge = issues.governorate ? (
     <Badge variant="caution" data-testid="address-status" data-status="governorate">
@@ -237,6 +290,16 @@ export function ConfirmationAddressCard({
   const zone = zoneLine(draft, locale)
   const streetLine = composeExactAddress(draft)
   const missingRing = 'border-caution-strong ring-2 ring-caution-soft dark:border-caution-strong'
+  const actions = (
+    <div className="flex items-center justify-end gap-2">
+      <Button type="button" variant="ghost" size="sm" data-testid="address-cancel" onClick={() => void cancelEdit()}>
+        {t('address.cancel')}
+      </Button>
+      <Button type="button" size="sm" data-testid="address-save" onClick={() => void commitEdit()}>
+        {t('address.save')}
+      </Button>
+    </div>
+  )
 
   return (
     <section
@@ -244,6 +307,7 @@ export function ConfirmationAddressCard({
       data-testid="address-card"
       data-incomplete={issues.incomplete || undefined}
       data-editing={showEditor || undefined}
+      data-unsaved={unsaved || undefined}
       className={cn(
         hideChrome ? 'p-0' : 'rounded-[var(--radius-lg)] border-0 bg-card p-4 shadow-card',
         className,
@@ -252,8 +316,13 @@ export function ConfirmationAddressCard({
       onKeyDown={onCardKeyDown}
     >
       {hideChrome ? null : (
-        <div className="mb-3 flex min-h-7 items-center gap-2">
+        <div className="mb-3 flex min-h-7 flex-wrap items-center gap-2">
           <h3 className="text-call-title text-foreground">{t('address.title')}</h3>
+          {unsaved ? (
+            <span data-testid="address-unsaved" className="text-body-sm text-caution-strong">
+              {t('address.unsaved')}
+            </span>
+          ) : null}
           <span className="ms-auto" />
           {statusBadge}
           {!showEditor && canEdit && !hideInlineEditButton ? (
@@ -264,6 +333,7 @@ export function ConfirmationAddressCard({
               className="h-7 px-2.5"
               data-testid="address-edit"
               onClick={() => {
+                baselineRef.current = { ...draft }
                 setEditing(true)
                 window.setTimeout(() => delegRef.current?.focus(), 0)
               }}
@@ -274,124 +344,134 @@ export function ConfirmationAddressCard({
         </div>
       )}
 
-      {!showEditor ? (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-start gap-2.5 text-call-action font-normal" data-testid="address-summary" dir="auto">
-            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill text-content-secondary" aria-hidden>
-              <MapPin className="size-4" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-foreground">{zone}</p>
-              {streetLine ? <p className="mt-0.5 break-words text-body-md text-content-secondary">{streetLine}</p> : null}
-              <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2">
-                <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
-                <OutOfZoneChip coverage={placeCoverage} />
+      {hideChrome && unsaved ? (
+        <p data-testid="address-unsaved" className="mb-2 text-body-sm text-caution-strong">
+          {t('address.unsaved')}
+        </p>
+      ) : null}
+
+      <AddressCardMode mode={showEditor ? 'edit' : 'summary'}>
+        {!showEditor ? (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-start gap-2.5 text-call-action font-normal" data-testid="address-summary" dir="auto">
+              <span className="grid size-7 shrink-0 place-items-center rounded-md bg-fill text-content-secondary" aria-hidden>
+                <MapPin className="size-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-foreground">{zone}</p>
+                {streetLine ? <p className="mt-0.5 break-words text-body-md text-content-secondary">{streetLine}</p> : null}
+                <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2">
+                  <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
+                  <OutOfZoneChip coverage={placeCoverage} />
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          {raw ? (
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {raw ? (
+              <p
+                data-testid="address-said"
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-xl bg-surface-2 px-3 py-2 text-body-md"
+              >
+                <span className="shrink-0 text-body-sm text-content-secondary">{t('address.customerWrote')}</span>
+                <span className="min-w-0 whitespace-pre-wrap break-words font-medium text-foreground" dir="auto">
+                  « {raw} »
+                </span>
+              </p>
+            ) : null}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="grid min-w-0 gap-1">
+                <span className="text-body-sm font-medium text-content-secondary">{t('address.governorate')}</span>
+                <div data-testid="address-gov">
+                  <GovernorateCombobox
+                    id={`${fieldId}-gov`}
+                    value={draft.shippingGov}
+                    invalid={issues.governorate}
+                    onChange={(nextGov) => {
+                      agentPickedDelegation.current = false
+                      guessedFor.current = null
+                      setDraft((d) => ({
+                        ...d,
+                        shippingGov: nextGov,
+                        shippingCity: '',
+                        shippingLocality: '',
+                        shippingZip: '',
+                      }))
+                    }}
+                  />
+                </div>
+              </label>
+              <label className="grid min-w-0 gap-1">
+                <span className="text-body-sm font-medium text-content-secondary">{t('address.delegation')}</span>
+                <div data-testid="address-deleg" className={zoneMissing ? missingRing + ' rounded-xl' : undefined}>
+                  <DelegationCombobox
+                    ref={delegRef}
+                    id={`${fieldId}-deleg`}
+                    governorate={draft.shippingGov}
+                    value={draft.shippingCity}
+                    invalid={issues.delegation}
+                    allowAnyGovernorate
+                    overlay
+                    hint="D"
+                    onChange={(name) => {
+                      agentPickedDelegation.current = true
+                      setDraft((d) => ({ ...d, shippingCity: name, shippingLocality: '', shippingZip: d.shippingZip }))
+                    }}
+                    onPick={(d) => {
+                      agentPickedDelegation.current = true
+                      setDraft((prev) => ({
+                        ...prev,
+                        shippingGov: d.governorate,
+                        shippingCity: d.name,
+                        shippingLocality: '',
+                        shippingZip: '',
+                      }))
+                    }}
+                  />
+                </div>
+              </label>
+            </div>
+
+            <div className="flex min-h-5 flex-wrap items-center gap-2">
+              <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
+              <OutOfZoneChip coverage={placeCoverage} />
+            </div>
+
+            <label className="grid gap-1">
+              <span className="text-body-sm font-medium text-content-secondary">{t('address.exact')}</span>
+              <Textarea
+                ref={streetRef}
+                data-testid="address-street"
+                rows={2}
+                value={exactShown}
+                placeholder={t('address.exactHint')}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, shippingAddress: e.target.value, shippingLandmark: '' }))
+                }
+                onInput={(e) => autosizeExact(e.currentTarget)}
+                dir="auto"
+                className="min-h-16 resize-none overflow-hidden text-call-action font-normal"
+              />
+            </label>
+
             <p
-              data-testid="address-said"
-              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-xl bg-surface-2 px-3 py-2 text-body-md"
+              data-testid="address-save-hint"
+              aria-live="polite"
+              className={cn(
+                'min-h-[18px] text-body-sm transition-opacity duration-150',
+                saving || savedHint ? 'opacity-100' : 'opacity-0',
+                saving ? 'text-content-secondary' : 'text-success-strong',
+              )}
             >
-              <span className="shrink-0 text-body-sm text-content-secondary">{t('address.customerWrote')}</span>
-              <span className="min-w-0 whitespace-pre-wrap break-words font-medium text-foreground" dir="auto">
-                « {raw} »
-              </span>
+              {saving ? t('address.saving') : savedHint ? t('address.autoSaved') : null}
             </p>
-          ) : null}
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <label className="grid min-w-0 gap-1">
-              <span className="text-body-sm font-medium text-content-secondary">{t('address.governorate')}</span>
-              <div data-testid="address-gov">
-                <GovernorateCombobox
-                  id={`${fieldId}-gov`}
-                  value={draft.shippingGov}
-                  invalid={issues.governorate}
-                  onChange={(nextGov) => {
-                    agentTouchedZone.current = true
-                    setDraft((d) => ({
-                      ...d,
-                      shippingGov: nextGov,
-                      shippingCity: '',
-                      shippingLocality: '',
-                      shippingZip: '',
-                    }))
-                  }}
-                />
-              </div>
-            </label>
-            <label className="grid min-w-0 gap-1">
-              <span className="text-body-sm font-medium text-content-secondary">{t('address.delegation')}</span>
-              <div data-testid="address-deleg" className={zoneMissing ? missingRing + ' rounded-xl' : undefined}>
-                <DelegationCombobox
-                  ref={delegRef}
-                  id={`${fieldId}-deleg`}
-                  governorate={draft.shippingGov}
-                  value={draft.shippingCity}
-                  invalid={issues.delegation}
-                  allowAnyGovernorate
-                  overlay
-                  hint="D"
-                  onChange={(name) => {
-                    agentTouchedZone.current = true
-                    setDraft((d) => ({ ...d, shippingCity: name, shippingLocality: '', shippingZip: d.shippingZip }))
-                  }}
-                  onPick={(d) => {
-                    agentTouchedZone.current = true
-                    setDraft((prev) => ({
-                      ...prev,
-                      shippingGov: d.governorate,
-                      shippingCity: d.name,
-                      shippingLocality: '',
-                      shippingZip: '',
-                    }))
-                  }}
-                />
-              </div>
-            </label>
+            {actions}
           </div>
-
-          <div className="flex min-h-5 flex-wrap items-center gap-2">
-            <DeliveryFeeLine coverage={placeCoverage} carrier={carrier} />
-            <OutOfZoneChip coverage={placeCoverage} />
-          </div>
-
-          <label className="grid gap-1">
-            <span className="text-body-sm font-medium text-content-secondary">{t('address.exact')}</span>
-            <Textarea
-              ref={streetRef}
-              data-testid="address-street"
-              rows={2}
-              value={exactShown}
-              placeholder={t('address.exactHint')}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, shippingAddress: e.target.value, shippingLandmark: '' }))
-              }
-              onKeyDown={onExactKeyDown}
-              onInput={(e) => autosizeExact(e.currentTarget)}
-              dir="auto"
-              className="min-h-16 resize-none overflow-hidden text-call-action font-normal"
-            />
-          </label>
-
-          <p
-            data-testid="address-save-hint"
-            aria-live="polite"
-            className={cn(
-              'min-h-[18px] text-body-sm transition-opacity duration-150',
-              saving || savedHint ? 'opacity-100' : 'opacity-0',
-              saving ? 'text-content-secondary' : 'text-success-strong',
-            )}
-          >
-            {saving ? t('address.saving') : savedHint ? t('address.autoSaved') : null}
-          </p>
-        </div>
-      )}
+        )}
+      </AddressCardMode>
     </section>
   )
 }

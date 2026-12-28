@@ -8,7 +8,10 @@ export type ClientGeo = {
     q: string,
     opts?: { governorate?: string | null; limit?: number },
   ) => Array<{ name: string; ar: string; governorate: string; matchedLocality: string | null }>
-  guessDeliveryZone: (q: string) => { governorate: string; delegation: string } | null
+  guessDeliveryZone: (
+    q: string,
+    opts?: { governorate?: string | null },
+  ) => { governorate: string; delegation: string } | null
   localitiesOf: (
     governorate: string,
     delegation: string,

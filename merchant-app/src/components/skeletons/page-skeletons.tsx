@@ -426,8 +426,8 @@ export function ConfirmationQueueSkeleton() {
         <Field className="h-8 w-20" />
         <Field className="h-8 w-28" />
       </div>
-      <div className="grid min-h-0 flex-1 gap-[10px] p-3 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="flex flex-col gap-[10px]">
+      <div className="grid min-h-0 flex-1 gap-[10px] overflow-hidden p-3 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[minmax(0,1fr)]">
+        <div className="flex min-h-0 flex-col gap-[10px] overflow-y-auto">
           <Card className="space-y-2 rounded-[12px] px-[14px] py-[12px]">
             <SkeletonBar value width={160} />
             <SkeletonBar width={240} />
@@ -475,7 +475,7 @@ export function ConfirmationQueueSkeleton() {
             </div>
           </Card>
         </div>
-        <div className="flex flex-col gap-[10px]">
+        <div className="flex min-h-0 flex-col gap-[10px] overflow-y-auto">
           <Card className="space-y-3 rounded-[12px] px-[14px] py-[12px]">
             <SkeletonBar width={64} />
             <SkeletonBar value width={176} />
