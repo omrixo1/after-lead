@@ -35,6 +35,7 @@ import {
   type LeadPreviewBucket,
   type LeadPreviewRow,
 } from '@/lib/lead-import-api'
+import { tunisToday } from '@/lib/tunis-day'
 import { useQueryScope } from '@/lib/use-query-scope'
 
 const FILTERS: LeadPreviewBucket[] = ['valid', 'fileDuplicate', 'existingDuplicate', 'blacklist', 'invalid']
@@ -44,6 +45,11 @@ const FILTER_KEY: Record<LeadPreviewBucket, MessageKey> = {
   existingDuplicate: 'leads.filter.existingDuplicate',
   blacklist: 'leads.filter.blacklist',
   invalid: 'leads.filter.invalid',
+}
+
+function campaignDate(): string {
+  const [year, month, day] = tunisToday().split('-')
+  return `${day}/${month}/${year}`
 }
 
 function parsePaste(text: string): LeadImportRowInput[] {
@@ -75,6 +81,7 @@ export function ImportLeadsDialog({
   onDone: () => void
 }) {
   const { t, locale } = useI18n()
+  const defaultCampaign = t('leads.campaignToday', { date: campaignDate() })
   const scope = useQueryScope()
   const boutiquesQ = useBoutiquesQuery(token, scope)
   const shops = boutiquesQ.data?.items ?? []
@@ -86,7 +93,8 @@ export function ImportLeadsDialog({
   const [filter, setFilter] = useState<LeadPreviewBucket>('valid')
   const [importDuplicates, setImportDuplicates] = useState(false)
   const [boutiqueId, setBoutiqueId] = useState('')
-  const [label, setLabel] = useState('')
+  const [label, setLabel] = useState(defaultCampaign)
+  const [campaignInvalid, setCampaignInvalid] = useState(false)
   const [defaultProduct, setDefaultProduct] = useState('')
   const [priority, setPriority] = useState<'before' | 'after' | 'mixed'>('mixed')
   const [busy, setBusy] = useState(false)
@@ -103,6 +111,12 @@ export function ImportLeadsDialog({
     const body = err && typeof err === 'object' && 'body' in err ? (err as { body?: unknown }).body : err
     setError(apiMessageText(body as never, locale, t, err instanceof Error ? err.message : t('common.error')))
   }
+
+  useEffect(() => {
+    if (!open) return
+    setLabel(defaultCampaign)
+    setCampaignInvalid(false)
+  }, [open, defaultCampaign])
 
   useEffect(() => {
     if (!open || !token) return
@@ -228,6 +242,16 @@ export function ImportLeadsDialog({
     }
   }
 
+  const importCount = !rows
+    ? 0
+    : rows.filter((r) => r.bucket === 'valid' || (importDuplicates && (r.bucket === 'fileDuplicate' || r.bucket === 'existingDuplicate'))).length
+  const missing: MessageKey[] = []
+  if (!rows) missing.push('leads.missing.preview')
+  if (!boutiqueId) missing.push('leads.missing.boutique')
+  if (!label.trim()) missing.push('leads.missing.campaign')
+  const importBlocked = busy || missing.length > 0
+  const importLabel = importCount === 1 ? t('leads.startCountOne') : t('leads.startCount', { n: importCount })
+
   const visible = (rows ?? []).filter((r) => r.bucket === filter)
   const columns: DataTableColumn<LeadPreviewRow>[] = [
     { id: 'phone', header: t('leads.col.phone'), cell: (r) => r.phone ?? r.phoneRaw },
@@ -297,8 +321,18 @@ export function ImportLeadsDialog({
               </Select>
             </label>
             <label className="flex flex-col gap-1 text-body-sm">
-              {t('leads.campaign')}
-              <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('leads.campaignHint')} />
+              {t('leads.campaignRequired')}
+              <Input
+                id="lead-campaign"
+                value={label}
+                aria-invalid={campaignInvalid || undefined}
+                onChange={(e) => {
+                  setLabel(e.target.value)
+                  if (e.target.value.trim()) setCampaignInvalid(false)
+                }}
+                placeholder={t('leads.campaignHint')}
+              />
+              {campaignInvalid ? <span className="text-body-xs text-danger">{t('leads.campaignMissing')}</span> : null}
             </label>
             <label className="flex flex-col gap-1 text-body-sm">
               {t('leads.defaultProduct')}
@@ -364,9 +398,25 @@ export function ImportLeadsDialog({
           <Button type="button" variant="secondary" disabled={busy || inputRows.length === 0} onClick={() => void runPreview()}>
             {t('leads.preview')}
           </Button>
-          <Button type="button" disabled={busy || !rows || !boutiqueId || !label.trim()} onClick={() => void runImport()}>
-            {t('leads.start')}
-          </Button>
+          <span
+            className="inline-flex"
+            onClick={() => {
+              if (!importBlocked || busy || label.trim()) return
+              setCampaignInvalid(true)
+              document.getElementById('lead-campaign')?.focus()
+            }}
+          >
+            <Button
+              type="button"
+              disabled={importBlocked}
+              disabledReason={
+                missing.length ? t('leads.missingList', { items: missing.map((key) => t(key)).join(' / ') }) : undefined
+              }
+              onClick={() => void runImport()}
+            >
+              {importLabel}
+            </Button>
+          </span>
         </ModalFooter>
       </ModalContent>
     </Modal>
