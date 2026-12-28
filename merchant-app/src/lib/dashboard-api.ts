@@ -68,7 +68,7 @@ export type DashboardSeriesPoint = {
   awaitingStock?: number
   cancelled: number
   delivered: number
-  returned?: number
+  returned: number
   other: number
   revenue: number
   toCollect: number

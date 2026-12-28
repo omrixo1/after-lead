@@ -3,6 +3,9 @@ import { memo, useId, useMemo, type CSSProperties } from 'react'
 import { CHART_COMPARE, CHART_MOTION, CHART_THEME } from '@/components/charts/chart-tokens'
 import { clearWillChangeOnEnd, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
+/** `null` is a gap (no point / rate undefined), not a zero. */
+export type SparkValue = number | null
+
 /**
  * Mini sparkline §8: display 80×24, viewBox 2×, curveMonotoneX, 1.75 px non-scaling stroke.
  * `openEnd`: the last bucket is still in progress, so its segment is drawn dotted.
@@ -18,8 +21,8 @@ function SparklineView({
   revealKey = 0,
   className,
 }: {
-  values: number[]
-  compare?: number[]
+  values: SparkValue[]
+  compare?: SparkValue[]
   color?: string
   width?: number
   height?: number
@@ -130,30 +133,44 @@ type SparkLayout = {
   singleDot: { x: number; y: number } | null
 }
 
+type SparkPt = [number, number]
+
+function isSparkNum(v: SparkValue | undefined): v is number {
+  return v != null && Number.isFinite(v)
+}
+
+function definedPts(pts: Array<SparkPt | null>): SparkPt[] {
+  return pts.filter((p): p is SparkPt => p != null)
+}
+
 function buildSparkPaths(
-  values: number[],
-  compare: number[] | undefined,
+  values: SparkValue[],
+  compare: SparkValue[] | undefined,
   width: number,
   height: number,
   openEnd: boolean,
 ): SparkLayout | null {
   if (!values.length) return null
   const scale = sparkScale(values, compare)
+  if (!scale) return null
   const pts = toPoints(values, width, height, scale)
-  if (!pts.length) return null
+  const defined = definedPts(pts)
+  if (!defined.length) return null
 
-  const lineGen = d3Line<[number, number]>()
-    .x((d) => d[0])
-    .y((d) => d[1])
+  const lineGen = d3Line<SparkPt | null>()
+    .defined((d): d is SparkPt => d != null)
+    .x((d) => d![0])
+    .y((d) => d![1])
     .curve(curveMonotoneX)
-  const areaGen = d3Area<[number, number]>()
-    .x((d) => d[0])
+  const areaGen = d3Area<SparkPt | null>()
+    .defined((d): d is SparkPt => d != null)
+    .x((d) => d![0])
     .y0(height - 1)
-    .y1((d) => d[1])
+    .y1((d) => d![1])
     .curve(curveMonotoneX)
 
-  if (pts.length === 1) {
-    const [x, y] = pts[0]!
+  if (values.length === 1 && defined.length === 1) {
+    const [x, y] = defined[0]!
     return {
       solidPath: `M0,${y.toFixed(2)} L${width},${y.toFixed(2)}`,
       openPath: null,
@@ -163,16 +180,27 @@ function buildSparkPaths(
     }
   }
 
+  if (defined.length === 1) {
+    return {
+      solidPath: null,
+      openPath: null,
+      comparePath: null,
+      areaPath: null,
+      singleDot: { x: defined[0]![0], y: defined[0]![1] },
+    }
+  }
+
   const split = openEnd && pts.length > 2
   const solid = split ? pts.slice(0, -1) : pts
   const open = split ? pts.slice(-2) : null
   const comparePts = compare?.length ? toPoints(compare, width, height, scale) : null
+  const solidDefined = definedPts(solid)
 
   return {
-    solidPath: lineGen(solid),
-    openPath: open ? lineGen(open) : null,
-    comparePath: comparePts && comparePts.length >= 2 ? lineGen(comparePts) : null,
-    areaPath: areaGen(solid),
+    solidPath: solidDefined.length ? lineGen(solid) : null,
+    openPath: open && definedPts(open).length ? lineGen(open) : null,
+    comparePath: comparePts && definedPts(comparePts).length >= 2 ? lineGen(comparePts) : null,
+    areaPath: solidDefined.length ? areaGen(solid) : null,
     singleDot: null,
   }
 }
@@ -180,8 +208,9 @@ function buildSparkPaths(
 type SparkScale = { min: number; max: number }
 
 /** Shared y-scale: domain max × 1.15 and ~3 px inset so the stroke (and dashed compare) stay inside. */
-function sparkScale(values: number[], compare?: number[]): SparkScale {
-  const all = compare?.length ? [...values, ...compare] : values
+function sparkScale(values: SparkValue[], compare?: SparkValue[]): SparkScale | null {
+  const all = (compare?.length ? [...values, ...compare] : values).filter(isSparkNum)
+  if (!all.length) return null
   const min = Math.min(...all)
   const rawMax = Math.max(...all)
   const max = rawMax === min ? rawMax + 1 : min + (rawMax - min) * 1.15
@@ -189,23 +218,24 @@ function sparkScale(values: number[], compare?: number[]): SparkScale {
 }
 
 function toPoints(
-  values: number[],
+  values: SparkValue[],
   width: number,
   height: number,
   scale: SparkScale,
-): Array<[number, number]> {
+): Array<SparkPt | null> {
   if (!values.length) return []
   const span = scale.max - scale.min || 1
   // ViewBox is 2× the 28 px slot → 6 units ≈ 3 px.
   const padY = 6
   const padX = 2
   const innerH = height - padY * 2
+  const yOf = (v: number) => padY + innerH - ((v - scale.min) / span) * innerH
   if (values.length === 1) {
-    const y = padY + innerH - ((values[0]! - scale.min) / span) * innerH
-    return [[width / 2, y]]
+    const v = values[0]
+    return isSparkNum(v) ? [[width / 2, yOf(v)]] : [null]
   }
   const step = (width - padX * 2) / (values.length - 1)
-  return values.map((v, i) => [padX + i * step, padY + innerH - ((v - scale.min) / span) * innerH])
+  return values.map((v, i) => (isSparkNum(v) ? [padX + i * step, yOf(v)] : null))
 }
 
 /** Memoised: a parent re-render with the same data does not re-render Recharts. */

@@ -30,17 +30,18 @@ export type KpiStripItem = {
   deltaInvert?: boolean
   /** Neutral secondary figure on the value line (e.g. the COD behind a count). */
   meta?: string | null
-  sparkline?: number[]
-  compareSparkline?: number[]
+  sparkline?: Array<number | null>
+  compareSparkline?: Array<number | null>
   /** The last sparkline bucket is still in progress (drawn dotted). */
   sparklineOpenEnd?: boolean
   onClick?: () => void
   active?: boolean
 }
 
-function sparklineHasSignal(values: number[] | undefined): boolean {
-  if (!values || values.length <= 1) return false
-  return values.some((v) => v !== 0)
+/** Draw when at least one finite point exists. All zeros → flat baseline. All gaps → hide. */
+function sparklineDrawable(values: Array<number | null> | undefined): boolean {
+  if (!values?.length) return false
+  return values.some((v) => v != null && Number.isFinite(v))
 }
 
 function formatDelta(
@@ -242,13 +243,13 @@ function KpiStripView({
               </div>
               {/* Sparkline sits in its own 72×28 slot and never overlaps the value / delta.
                   Hidden when the strip is narrower than 1280px. */}
-              {stripWide && (sparklineHasSignal(item.sparkline) || (loading && item.sparkline != null)) ? (
+              {stripWide && (sparklineDrawable(item.sparkline) || (loading && item.sparkline != null)) ? (
                 <div
                   data-kpi-spark=""
                   className="flex h-7 w-[72px] max-h-7 max-w-[72px] shrink-0 items-end justify-end overflow-visible"
                 >
                   <ValueShimmer loading={loading}>
-                    {sparklineHasSignal(item.sparkline) ? (
+                    {sparklineDrawable(item.sparkline) ? (
                       <Sparkline
                         values={item.sparkline!}
                         compare={item.compareSparkline}

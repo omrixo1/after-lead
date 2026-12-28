@@ -191,4 +191,27 @@ describe('Sparkline', () => {
     // Area fill + monotone stroke.
     expect(host.querySelectorAll('path').length).toBeGreaterThanOrEqual(1)
   })
+
+  it('draws a flat baseline when every bucket is 0', () => {
+    render(<Sparkline values={[0, 0, 0]} />)
+    flushPaintGate()
+    const stroke = [...host.querySelectorAll('path')].find((p) => p.getAttribute('stroke'))
+    const d = stroke?.getAttribute('d') ?? ''
+    expect(d).toMatch(/^M/)
+    // Monotone cubics: every Y in the path sits on the same baseline.
+    const ys = [...d.matchAll(/[MLC][^MLCZ]*/gi)].flatMap((seg) => {
+      const nums = [...seg[0].matchAll(/-?\d+(?:\.\d+)?/g)].map((m) => Number(m[0]))
+      return nums.filter((_, i) => i % 2 === 1)
+    })
+    expect(ys.length).toBeGreaterThan(1)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.05)
+  })
+
+  it('treats null as a gap, not a zero', () => {
+    render(<Sparkline values={[80, null, 80]} />)
+    flushPaintGate()
+    const stroke = [...host.querySelectorAll('path')].find((p) => p.getAttribute('stroke') && !p.getAttribute('stroke-dasharray'))
+    const d = stroke?.getAttribute('d') ?? ''
+    expect(d.match(/M/g)?.length).toBeGreaterThan(1)
+  })
 })

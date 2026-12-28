@@ -175,6 +175,10 @@ import {
   type OrderFlag,
 } from '@/pages/orders/order-list-cells'
 import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
+import {
+  ordersKpiSparkValues,
+  type OrdersKpiCardKey,
+} from '@/pages/orders/orders-kpi-spark'
 import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { splitLineTitle } from '@/lib/variant-display'
@@ -5298,10 +5302,9 @@ export function OrdersRichPage() {
       // `period.to` is "now": when the series reaches it, its last bucket is still in progress.
       return { series: seriesRaw.slice(0, n), openEnd: n === upToNow }
     })()
-    const spark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
-      series.map((p) => Number(p[key] ?? 0))
-    const compareSpark = (key: 'orders' | 'pending' | 'confirmed' | 'delivered' | 'cancelled') =>
-      compare.map((p) => Number(p[key] ?? 0))
+    const spark = (card: OrdersKpiCardKey) => ordersKpiSparkValues(series, card)
+    const compareSpark = (card: OrdersKpiCardKey) =>
+      compare.length ? ordersKpiSparkValues(compare, card) : undefined
     const tooltipKey =
       kpiPeriod === 'today'
         ? 'orders.kpi.deltaTooltip.today'
@@ -5326,8 +5329,8 @@ export function OrdersRichPage() {
         value: kpis?.orders.value ?? 0,
         delta: kpis?.orders.delta ?? null,
         deltaTooltip: tip(kpis?.orders.value ?? 0, kpis?.orders.previous),
-        sparkline: spark('orders'),
-        compareSparkline: compareSpark('orders'),
+        sparkline: spark('all'),
+        compareSparkline: compareSpark('all'),
         sparklineOpenEnd: openEnd,
       },
       {
@@ -5351,8 +5354,8 @@ export function OrdersRichPage() {
           rates?.confirmation.value != null && rates.confirmation.previous != null
             ? tip(rates.confirmation.value, rates.confirmation.previous)
             : undefined,
-        sparkline: spark('confirmed'),
-        compareSparkline: compareSpark('confirmed'),
+        sparkline: spark('confirmationRate'),
+        compareSparkline: compareSpark('confirmationRate'),
         sparklineOpenEnd: openEnd,
       },
       {
@@ -5374,8 +5377,8 @@ export function OrdersRichPage() {
         delta: kpis?.returned.delta ?? null,
         deltaTooltip: tip(kpis?.returned.value ?? 0, kpis?.returned.previous),
         deltaInvert: true,
-        sparkline: spark('cancelled'),
-        compareSparkline: compareSpark('cancelled'),
+        sparkline: spark('returns'),
+        compareSparkline: compareSpark('returns'),
         sparklineOpenEnd: openEnd,
       },
     ]
