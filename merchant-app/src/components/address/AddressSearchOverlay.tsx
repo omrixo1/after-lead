@@ -48,6 +48,6 @@ export function AddressSearchOverlay({
     >
       {children}
     </div>,
-    anchorRef.current?.closest('[role="dialog"]') ?? document.body,
+    anchorRef.current?.closest('[data-slot="dialog-content"], [data-slot="sheet-content"]') ?? document.body,
   )
 }
