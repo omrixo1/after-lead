@@ -25,6 +25,10 @@ Data copy lots → manifests. Parked (data risk / needs review).
 
 Tenant archive columns. Parked until product OK.
 
+### `20261228220000_upsell_points_aov_tiers`
+
+Adds `UpsellPointsMethod.AOV_TIERS` and `UpsellPointsRuleSet.aovTiers` (JSONB, default `[]`). `AMOUNT` stays in the enum. Parked until product OK. No app code uses the new column until this SQL is applied.
+
 
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
