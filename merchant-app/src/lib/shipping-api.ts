@@ -601,6 +601,13 @@ export function announcePrintedBatch(count: number) {
   })
 }
 
+export async function retryIntigoCreate(token: string, orderId: string) {
+  return apiFetch<{ ok: true }>(`/shipping/orders/${encodeURIComponent(orderId)}/intigo-retry`, {
+    token,
+    method: 'POST',
+  })
+}
+
 export async function markLabelsPrinted(token: string, orderIds: string[]): Promise<MarkPrintedResult> {
   const ids = [...new Set(orderIds.filter(Boolean))]
   if (!ids.length) return { updated: 0 }

@@ -10,6 +10,7 @@ type OrderRow = {
   carrier: string | null
   trackingNumber: string | null
   shipmentSyncedAt: Date | null
+  shipmentLastError: string | null
   carrierAccount: { id: string; carrierKey: string } | null
   status: string
   cancelled: boolean
@@ -17,22 +18,23 @@ type OrderRow = {
   labelVersion: number
 }
 
-function makePrintSvc(opts?: { createOk?: boolean; labelFails?: boolean }) {
+function makePrintSvc(opts?: { nid?: string | null; lastError?: string | null; labelFails?: boolean }) {
+  const nid = opts?.nid === undefined ? 'NID9001' : opts.nid
   const order: OrderRow = {
     id: 'o-intigo',
     externalNumber: '#9001',
     assignedCarrierAccountId: 'acc-intigo',
-    carrierAccountId: null,
-    carrier: null,
-    trackingNumber: null,
-    shipmentSyncedAt: null,
-    carrierAccount: null,
+    carrierAccountId: nid ? 'acc-intigo' : null,
+    carrier: nid ? 'intigo' : null,
+    trackingNumber: nid,
+    shipmentSyncedAt: nid ? new Date() : null,
+    shipmentLastError: opts?.lastError ?? null,
+    carrierAccount: nid ? { id: 'acc-intigo', carrierKey: 'intigo' } : null,
     status: 'CONFIRMED',
     cancelled: false,
     labelPrintedAt: null,
     labelVersion: 1,
   }
-  const createOk = opts?.createOk !== false
   const prisma = {
     order: {
       findMany: jest.fn(async () => [{ ...order }]),
@@ -52,18 +54,9 @@ function makePrintSvc(opts?: { createOk?: boolean; labelFails?: boolean }) {
   }
   const intigo = {
     createParcelsForOrders: jest.fn(async () => {
-      const outcomes = new Map()
-      outcomes.set(order.id, createOk ? { ok: true, trackingNumber: 'NID9001' } : { ok: false, error: 'solde insuffisant' })
-      return outcomes
+      throw new Error('print must not create the Intigo parcel')
     }),
-    persistCreateOutcome: jest.fn(async () => {
-      if (!createOk) return
-      order.trackingNumber = 'NID9001'
-      order.carrier = 'intigo'
-      order.carrierAccountId = 'acc-intigo'
-      order.carrierAccount = { id: 'acc-intigo', carrierKey: 'intigo' }
-      order.shipmentSyncedAt = new Date()
-    }),
+    persistCreateOutcome: jest.fn(async () => undefined),
   }
   const intigoActions = {
     labelHtml: jest.fn(async () => {
@@ -93,15 +86,15 @@ function makePrintSvc(opts?: { createOk?: boolean; labelFails?: boolean }) {
   )
   jest.spyOn(svc, 'markPrinted').mockResolvedValue({ updated: 1, batch: null })
   jest.spyOn(svc, 'pickingListPdf').mockResolvedValue(Buffer.from('%PDF-pick'))
-  return { svc, labels, intigo, intigoActions, order }
+  return { svc, labels, intigo, intigoActions, order, prisma }
 }
 
 describe('Intigo print paths use the signed bordereau', () => {
-  it('createLabelsPrintJob requests the bordereau and does not render an After Lead label', async () => {
+  it('createLabelsPrintJob requests the bordereau and does not create or render an After Lead label', async () => {
     const { svc, labels, intigo, intigoActions } = makePrintSvc()
     const job = await svc.createLabelsPrintJob('t1', ['o-intigo'])
     expect(job).toMatchObject({ kind: 'carrier_html', html: '<html>bordereau</html>', count: 1 })
-    expect(intigo.createParcelsForOrders).toHaveBeenCalled()
+    expect(intigo.createParcelsForOrders).not.toHaveBeenCalled()
     expect(intigoActions.labelHtml).toHaveBeenCalledWith('t1', ['o-intigo'])
     expect(labels.renderLabelsPdf).not.toHaveBeenCalled()
   })
@@ -141,17 +134,51 @@ describe('Intigo print paths use the signed bordereau', () => {
     expect(labels.renderLabelsPdf).not.toHaveBeenCalled()
   })
 
-  it('prints nothing and does not fall back when Intigo create fails', async () => {
-    const { svc, labels, intigoActions } = makePrintSvc({ createOk: false })
+  it('prints nothing when the order has no NID yet (create still running or failed)', async () => {
+    const { svc, labels, intigo, intigoActions } = makePrintSvc({ nid: null, lastError: 'solde insuffisant' })
     await expect(svc.printLabelsPdf('t1', ['o-intigo'], 'u1')).rejects.toBeInstanceOf(BadRequestException)
+    expect(intigo.createParcelsForOrders).not.toHaveBeenCalled()
     expect(intigoActions.labelHtml).not.toHaveBeenCalled()
     expect(labels.renderLabelsPdf).not.toHaveBeenCalled()
     expect(labels.renderCarrierHtmlPdf).not.toHaveBeenCalled()
+    expect(svc.markPrinted).not.toHaveBeenCalled()
   })
 
-  it('prints nothing when the signed bordereau cannot be fetched', async () => {
-    const { svc, labels } = makePrintSvc({ labelFails: true })
-    await expect(svc.createLabelsPrintJob('t1', ['o-intigo'])).rejects.toBeInstanceOf(BadRequestException)
+  it('prints nothing and does not mark printed when the signed bordereau cannot be fetched', async () => {
+    const { svc, labels, prisma } = makePrintSvc({ labelFails: true })
+    await expect(svc.printLabelsPdf('t1', ['o-intigo'], 'u1')).rejects.toBeInstanceOf(BadRequestException)
     expect(labels.renderLabelsPdf).not.toHaveBeenCalled()
+    expect(svc.markPrinted).not.toHaveBeenCalled()
+    expect(prisma.order.updateMany).toHaveBeenCalled()
+  })
+
+  it('does not mark an Intigo order printed without a NID', async () => {
+    const { svc, prisma } = makePrintSvc({ nid: 'AL202612281018D5AC8F' })
+    ;(svc.markPrinted as jest.Mock).mockRestore()
+    prisma.order.findMany = jest.fn(async () => [
+      {
+        id: 'o-intigo',
+        externalNumber: '#9001',
+        status: 'CONFIRMED',
+        stageId: null,
+        total: 10,
+        shippingGov: 'Tunis',
+        source: 'manual',
+        connectionId: null,
+        lines: [],
+        carrier: 'none',
+        carrierAccountId: null,
+        trackingNumber: 'AL202612281018D5AC8F',
+        shipmentSyncedAt: new Date(),
+        shipmentLastError: null,
+        assignedCarrierAccountId: 'acc-intigo',
+        carrierAccount: null,
+        cancelled: false,
+        labelPrintedAt: null,
+        labelVersion: 1,
+      },
+    ]) as never
+    const marked = await svc.markPrinted('t1', ['o-intigo'], 'u1')
+    expect(marked.updated).toBe(0)
   })
 })

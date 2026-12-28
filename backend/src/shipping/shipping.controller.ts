@@ -58,6 +58,7 @@ import {
 import { assertCanChangeCarrier } from '../orders/order-edit-access'
 import { PrismaService } from '../prisma/prisma.service'
 import { IntigoService } from './intigo/intigo.service'
+import { IntigoCreateQueueService } from './intigo-create-queue.service'
 import { isApiCarrierKey } from './carrier-tracking'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -113,6 +114,7 @@ export class ShippingController {
     private readonly orderCarriers: OrderCarrierService,
     private readonly scheduled: ScheduledDeliveryService,
     @Optional() private readonly intigo?: IntigoService,
+    @Optional() private readonly intigoCreate?: IntigoCreateQueueService,
   ) {}
 
   /** Sales surfaces (order list / confirmation): Membership Accès boutiques applies. */
@@ -852,7 +854,19 @@ export class ShippingController {
       throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'orderIds, carrierAccountId' }))
     }
     // Expédition is company-wide: Membership Accès boutiques does not block carrier changes.
-    return this.orderCarriers.change(tenantId, req.user.sub, ids, body.carrierAccountId)
+    const result = await this.orderCarriers.change(tenantId, req.user.sub, ids, body.carrierAccountId)
+    if (result.changed.length) void this.intigoCreate?.enqueueIfReady(tenantId, result.changed)
+    return result
+  }
+
+  /** Retry Intigo parcel create after a stored error. Print still waits for the NID. */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('orders/:orderId/intigo-retry')
+  async retryIntigoCreate(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrdersStore(req, tenantId, [orderId])
+    if (!this.intigoCreate) throw new BadRequestException(apiMessage('shipping.intigoUnavailable'))
+    return this.intigoCreate.retry(tenantId, orderId)
   }
 
   /**

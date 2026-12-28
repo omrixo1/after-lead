@@ -22,6 +22,7 @@ import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
 import { isAfterLeadTracking, trackingValidForCarrier } from './carrier-tracking'
+import { hasIntigoNid } from './intigo-ready'
 import { assertCarrierCallAllowed } from './carrier-guard'
 import { storedReason } from '../common/stored-reason'
 import { displayProductTitle } from '../confirmation/confirmation.types'
@@ -1622,7 +1623,7 @@ export class ShipmentService {
 
   async markPrinted(tenantId: string, orderIds: string[], actorUserId?: string | null) {
     const now = new Date()
-    const rows = await this.prisma.order.findMany({
+    const loaded = await this.prisma.order.findMany({
       where: { tenantId, id: { in: orderIds }, shipmentSyncedAt: { not: null } },
       select: {
         id: true,
@@ -1633,8 +1634,15 @@ export class ShipmentService {
         source: true,
         connectionId: true,
         lines: true,
+        carrier: true,
+        trackingNumber: true,
+        assignedCarrierAccountId: true,
+        carrierAccount: { select: { carrierKey: true } },
       },
     })
+    const keys = await this.printCarrierKeys(tenantId, loaded)
+    // Intigo: « Imprimée » / « À scanner » only after a real NID is on the order.
+    const rows = loaded.filter((row) => keys.get(row.id) !== 'intigo' || hasIntigoNid(row.trackingNumber))
     if (rows.length) {
       const ids = rows.map((row) => row.id)
       const events = orderEventRows(
@@ -1715,8 +1723,8 @@ export class ShipmentService {
     })
     if (!requested.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
 
-    // Intigo: one rule for every print path. Create the parcel if needed, then the signed bordereau.
-    // Never fall through to an After Lead label.
+    // Intigo: one rule for every print path. The parcel must already have a NID; print only
+    // downloads the signed bordereau. Never fall through to an After Lead label.
     if (this.orderCarriers) {
       await this.orderCarriers.ensureAssigned(
         tenantId,
@@ -1874,41 +1882,20 @@ export class ShipmentService {
     const intigoNeeding = needing.filter((o) => refs.get(o.id)!.carrierKey === 'intigo')
     const otherNeeding = needing.filter((o) => refs.get(o.id)!.carrierKey !== 'intigo')
 
-    if (intigoNeeding.length && this.intigo) {
-      const byAccount = new Map<string, typeof intigoNeeding>()
-      for (const o of intigoNeeding) {
-        const accountId = refs.get(o.id)!.id
-        const list = byAccount.get(accountId) ?? []
-        list.push(o)
-        byAccount.set(accountId, list)
+    if (intigoNeeding.length) {
+      const fresh = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: intigoNeeding.map((o) => o.id) } },
+        select: { id: true, trackingNumber: true, shipmentLastError: true, externalNumber: true },
+      })
+      const missing = fresh.filter((o) => !hasIntigoNid(o.trackingNumber))
+      if (missing.length) {
+        const first = missing[0]!
+        throw new BadRequestException(
+          first.shipmentLastError
+            ? apiMessage('shipping.intigoNidRequired', { reason: first.shipmentLastError })
+            : apiMessage('shipping.intigoCreatePending'),
+        )
       }
-      for (const [accountId, group] of byAccount) {
-        const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
-        if (!account) continue
-        const fresh = await this.prisma.order.findMany({
-          where: { tenantId, id: { in: group.map((g) => g.id) } },
-          include: LABEL_ORDER_INCLUDE,
-        })
-        const outcomes = await this.intigo.createParcelsForOrders({ account, orders: fresh })
-        for (const order of fresh) {
-          const outcome = outcomes.get(order.id)
-          if (!outcome) continue
-          await this.intigo.persistCreateOutcome(order.id, account.id, outcome)
-          if (outcome.ok) {
-            await this.prisma.order.updateMany({
-              where: { id: order.id, tenantId },
-              data: {
-                labelPrecreatedAt: new Date(),
-                ...(order.labelPrintedAt && order.carrier === CARRIER_NONE
-                  ? { labelVersion: { increment: 1 } }
-                  : {}),
-              },
-            })
-          }
-        }
-      }
-      // Failures stay without NID → createLabelsPrintJob filters them; UI Corriger via shipmentLastError.
-      // If every Intigo order failed, the outer stillMissing check throws.
     }
 
     for (const o of otherNeeding) {
@@ -1977,8 +1964,8 @@ export class ShipmentService {
   }
 
   /**
-   * Create-at-print, then Intigo's signed bordereau in the workspace format.
-   * Any Intigo error stops the print: no After Lead label is generated.
+   * Download Intigo's signed bordereau for orders that already have a NID.
+   * Create happens earlier in the background queue. Any Intigo error stops the print.
    */
   private async intigoBordereauJob(
     tenantId: string,
@@ -2011,43 +1998,16 @@ export class ShipmentService {
       byAccount.set(accountId, list)
     }
     try {
-      for (const [accountId, group] of byAccount) {
-        const account = await this.prisma.carrierAccount.findFirst({
-          where: { id: accountId, tenantId, carrierKey: 'intigo' },
-        })
-        if (!account) throw new BadRequestException(apiMessage('shipping.carrierInvalid'))
-        const outcomes = await this.intigo.createParcelsForOrders({ account, orders: group })
-        for (const order of group) {
-          const outcome = outcomes.get(order.id)
-          if (!outcome) {
-            throw new BadRequestException(
-              apiMessage('shipping.intigoBordereauFailed', { reason: order.externalNumber || order.id }),
-            )
-          }
-          await this.intigo.persistCreateOutcome(order.id, account.id, outcome)
-          if (!outcome.ok) {
-            throw new BadRequestException(
-              apiMessage('shipping.intigoBordereauFailed', { reason: outcome.error }),
-            )
-          }
-          await this.prisma.order.updateMany({
-            where: { id: order.id, tenantId },
-            data: { labelPrecreatedAt: new Date() },
-          })
-        }
-      }
-      const ready = await this.prisma.order.findMany({
-        where: { tenantId, id: { in: fresh.map((o) => o.id) } },
-        select: { id: true, trackingNumber: true, externalNumber: true },
-      })
-      const missing = ready.filter((o) => !trackingValidForCarrier('intigo', o.trackingNumber))
-      if (missing.length) {
+      const missingNid = fresh.filter((o) => !hasIntigoNid(o.trackingNumber))
+      if (missingNid.length) {
+        const first = missingNid[0]!
         throw new BadRequestException(
-          apiMessage('shipping.intigoBordereauFailed', {
-            reason: missing[0]!.externalNumber || missing[0]!.id,
-          }),
+          first.shipmentLastError
+            ? apiMessage('shipping.intigoNidRequired', { reason: first.shipmentLastError })
+            : apiMessage('shipping.intigoCreatePending'),
         )
       }
+      const ready = fresh.filter((o) => hasIntigoNid(o.trackingNumber))
       const label = await this.intigoActions.labelHtml(
         tenantId,
         ready.map((o) => o.id),
@@ -2055,6 +2015,19 @@ export class ShipmentService {
       if (label.kind === 'zpl') return { kind: 'carrier_zpl', zpl: label.body, count: ready.length }
       return { kind: 'carrier_html', html: label.body, count: ready.length }
     } catch (err) {
+      const hadNid = fresh.every((o) => hasIntigoNid(o.trackingNumber))
+      if (hadNid) {
+        const reason =
+          err instanceof IntigoApiError
+            ? err.message
+            : err instanceof Error
+              ? err.message
+              : String(err)
+        await this.prisma.order.updateMany({
+          where: { tenantId, id: { in: fresh.map((o) => o.id) } },
+          data: { shipmentLastError: reason.slice(0, 500) },
+        })
+      }
       if (err instanceof BadRequestException) throw err
       if (err instanceof IntigoApiError) {
         throw new BadRequestException(
@@ -2063,8 +2036,8 @@ export class ShipmentService {
             : apiMessage('shipping.intigoBordereauFailed', { reason: err.message }),
         )
       }
-      const reason = err instanceof Error ? err.message : String(err)
-      throw new BadRequestException(apiMessage('shipping.intigoBordereauFailed', { reason }))
+      const failReason = err instanceof Error ? err.message : String(err)
+      throw new BadRequestException(apiMessage('shipping.intigoBordereauFailed', { reason: failReason }))
     }
   }
 

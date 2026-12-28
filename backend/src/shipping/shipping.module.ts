@@ -20,6 +20,7 @@ import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoController } from './intigo/intigo.controller'
 import { IntigoPollCron } from './intigo/intigo.poll'
 import { IntigoService } from './intigo/intigo.service'
+import { IntigoCreateQueueService } from './intigo-create-queue.service'
 import { IntigoWebhookController } from './intigo/intigo-webhook.controller'
 import { IntigoWebhookService } from './intigo/intigo-webhook.service'
 import { ShipperAdapter } from './shipper/shipper.adapter'
@@ -65,6 +66,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShippingTariffService,
     ShippingCostService,
     IntigoService,
+    IntigoCreateQueueService,
     IntigoActionsService,
     IntigoWebhookService,
     IntigoAdapter,
@@ -106,6 +108,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShippingTariffService,
     ShippingCostService,
     IntigoService,
+    IntigoCreateQueueService,
     IntigoActionsService,
     IntigoWebhookService,
     ShipperAdapter,

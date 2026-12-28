@@ -29,6 +29,8 @@ import { PageHeaderRow, SegmentTabs } from '@/components/layout/PageHeaderRow'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
 import { StickyTableShell } from '@/components/layout/StickyTableShell'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
+import { IntigoParcelChip } from '@/components/livreur/IntigoParcelChip'
+import { retryIntigoCreate } from '@/lib/shipping-api'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import { ExpeditionPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { Banner } from '@/components/ui/banner'
@@ -1704,8 +1706,20 @@ export function ExpeditionPage() {
                         <span className="truncate">{item.customerName}</span>
                         <BrandChip boutique={item.boutique} />
                       </span>
-                      <span className="max-w-[6.5rem] truncate text-content-secondary">
-                        {item.carrierName || '—'}
+                      <span className="flex max-w-[11rem] flex-col items-end gap-1 truncate text-content-secondary">
+                        <span className="truncate">{item.carrierName || '—'}</span>
+                        <IntigoParcelChip
+                          carrierKey={item.carrierKey}
+                          trackingNumber={item.trackingNumber}
+                          shipmentLastError={item.shipmentLastError}
+                          onRetry={
+                            item.shipmentLastError && token
+                              ? () => {
+                                  void retryIntigoCreate(token, item.orderId).then(() => refreshAll())
+                                }
+                              : undefined
+                          }
+                        />
                       </span>
                     </li>
                   ))}

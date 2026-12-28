@@ -157,6 +157,10 @@ export type ScanToPrint = {
     customerName: string
     governorate: string | null
     carrierName?: string | null
+    carrierKey?: string | null
+    trackingNumber?: string | null
+    shipmentLastError?: string | null
+    shipmentSyncedAt?: string | null
     cod: number
     currency: string
     /** Printed before for an older version of the label. */

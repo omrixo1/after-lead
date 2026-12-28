@@ -8,6 +8,7 @@ import { BrandChip } from '@/components/BrandChip'
 import { CompactEmpty } from '@/components/layout/CompactEmpty'
 import { DataTable, DataTableCell, DataTableRow } from '@/components/data-table'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
+import { IntigoParcelChip } from '@/components/livreur/IntigoParcelChip'
 import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -303,6 +304,11 @@ export function ToPrintSheet({
                     {t('exp.drawer.print.redo')}
                   </span>
                 ) : null}
+                <IntigoParcelChip
+                  carrierKey={i.carrierKey}
+                  trackingNumber={i.trackingNumber}
+                  shipmentLastError={i.shipmentLastError}
+                />
               </div>
             ))
           )}

@@ -42,6 +42,7 @@ import {
   type PrepareJobRow,
 } from './shipment-prepare-queue.service'
 import { MOCK_CARRIER_KEY } from './carrier-guard'
+import { hasIntigoNid, intigoBordereauIsCurrent } from './intigo-ready'
 import { ShipmentService } from './shipment.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
@@ -841,6 +842,9 @@ export class ScanDispatchService implements OnModuleInit {
         labelPrintedAt: true,
         labelVersion: true,
         labelPrintedVersion: true,
+        trackingNumber: true,
+        shipmentSyncedAt: true,
+        shipmentLastError: true,
         assignedCarrierAccountId: true,
         warehouseId: true,
         shippingGov: true,
@@ -853,14 +857,25 @@ export class ScanDispatchService implements OnModuleInit {
         currency: true,
       },
     })
+    const resolved = await this.orderCarriers.resolveMany(tenantId, rows)
     const fresh: string[] = []
     const stale: string[] = []
     for (const r of rows) {
+      const carrierKey = resolved.get(r.id)?.carrierKey ?? null
+      const intigoOpen =
+        carrierKey === 'intigo' &&
+        !intigoBordereauIsCurrent({
+          carrierKey,
+          trackingNumber: r.trackingNumber,
+          labelPrintedAt: r.labelPrintedAt,
+          shipmentSyncedAt: r.shipmentSyncedAt,
+          labelVersion: r.labelVersion,
+          labelPrintedVersion: r.labelPrintedVersion,
+        })
       if (!r.labelPrintedAt) fresh.push(r.id)
-      else if (r.labelPrintedVersion !== r.labelVersion) stale.push(r.id)
+      else if (r.labelPrintedVersion !== r.labelVersion || intigoOpen) stale.push(r.id)
     }
     // Orders no livreur resolves for (legacy, or nothing configured yet): the page asks which one before printing.
-    const resolved = await this.orderCarriers.resolveMany(tenantId, rows)
     const missingCarrier = rows
       .filter((r) => !resolved.get(r.id))
       .map((r) => ({ orderId: r.id, ref: r.externalNumber?.trim() || r.id.slice(0, 8) }))
@@ -874,6 +889,10 @@ export class ScanDispatchService implements OnModuleInit {
         customerName: r.customerName,
         governorate: r.shippingGov,
         carrierName: carrier?.name ?? null,
+        carrierKey: carrier?.carrierKey ?? null,
+        trackingNumber: r.trackingNumber,
+        shipmentLastError: r.shipmentLastError,
+        shipmentSyncedAt: r.shipmentSyncedAt?.toISOString() ?? null,
         cod: orderCod(r).total,
         currency: r.currency,
         /** Printed before, for an older version of the label (carrier changed since). */
@@ -942,7 +961,32 @@ export class ScanDispatchService implements OnModuleInit {
       take: MISSING_LIMIT * 3,
       select: ORDER_SELECT,
     })
-    const fresh = candidates.filter((o) => !isLabelStale(o))
+    const carriersForMissing = candidates.length
+      ? await this.orderCarriers.resolveMany(
+          tenantId,
+          candidates.map((o) => ({
+            id: o.id,
+            assignedCarrierAccountId: o.assignedCarrierAccountId,
+            warehouseId: o.warehouseId,
+            shippingGov: o.shippingGov,
+            shippingCity: o.shippingCity,
+            boutiqueId: o.boutiqueId,
+          })),
+        )
+      : new Map()
+    const fresh = candidates.filter((o) => {
+      if (isLabelStale(o)) return false
+      const key = carriersForMissing.get(o.id)?.carrierKey ?? o.carrier
+      if (key !== 'intigo') return true
+      return intigoBordereauIsCurrent({
+        carrierKey: 'intigo',
+        trackingNumber: o.trackingNumber,
+        labelPrintedAt: o.labelPrintedAt,
+        shipmentSyncedAt: o.shipmentSyncedAt,
+        labelVersion: o.labelVersion,
+        labelPrintedVersion: o.labelPrintedVersion,
+      })
+    })
     const orders = fresh.slice(0, MISSING_LIMIT)
     // Under the window: exact from the fetch. Over: reuse Expédition badge toScan (often warm from /page).
     const total =
@@ -1255,6 +1299,19 @@ export class ScanDispatchService implements OnModuleInit {
               AND (
                 o."labelPrintedAt" IS NULL
                 OR COALESCE(o."labelPrintedVersion", 1) IS DISTINCT FROM o."labelVersion"
+                OR (
+                  EXISTS (
+                    SELECT 1 FROM "CarrierAccount" c
+                    WHERE c.id = COALESCE(o."assignedCarrierAccountId", o."carrierAccountId")
+                      AND c."carrierKey" = 'intigo'
+                  )
+                  AND (
+                    o."trackingNumber" IS NULL
+                    OR o."trackingNumber" ~* '^AL'
+                    OR o."shipmentSyncedAt" IS NULL
+                    OR o."labelPrintedAt" < o."shipmentSyncedAt"
+                  )
+                )
               )
               ${storeSql}
           )
@@ -1269,6 +1326,19 @@ export class ScanDispatchService implements OnModuleInit {
               AND o.cancelled = false
               AND o."labelPrintedAt" IS NOT NULL
               AND COALESCE(o."labelPrintedVersion", 1) = o."labelVersion"
+              AND NOT (
+                EXISTS (
+                  SELECT 1 FROM "CarrierAccount" c
+                  WHERE c.id = COALESCE(o."assignedCarrierAccountId", o."carrierAccountId")
+                    AND c."carrierKey" = 'intigo'
+                )
+                AND (
+                  o."trackingNumber" IS NULL
+                  OR o."trackingNumber" ~* '^AL'
+                  OR o."shipmentSyncedAt" IS NULL
+                  OR o."labelPrintedAt" < o."shipmentSyncedAt"
+                )
+              )
               AND EXISTS (
                 SELECT 1 FROM "WmsPrepackAllocation" a
                 WHERE a."orderId" = o.id AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
@@ -1510,21 +1580,36 @@ export class ScanDispatchService implements OnModuleInit {
       select: ORDER_SELECT,
     })
     // Stale reprints stay in « À imprimer » only — exclude from the scan index.
-    const orders = candidates.filter((o) => !isLabelStale(o))
-    const [bags, carriers] = await Promise.all([
-      this.bagsByOrder(tenantId, orders.map((o) => o.id), WmsPrepackAllocationStatus.RESERVED),
-      this.orderCarriers.resolveMany(
-        tenantId,
-        orders.map((o) => ({
-          id: o.id,
-          assignedCarrierAccountId: o.assignedCarrierAccountId,
-          warehouseId: o.warehouseId,
-          shippingGov: o.shippingGov,
-          shippingCity: o.shippingCity,
-          boutiqueId: o.boutiqueId,
-        })),
-      ),
-    ])
+    const printable = candidates.filter((o) => !isLabelStale(o))
+    const carriersAll = await this.orderCarriers.resolveMany(
+      tenantId,
+      printable.map((o) => ({
+        id: o.id,
+        assignedCarrierAccountId: o.assignedCarrierAccountId,
+        warehouseId: o.warehouseId,
+        shippingGov: o.shippingGov,
+        shippingCity: o.shippingCity,
+        boutiqueId: o.boutiqueId,
+      })),
+    )
+    const orders = printable.filter((o) => {
+      const key = carriersAll.get(o.id)?.carrierKey ?? o.carrier
+      if (key !== 'intigo') return true
+      return intigoBordereauIsCurrent({
+        carrierKey: 'intigo',
+        trackingNumber: o.trackingNumber,
+        labelPrintedAt: o.labelPrintedAt,
+        shipmentSyncedAt: o.shipmentSyncedAt,
+        labelVersion: o.labelVersion,
+        labelPrintedVersion: o.labelPrintedVersion,
+      })
+    })
+    const carriers = new Map(orders.map((o) => [o.id, carriersAll.get(o.id) ?? null]))
+    const bags = await this.bagsByOrder(
+      tenantId,
+      orders.map((o) => o.id),
+      WmsPrepackAllocationStatus.RESERVED,
+    )
     const covered = await this.coveredByKey([...carriers.values()].map((c) => c?.carrierKey ?? null))
     const missing = await this.missingShipperProducts(
       tenantId,
@@ -1678,6 +1763,19 @@ export class ScanDispatchService implements OnModuleInit {
       return sentRow ? reject('sent') : reject('stage', order.status)
     }
     if (!order.labelPrintedAt) return reject('not_printed')
+    if (
+      scanCarrierKey === 'intigo' &&
+      !intigoBordereauIsCurrent({
+        carrierKey: 'intigo',
+        trackingNumber: order.trackingNumber,
+        labelPrintedAt: order.labelPrintedAt,
+        shipmentSyncedAt: order.shipmentSyncedAt,
+        labelVersion: order.labelVersion,
+        labelPrintedVersion: order.labelPrintedVersion,
+      })
+    ) {
+      return reject(hasIntigoNid(order.trackingNumber) ? 'not_printed' : 'intigo_bordereau')
+    }
 
     // Hot path: 1 round-trip for bags + livreur + (optional) existing batch line. Avoid loading every carrier account.
     const assignedId = order.assignedCarrierAccountId

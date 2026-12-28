@@ -96,6 +96,7 @@ import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
 import { ChangeLivreurDialog } from '@/components/livreur/ChangeLivreurDialog'
 import { LivreurChip } from '@/components/livreur/LivreurChip'
 import { PassToIntigoBanner } from '@/components/livreur/PassToIntigoBanner'
+import { IntigoParcelChip } from '@/components/livreur/IntigoParcelChip'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
 import { scanLockText } from '@/pages/orders/label-scan-view'
@@ -268,6 +269,7 @@ import {
   fetchPrepareJob,
   fetchPreparePrerequisites,
   prepareShipments,
+  retryIntigoCreate,
   retryPrepareJobFailed,
   type CarrierAccount,
   type PreparePrerequisiteBlocker,
@@ -1554,6 +1556,19 @@ const OrderListRow = memo(function OrderListRow({
                       ? t('orderDrawer.bordereauIntigo')
                       : t('orderDrawer.bordereauAfterLead')}
                   </span>
+                  <IntigoParcelChip
+                    carrierKey={order.assignedCarrier.carrierKey}
+                    trackingNumber={order.trackingNumber}
+                    shipmentLastError={order.shipmentLastError}
+                    onRetry={
+                      order.shipmentLastError
+                        ? () => {
+                            if (!env.token) return
+                            void retryIntigoCreate(env.token, order.internalId).then(() => api.reload())
+                          }
+                        : undefined
+                    }
+                  />
                   {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
                   {order.afterLeadLabelOnIntigo ? <StaleLabelBadge label={t('orderCarrier.afterLeadOnIntigo')} /> : null}
                 </div>

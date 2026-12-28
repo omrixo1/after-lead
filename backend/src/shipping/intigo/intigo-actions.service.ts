@@ -16,6 +16,7 @@ import {
 import { pickupIndexForWarehouse } from './intigo-settings'
 import { IntigoService } from './intigo.service'
 import { IntigoApiError, normalizeTnPhone8 } from './intigo.types'
+import { hasIntigoNid } from '../intigo-ready'
 
 export type IntigoActor = { userId: string; email?: string | null }
 
@@ -508,7 +509,7 @@ export class IntigoActionsService {
     const format = intigoBordereauFormat(settings?.labelFormat)
     const byAccount = new Map<string, string[]>()
     for (const o of orders) {
-      if (!o.carrierAccountId || !o.trackingNumber) continue
+      if (!o.carrierAccountId || !o.trackingNumber || !hasIntigoNid(o.trackingNumber)) continue
       const list = byAccount.get(o.carrierAccountId) ?? []
       list.push(o.trackingNumber)
       byAccount.set(o.carrierAccountId, list)

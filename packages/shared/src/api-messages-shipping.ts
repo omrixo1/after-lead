@@ -540,6 +540,16 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Intigo bordereau unavailable: {reason}. Nothing was printed.',
     ar: 'بوليصة Intigo غير متاحة: {reason}. لم يُطبع شيء.',
   },
+  'shipping.intigoCreatePending': {
+    fr: 'Intigo : en création… Le bordereau s’imprime dès que le NID est prêt.',
+    en: 'Intigo: creating… The bordereau prints once the NID is ready.',
+    ar: 'Intigo: جارٍ الإنشاء… تُطبع البوليصة عندما يصبح رقم التتبع جاهزًا.',
+  },
+  'shipping.intigoNidRequired': {
+    fr: 'Pas de NID Intigo : rien n’a été imprimé. {reason}',
+    en: 'No Intigo NID: nothing was printed. {reason}',
+    ar: 'لا يوجد رقم Intigo: لم يُطبع شيء. {reason}',
+  },
   'shipping.passToIntigoForbidden': {
     fr: 'Seul le propriétaire ou un administrateur peut passer ces commandes sur Intigo',
     en: 'Only the owner or an admin can move these orders to Intigo',

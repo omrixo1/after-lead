@@ -1139,6 +1139,7 @@ export class IntigoService {
           carrierUpdatedAt: new Date(),
           shipmentSyncedAt: new Date(),
           shipmentLastError: null,
+          labelPrecreatedAt: new Date(),
         },
       })
       await this.markCredentialsOk(accountId)
