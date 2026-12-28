@@ -67,6 +67,7 @@ import { WORKSPACE_I18N } from '@/lib/workspace-messages'
 import { SUPPLIER_I18N } from '@/lib/supplier-messages'
 import { APPS_FLOW_I18N } from '@/lib/apps-flow-messages'
 import { CALENDAR_I18N } from '@/lib/calendar-messages'
+import { INTERNAL_RELEASE_I18N } from '@/lib/internal-release-messages'
 
 const messages = {
   fr: {
@@ -785,6 +786,7 @@ const messages = {
     ...EXPEDITION_I18N.fr,
     ...ADDRESS_I18N.fr,
     ...ORDER_FORM_I18N.fr,
+    ...INTERNAL_RELEASE_I18N.fr,
     ...AUDIT_FIX_I18N.fr,
     ...DIALOG_I18N.fr,
     ...SCAN_UI_I18N.fr,
@@ -4211,6 +4213,7 @@ const messages = {
     ...EXPEDITION_I18N.en,
     ...ADDRESS_I18N.en,
     ...ORDER_FORM_I18N.en,
+    ...INTERNAL_RELEASE_I18N.en,
     ...AUDIT_FIX_I18N.en,
     ...DIALOG_I18N.en,
     ...SCAN_UI_I18N.en,
@@ -7634,6 +7637,7 @@ const messages = {
     ...EXPEDITION_I18N.ar,
     ...ADDRESS_I18N.ar,
     ...ORDER_FORM_I18N.ar,
+    ...INTERNAL_RELEASE_I18N.ar,
     ...AUDIT_FIX_I18N.ar,
     ...DIALOG_I18N.ar,
     ...SCAN_UI_I18N.ar,

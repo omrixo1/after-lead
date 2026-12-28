@@ -84,6 +84,11 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   }
   if (path === '/app/products/movements') return <StockWorkspaceSkeleton body="movements" />
   if (path === '/app/products/achats') return <PurchasingWorkspaceSkeleton />
+  if (path === '/app/products/sorties-internes') {
+    return withPagePad(
+      <TablePageSkeleton columnWidths={['88px', '1.4fr', '1fr', '88px', '96px']} />,
+    )
+  }
   if (path.startsWith('/app/pos')) return <PosRouteSkeleton />
   return withPagePad(<TablePageSkeleton />)
 }

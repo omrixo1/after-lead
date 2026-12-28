@@ -137,6 +137,12 @@ export const PRODUCTS_NAV: MerchantNavItem[] = [
     module: 'procurement',
     viewPermission: 'procurement.view',
   },
+  {
+    id: 'products.internalReleases',
+    to: '/app/products/sorties-internes',
+    labelKey: 'nav.products.internalReleases',
+    viewPermission: ['internal_release.create', 'internal_release.approve', 'internal_release.handover', 'inventory.view'],
+  },
 ]
 
 /** Finance — one page with tabs (path or ?tab=). */

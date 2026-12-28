@@ -30,9 +30,12 @@ import { lineDiscountAmount, manualCreateOrderDeliveryFee } from '@/lib/money'
 import { createManualOrder } from '@/lib/orders-api'
 import type { ChannelOptions } from '@/lib/sales-channels-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import type { AddProductPick } from '@/pages/orders/AddProductPopover'
 import { OrderLinesEditor, type EditorLine } from '@/pages/orders/OrderLinesEditor'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { InternalReleaseForm } from '@/pages/products/InternalReleaseForm'
 
 const UNDO_MS = 6000
 
@@ -64,6 +67,8 @@ export function CreateOrderDialog({
 }) {
   const { t } = useI18n()
   const { user } = useAuth()
+  const { can } = useMyAccess(token)
+  const canInternalRelease = can('internal_release.create')
   const canSpecial = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
   const canEditCustomerFee = canEditCustomerShippingFee(user?.membershipRole)
   const scope = useQueryScope()
@@ -77,8 +82,9 @@ export function CreateOrderDialog({
   const [note, setNote] = useState('')
   const [tried, setTried] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [tab, setTab] = useState<'customer' | 'internal'>('customer')
   const [isFree, setIsFree] = useState(false)
-  const [freeReason, setFreeReason] = useState('UGC')
+  const [freeReason, setFreeReason] = useState('REPLACEMENT')
   const [freeNote, setFreeNote] = useState('')
   const [waiveShipping, setWaiveShipping] = useState(false)
   const [skipConfirm, setSkipConfirm] = useState(false)
@@ -112,8 +118,9 @@ export function CreateOrderDialog({
     setFee(null)
     setNote('')
     setTried(false)
+    setTab('customer')
     setIsFree(false)
-    setFreeReason('UGC')
+    setFreeReason('REPLACEMENT')
     setFreeNote('')
     setWaiveShipping(false)
     setSkipConfirm(false)
@@ -211,6 +218,25 @@ export function CreateOrderDialog({
           onClose={() => onOpenChange(false)}
         />
         <ModalBody>
+          {canInternalRelease ? (
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'customer' | 'internal')}>
+            <TabsList>
+              <TabsTrigger value="customer">{t('internalRelease.tab.customer')}</TabsTrigger>
+              <TabsTrigger value="internal">{t('internalRelease.tab.internal')}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+          ) : null}
+          {canInternalRelease && tab === 'internal' ? (
+            <InternalReleaseForm
+              token={token}
+              onCreated={() => {
+                reset()
+                onOpenChange(false)
+                onCreated()
+              }}
+            />
+          ) : (
+          <>
           {stores.length >= 1 ? (
             <div className="max-w-xs">
               <ModalFieldLabel>{t('orderForm.channel')}</ModalFieldLabel>
@@ -323,18 +349,14 @@ export function CreateOrderDialog({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(['UGC', 'SAMPLE', 'REPLACEMENT', 'GIFT', 'OTHER'] as const).map((code) => (
+                      {(['REPLACEMENT', 'GIFT', 'OTHER'] as const).map((code) => (
                         <SelectItem key={code} value={code}>
                           {t(
-                            code === 'UGC'
-                              ? 'orderForm.freeReason.UGC'
-                              : code === 'SAMPLE'
-                                ? 'orderForm.freeReason.SAMPLE'
-                                : code === 'REPLACEMENT'
-                                  ? 'orderForm.freeReason.REPLACEMENT'
-                                  : code === 'GIFT'
-                                    ? 'orderForm.freeReason.GIFT'
-                                    : 'orderForm.freeReason.OTHER',
+                            code === 'REPLACEMENT'
+                              ? 'orderForm.freeReason.REPLACEMENT'
+                              : code === 'GIFT'
+                                ? 'orderForm.freeReason.GIFT'
+                                : 'orderForm.freeReason.OTHER',
                           )}
                         </SelectItem>
                       ))}
@@ -404,7 +426,10 @@ export function CreateOrderDialog({
                     : t('orderForm.missingZone')}
             </p>
           ) : null}
+          </>
+          )}
         </ModalBody>
+        {tab === 'customer' ? (
         <ModalFooter
           cancelLabel={t('common.cancel')}
           onCancel={() => onOpenChange(false)}
@@ -412,6 +437,7 @@ export function CreateOrderDialog({
           confirmLoading={creating}
           onConfirm={() => void submit()}
         />
+        ) : null}
       </ModalContent>
     </Modal>
   )

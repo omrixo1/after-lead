@@ -472,6 +472,34 @@ function OverviewContent({ overview, t }: { overview: FinanceOverview; t: TFn })
           />
         </FinanceSection>
       ) : null}
+
+      {(overview.internalReleases?.length ?? 0) > 0 ? (
+        <FinanceSection title={t('finance.overview.internalReleases')} description={t('finance.overview.internalReleasesDesc')}>
+          <DataTable
+            rows={overview.internalReleases ?? []}
+            columns={[
+              { id: 'month', header: t('finance.overview.monthly'), cell: (r) => r.month },
+              { id: 'beneficiary', header: t('finance.overview.beneficiary'), cell: (r) => r.beneficiary },
+              { id: 'organisation', header: t('finance.overview.organisation'), cell: (r) => r.organisation || '—' },
+              { id: 'campaign', header: t('finance.overview.campaign'), cell: (r) => r.campaign || '—' },
+              { id: 'count', header: t('finance.overview.freeCount'), cell: (r) => String(r.count) },
+              {
+                id: 'cogs',
+                header: t('finance.kpi.cogs'),
+                cell: (r) => millimesToLabel(r.cogs.amountMillimes),
+              },
+              {
+                id: 'delivery',
+                header: t('finance.kpi.shipping'),
+                cell: (r) => millimesToLabel(r.delivery.amountMillimes),
+              },
+            ]}
+            rowKey={(r) => `${r.beneficiary}-${r.organisation}-${r.campaign}-${r.month}`}
+            pageSize={Math.max(overview.internalReleases?.length ?? 1, 1)}
+            aria-label={t('finance.overview.internalReleases')}
+          />
+        </FinanceSection>
+      ) : null}
     </div>
   )
 }

@@ -83,6 +83,9 @@ export const PERMISSION_MODULES: PermissionModule[] = [
     permissions: [
       { key: 'inventory.view' },
       { key: 'inventory.adjust' },
+      { key: 'internal_release.create' },
+      { key: 'internal_release.approve' },
+      { key: 'internal_release.handover' },
     ],
   },
   {

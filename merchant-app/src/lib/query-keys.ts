@@ -171,6 +171,11 @@ export const queryKeys = {
     attention: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['dashboard', ...scopePrefix(scope), 'attention', filters] as const,
   },
+  internalReleases: {
+    all: (scope: QueryScope) => ['internal-releases', ...scopePrefix(scope)] as const,
+    list: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['internal-releases', ...scopePrefix(scope), 'list', filters] as const,
+  },
   stock: {
     unmappedCount: (scope: QueryScope) =>
       ['stock', ...scopePrefix(scope), 'unmappedCount'] as const,

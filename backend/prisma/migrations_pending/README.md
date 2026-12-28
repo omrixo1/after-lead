@@ -25,6 +25,7 @@ Data copy lots → manifests. Parked (data risk / needs review).
 
 Tenant archive columns. Parked until product OK.
 
+
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 
 - HR phases 1–3
@@ -35,7 +36,8 @@ Tenant archive columns. Parked until product OK.
 - `stock_variants_indexes`, `fk_indexes` (CONCURRENTLY — applied by hand on sogddoq)
 - `bundle_component_free`, `disable_legacy_call_outcomes`, `handout_pack_plan_mixed`,
   `order_phone_normalized_idx` (CONCURRENTLY via prisma-migrate-deploy.mjs),
-  `order_free_special_options`
+  `order_free_special_options`,
+  `internal_release`
 
 Fresh DBs cannot use bare `prisma migrate deploy` for CONCURRENTLY migrations (Prisma wraps each
 migration in a transaction → P3018). Use `node backend/scripts/prisma-migrate-deploy.mjs`

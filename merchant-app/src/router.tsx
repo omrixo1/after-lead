@@ -118,6 +118,9 @@ const PurchasingWorkspacePage = lazy(() =>
     default: m.PurchasingWorkspacePage,
   })),
 )
+const InternalReleasesPage = lazy(() =>
+  import('@/pages/products/InternalReleasesPage').then((m) => ({ default: m.InternalReleasesPage })),
+)
 const SupplierAccountPage = lazy(() =>
   import('@/pages/products/SupplierAccountPage').then((m) => ({
     default: m.SupplierAccountPage,
@@ -789,6 +792,16 @@ export const appRoutes: RouteObject[] = [
                   <PermissionGate anyOf={['inventory.view', 'wms.counts', 'inventory.adjust']}>
                     <LazyOutlet>
                       <StockWorkspacePage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/sorties-internes',
+                element: (
+                  <PermissionGate anyOf={['internal_release.create', 'internal_release.approve', 'internal_release.handover', 'inventory.view']}>
+                    <LazyOutlet>
+                      <InternalReleasesPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

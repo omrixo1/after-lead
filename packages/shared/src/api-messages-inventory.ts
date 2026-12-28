@@ -1075,4 +1075,49 @@ export const INVENTORY_API_MESSAGES = {
     en: 'This variant is a quantity offer: set its base and quantity in "Quantity offers".',
     ar: 'هذا المتغيّر عرض كمية: اضبط أساسه وكميته في «عروض الكمية».',
   },
+  'internalRelease.notFound': {
+    fr: 'Sortie interne introuvable',
+    en: 'Internal release not found',
+    ar: 'الإخراج الداخلي غير موجود',
+  },
+  'internalRelease.invalid': {
+    fr: 'Vérifiez le bénéficiaire, le motif et les produits',
+    en: 'Check the beneficiary, reason and products',
+    ar: 'تحقق من المستفيد والسبب والمنتجات',
+  },
+  'internalRelease.badStatus': {
+    fr: 'Cette action n’est pas possible dans l’état actuel',
+    en: 'This action is not possible in the current status',
+    ar: 'هذا الإجراء غير ممكن في الحالة الحالية',
+  },
+  'internalRelease.selfApprove': {
+    fr: 'Vous ne pouvez pas approuver votre propre demande',
+    en: 'You cannot approve your own request',
+    ar: 'لا يمكنك الموافقة على طلبك الخاص',
+  },
+  'internalRelease.stockShort': {
+    fr: 'Stock insuffisant pour approuver cette sortie',
+    en: 'Not enough stock to approve this release',
+    ar: 'المخزون غير كافٍ للموافقة على هذا الإخراج',
+  },
+  'internalRelease.loanDueRequired': {
+    fr: 'Indiquez la date de retour du prêt',
+    en: 'Enter the loan return date',
+    ar: 'أدخل تاريخ إرجاع الإعارة',
+  },
+  'internalRelease.carrierAddress': {
+    fr: 'Gouvernorat, délégation et adresse sont obligatoires pour une livraison',
+    en: 'Governorate, delegation and address are required for a delivery',
+    ar: 'الولاية والمعتمدية والعنوان إلزامية للتوصيل',
+  },
+  'internalRelease.fileInvalid': {
+    fr: 'Fichier invalide (image ou PDF, 5 Mo max.)',
+    en: 'Invalid file (image or PDF, 5 MB max.)',
+    ar: 'ملف غير صالح (صورة أو PDF، 5 ميغابايت كحد أقصى)',
+  },
+  'internalRelease.signRequired': {
+    fr: 'Indiquez le nom du signataire',
+    en: 'Enter the signer name',
+    ar: 'أدخل اسم الموقّع',
+  },
 } as const

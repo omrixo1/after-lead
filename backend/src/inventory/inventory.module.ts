@@ -9,6 +9,9 @@ import { CategoriesService } from './categories.service'
 import { ChannelInventoryService } from './channel-inventory.service'
 import { InventoryConsistencyService } from './inventory-consistency.service'
 import { InventoryController } from './inventory.controller'
+import { InternalReleaseController } from './internal-release.controller'
+import { InternalReleaseService } from './internal-release.service'
+import { InternalReleaseStorageService } from './internal-release-storage.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { ReservationModeService } from './reservation-mode.service'
 import { ProductCatalogWriteService } from './product-catalog-write.service'
@@ -70,6 +73,7 @@ import { PdfModule } from '../shipping/pdf.module'
   ],
   controllers: [
     InventoryController,
+    InternalReleaseController,
     WmsStructureController,
     WmsTeamController,
     WmsHandoutController,
@@ -115,6 +119,8 @@ import { PdfModule } from '../shipping/pdf.module'
     ReservationModeService,
     ChannelInventoryService,
     StockService,
+    InternalReleaseService,
+    InternalReleaseStorageService,
     StockRuleService,
     QcStockService,
     ProductsService,

@@ -61,7 +61,9 @@ export function warehouseAvailableScopeDelta(args: {
 export type MovementDisplayKind =
   | 'RECEIVE_SUPPLIER'
   | 'SHIP_SALE'
+  | 'INTERNAL_RELEASE'
   | 'RETURN_CUSTOMER'
+  | 'INTERNAL_RETURN'
   | 'HANDOUT_OUT'
   | 'HANDOUT_RETURN'
   | 'PREPACK'
@@ -84,7 +86,9 @@ export function classifyMovementDisplayKind(args: {
   if (type === 'RELEASE') return 'ORDER_RELEASE'
   if (type === 'RECEIVE') return 'RECEIVE_SUPPLIER'
   if (type === 'SHIP') return 'SHIP_SALE'
+  if (type === 'INTERNAL_RELEASE') return 'INTERNAL_RELEASE'
   if (type === 'RETURN_IN') return 'RETURN_CUSTOMER'
+  if (type === 'INTERNAL_RETURN') return 'INTERNAL_RETURN'
   if (type === 'DAMAGED') return 'DAMAGE_LOSS'
 
   const from = args.locationFrom
@@ -116,7 +120,9 @@ export function classifyMovementDisplayKind(args: {
 export const MOVEMENT_DISPLAY_KINDS: MovementDisplayKind[] = [
   'RECEIVE_SUPPLIER',
   'SHIP_SALE',
+  'INTERNAL_RELEASE',
   'RETURN_CUSTOMER',
+  'INTERNAL_RETURN',
   'HANDOUT_OUT',
   'HANDOUT_RETURN',
   'PREPACK',

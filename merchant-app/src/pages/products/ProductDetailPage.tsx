@@ -149,7 +149,7 @@ type OrdersSection = {
 }
 
 const NO_SUGGESTED: SuggestedProduct[] = []
-const MOVE_FILTER_TYPES = ['RECEIVE', 'ADJUST', 'RESERVE', 'RELEASE', 'SHIP', 'RETURN_IN', 'DAMAGED'] as const
+const MOVE_FILTER_TYPES = ['RECEIVE', 'ADJUST', 'RESERVE', 'RELEASE', 'SHIP', 'RETURN_IN', 'DAMAGED', 'INTERNAL_RELEASE', 'INTERNAL_RETURN'] as const
 
 const ORDER_STATUS_TONE: Record<string, string> = {
   PENDING: 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200',

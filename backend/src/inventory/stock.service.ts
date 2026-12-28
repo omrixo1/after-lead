@@ -851,6 +851,7 @@ export class StockService {
       actorUserId?: string | null
       fromBucket?: string | null
       toBucket?: string | null
+      internalReleaseId?: string | null
     },
   ) {
     const reserveCycle = args.reserveCycle ?? 0
@@ -919,6 +920,7 @@ export class StockService {
           actorUserId: args.actorUserId ?? null,
           fromBucket: args.fromBucket ?? null,
           toBucket: args.toBucket ?? null,
+          internalReleaseId: args.internalReleaseId ?? null,
         },
       })
     }
@@ -3992,5 +3994,234 @@ export class StockService {
       imported += lines.length
     }
     return { imported, errors }
+  }
+
+  private internalReleaseLines(
+    lines: Array<{ variantId: string; quantity: number; title: string }>,
+  ): StoredOrderLine[] {
+    return lines.map((l) => ({
+      title: l.title,
+      quantity: l.quantity,
+      variantId: l.variantId,
+      unitPrice: 0,
+    }))
+  }
+
+  /** Reserve component stock for an approved internal release (no Order row). */
+  async reserveInternalRelease(args: {
+    tenantId: string
+    releaseId: string
+    warehouseId: string
+    lines: Array<{ variantId: string; quantity: number; title: string }>
+    reason: string
+    actorUserId?: string | null
+    tx?: Tx
+  }): Promise<{ ok: true } | { ok: false; shortages: StockShortage[] }> {
+    const run = async (tx: Tx) => {
+      const demand = await this.expandDemand(args.tenantId, this.internalReleaseLines(args.lines), tx)
+      const shortages: StockShortage[] = []
+      for (const [variantId, need] of demand) {
+        const level = await this.lockLevel(tx, variantId, args.warehouseId)
+        const available = Math.max(0, level.onHand - level.reserved)
+        if (available < need.qty) {
+          shortages.push({
+            variantId,
+            title: need.title,
+            sku: need.sku,
+            need: need.qty,
+            available,
+          })
+        }
+      }
+      if (shortages.length) return { ok: false as const, shortages }
+      for (const [variantId, need] of demand) {
+        const level = await this.lockLevel(tx, variantId, args.warehouseId)
+        await this.writeMovement(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          warehouseId: args.warehouseId,
+          type: InventoryMovementType.RESERVE,
+          qty: -need.qty,
+          actorUserId: args.actorUserId,
+          reason: args.reason,
+          fromBucket: 'DISPONIBLE',
+          toBucket: 'ENGAGE',
+          internalReleaseId: args.releaseId,
+        })
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: { reserved: level.reserved + need.qty },
+        })
+      }
+      return { ok: true as const }
+    }
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /** Drop the reservation of an approved internal release that is cancelled. */
+  async releaseInternalRelease(args: {
+    tenantId: string
+    releaseId: string
+    warehouseId: string
+    lines: Array<{ variantId: string; quantity: number; title: string }>
+    reason: string
+    actorUserId?: string | null
+    tx?: Tx
+  }) {
+    const run = async (tx: Tx) => {
+      const demand = await this.expandDemand(args.tenantId, this.internalReleaseLines(args.lines), tx)
+      for (const [variantId, need] of demand) {
+        const level = await this.lockLevel(tx, variantId, args.warehouseId)
+        await this.writeMovement(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          warehouseId: args.warehouseId,
+          type: InventoryMovementType.RELEASE,
+          qty: need.qty,
+          actorUserId: args.actorUserId,
+          reason: args.reason,
+          fromBucket: 'ENGAGE',
+          toBucket: 'DISPONIBLE',
+          internalReleaseId: args.releaseId,
+        })
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: { reserved: Math.max(0, level.reserved - need.qty) },
+        })
+      }
+    }
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /** Take reserved units out of stock (pickup handover or carrier ship). Returns COGS in TND. */
+  async shipInternalRelease(args: {
+    tenantId: string
+    releaseId: string
+    warehouseId: string
+    lines: Array<{ variantId: string; quantity: number; title: string }>
+    reason: string
+    actorUserId?: string | null
+    tx?: Tx
+  }): Promise<{ cogs: number }> {
+    const skip = await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId)
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
+    const run = async (tx: Tx) => {
+      const demand = await this.expandDemand(args.tenantId, this.internalReleaseLines(args.lines), tx)
+      const variantIds = [...demand.keys()]
+      const variants = variantIds.length
+        ? await tx.variant.findMany({
+            where: { id: { in: variantIds }, tenantId: args.tenantId },
+            select: { id: true, costPrice: true },
+          })
+        : []
+      const costById = new Map(variants.map((v) => [v.id, Number(v.costPrice ?? 0)]))
+      let cogs = 0
+      const issueRule = settings.wmsIssueRule === 'FEFO' ? 'FEFO' : undefined
+      for (const [variantId, need] of demand) {
+        const level = await this.lockLevel(tx, variantId, args.warehouseId)
+        await this.writeMovement(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          warehouseId: args.warehouseId,
+          type: skip ? InventoryMovementType.RELEASE : InventoryMovementType.INTERNAL_RELEASE,
+          qty: skip ? need.qty : -need.qty,
+          actorUserId: args.actorUserId,
+          reason: args.reason,
+          fromBucket: 'ENGAGE',
+          toBucket: 'RETIRE',
+          internalReleaseId: args.releaseId,
+        })
+        if (!skip) {
+          const plan = await this.planDebit(tx, {
+            tenantId: args.tenantId,
+            variantId,
+            warehouseId: args.warehouseId,
+            qty: need.qty,
+            issueRule,
+          })
+          await this.applyDebit(tx, { tenantId: args.tenantId, variantId, qty: need.qty, issueRule }, plan, level)
+        }
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: { reserved: Math.max(0, level.reserved - need.qty) },
+        })
+        cogs += (costById.get(variantId) ?? 0) * need.qty
+      }
+      return { cogs: Math.round(cogs * 1000) / 1000 }
+    }
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /** Loan return: restock available units, or move them to damaged. */
+  async returnInternalRelease(args: {
+    tenantId: string
+    releaseId: string
+    warehouseId: string
+    lines: Array<{ variantId: string; quantity: number; title: string; unitCost?: number | null }>
+    condition: 'RESTOCK' | 'DAMAGED'
+    reason: string
+    actorUserId?: string | null
+    tx?: Tx
+  }) {
+    const run = async (tx: Tx) => {
+      const demand = await this.expandDemand(args.tenantId, this.internalReleaseLines(args.lines), tx)
+      const costByLine = new Map(args.lines.map((l) => [l.variantId, l.unitCost ?? null]))
+      for (const [variantId, need] of demand) {
+        const level = await this.lockLevel(tx, variantId, args.warehouseId)
+        if (args.condition === 'DAMAGED') {
+          await this.writeMovement(tx, {
+            tenantId: args.tenantId,
+            variantId,
+            warehouseId: args.warehouseId,
+            type: InventoryMovementType.DAMAGED,
+            qty: need.qty,
+            actorUserId: args.actorUserId,
+            reason: args.reason,
+            fromBucket: 'RETIRE',
+            toBucket: 'ENDOMMAGE',
+            internalReleaseId: args.releaseId,
+          })
+          await tx.inventoryLevel.update({
+            where: { id: level.id },
+            data: { damaged: level.damaged + need.qty },
+          })
+          continue
+        }
+        await this.writeMovement(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          warehouseId: args.warehouseId,
+          type: InventoryMovementType.INTERNAL_RETURN,
+          qty: need.qty,
+          actorUserId: args.actorUserId,
+          reason: args.reason,
+          fromBucket: 'RETIRE',
+          toBucket: 'DISPONIBLE',
+          internalReleaseId: args.releaseId,
+        })
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: { onHand: level.onHand + need.qty },
+        })
+        const locationId =
+          level.locationId ??
+          (await this.wmsLocations.defaultLocationId(args.tenantId, args.warehouseId, tx))
+        await this.stockLayers.createInbound(tx, {
+          tenantId: args.tenantId,
+          variantId,
+          warehouseId: args.warehouseId,
+          locationId,
+          qty: need.qty,
+          sourceType: 'RETURN_IN',
+          sourceRef: args.releaseId,
+          unitCost: costByLine.get(variantId) ?? null,
+        })
+      }
+    }
+    if (args.tx) return run(args.tx)
+    return this.prisma.$transaction((tx) => run(tx))
   }
 }

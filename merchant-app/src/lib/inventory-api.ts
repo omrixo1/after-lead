@@ -1241,7 +1241,9 @@ export function linkMapping(token: string, mappingId: string, variantId: string)
 export type MovementDisplayKind =
   | 'RECEIVE_SUPPLIER'
   | 'SHIP_SALE'
+  | 'INTERNAL_RELEASE'
   | 'RETURN_CUSTOMER'
+  | 'INTERNAL_RETURN'
   | 'HANDOUT_OUT'
   | 'HANDOUT_RETURN'
   | 'PREPACK'

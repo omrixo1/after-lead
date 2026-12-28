@@ -78,6 +78,26 @@ export class FinanceService {
           isSystem: true,
         })),
       })
+      return
+    }
+    const existing = await this.prisma.financeExpenseCategory.findMany({
+      where: { tenantId, deletedAt: null },
+      select: { key: true },
+    })
+    const have = new Set(existing.map((row) => row.key))
+    const missing = DEFAULT_EXPENSE_CATEGORIES.filter((c) => !have.has(c.key))
+    if (missing.length) {
+      await this.prisma.financeExpenseCategory.createMany({
+        data: missing.map((c) => ({
+          tenantId,
+          key: c.key,
+          nameFr: c.nameFr,
+          nameEn: c.nameEn,
+          nameAr: c.nameAr,
+          sortOrder: c.sortOrder,
+          isSystem: true,
+        })),
+      })
     }
   }
 
@@ -320,7 +340,54 @@ export class FinanceService {
           cogs: money(r.cogs),
           delivery: money(r.delivery),
         })),
+      internalReleases: await this.internalReleaseReport(tenantId, filters.from, filters.to),
     }
+  }
+
+  private async internalReleaseReport(tenantId: string, from: Date, to: Date) {
+    const rows = await this.prisma.internalRelease.findMany({
+      where: {
+        tenantId,
+        stockOutAt: { gte: from, lte: to },
+        status: { in: ['HANDED_OVER', 'SIGNED', 'RETURNED', 'OVERDUE'] },
+      },
+      select: {
+        beneficiaryName: true,
+        organisation: true,
+        campaign: true,
+        stockOutAt: true,
+        cogsAmount: true,
+        deliveryCost: true,
+      },
+    })
+    const map = new Map<
+      string,
+      { beneficiary: string; organisation: string; campaign: string; month: string; count: number; cogs: number; delivery: number }
+    >()
+    for (const row of rows) {
+      const at = row.stockOutAt ?? from
+      const month = `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, '0')}`
+      const beneficiary = row.beneficiaryName
+      const organisation = row.organisation ?? ''
+      const campaign = row.campaign ?? ''
+      const key = `${beneficiary}|${organisation}|${campaign}|${month}`
+      const cur = map.get(key) ?? { beneficiary, organisation, campaign, month, count: 0, cogs: 0, delivery: 0 }
+      cur.count += 1
+      cur.cogs += dinarsToMillimes(row.cogsAmount)
+      cur.delivery += dinarsToMillimes(row.deliveryCost)
+      map.set(key, cur)
+    }
+    return [...map.values()]
+      .sort((a, b) => a.month.localeCompare(b.month) || a.beneficiary.localeCompare(b.beneficiary))
+      .map((r) => ({
+        beneficiary: r.beneficiary,
+        organisation: r.organisation,
+        campaign: r.campaign,
+        month: r.month,
+        count: r.count,
+        cogs: money(r.cogs),
+        delivery: money(r.delivery),
+      }))
   }
 
   private monthlySeriesFromOrders(

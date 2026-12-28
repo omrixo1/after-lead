@@ -289,6 +289,7 @@ export const DEFAULT_EXPENSE_CATEGORIES: Array<{
   sortOrder: number
 }> = [
   { key: 'ads', nameFr: 'Publicité (Meta, TikTok)', nameEn: 'Advertising (Meta, TikTok)', nameAr: 'إعلانات', sortOrder: 10 },
+  { key: 'marketing_samples', nameFr: 'Marketing / échantillons', nameEn: 'Marketing / samples', nameAr: 'تسويق / عينات', sortOrder: 15 },
   { key: 'packaging', nameFr: 'Emballage', nameEn: 'Packaging', nameAr: 'تغليف', sortOrder: 20 },
   { key: 'rent', nameFr: 'Loyer', nameEn: 'Rent', nameAr: 'إيجار', sortOrder: 30 },
   { key: 'utilities', nameFr: 'Électricité/Internet', nameEn: 'Electricity/Internet', nameAr: 'كهرباء/إنترنت', sortOrder: 40 },

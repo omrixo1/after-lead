@@ -314,7 +314,7 @@ describe('merchant-nav', () => {
         parcelOnly: true,
       }).map((i) => i.id),
     ).toEqual(['shipping.ship', 'shipping.returns'])
-    expect(ids('products')).toEqual(['products.catalog', 'products.inventory', 'products.purchasing'])
+    expect(ids('products')).toEqual(['products.catalog', 'products.inventory', 'products.purchasing', 'products.internalReleases'])
     expect(ids('finance')).toEqual(['finance.home'])
     expect(ids('analytics')).toEqual(['analytics.home'])
     expect(

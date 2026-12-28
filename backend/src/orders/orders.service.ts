@@ -2165,7 +2165,7 @@ export class OrdersService {
 
   private normalizeFreeReason(reason: string | undefined, note: string | undefined): string {
     const code = String(reason ?? '').trim().toUpperCase()
-    const allowed = new Set(['UGC', 'SAMPLE', 'REPLACEMENT', 'GIFT', 'OTHER'])
+    const allowed = new Set(['REPLACEMENT', 'GIFT', 'OTHER'])
     if (!allowed.has(code)) throw new BadRequestException(apiMessage('orders.freeReasonRequired'))
     if (code !== 'OTHER') return code
     const text = String(note ?? '').trim()

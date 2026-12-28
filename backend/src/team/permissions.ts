@@ -42,6 +42,9 @@ export const PERMISSIONS: PermissionDef[] = [
   // Inventaire & Mouvements
   { key: 'inventory.view', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Voir', description: 'Voir le stock et les mouvements.' },
   { key: 'inventory.adjust', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Ajuster le stock', description: 'Ajuster les quantités en stock.' },
+  { key: 'internal_release.create', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Sortie interne › Créer', description: 'Créer et soumettre une sortie interne (échantillon, UGC, agence, staff).' },
+  { key: 'internal_release.approve', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Sortie interne › Approuver', description: 'Approuver une sortie interne. Le demandeur ne peut pas approuver sa propre demande.' },
+  { key: 'internal_release.handover', module: 'inventory', moduleLabel: 'Inventaire & Mouvements', label: 'Sortie interne › Remettre', description: 'Remettre ou expédier une sortie interne et enregistrer le bon signé.' },
   // WMS
   { key: 'wms.view', module: 'wms', moduleLabel: 'WMS', label: 'Voir', description: 'Voir les écrans entrepôt (emplacements, tâches).' },
   { key: 'wms.putaway', module: 'wms', moduleLabel: 'WMS', label: 'Rangement', description: 'Confirmer le rangement (putaway).' },

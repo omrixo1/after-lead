@@ -81,7 +81,7 @@ describe('free, waived shipping, and confirm-at-creation orders', () => {
     const created = await orders.createManual(tenantId, ownerId, {
       ...base(),
       isFree: true,
-      freeReason: 'UGC',
+      freeReason: 'GIFT',
       skipConfirmation: true,
       actorRole: MembershipRole.OWNER,
     })

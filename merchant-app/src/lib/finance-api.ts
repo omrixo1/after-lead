@@ -27,6 +27,15 @@ export type FinanceOverview = {
     cogs: MoneyTnd
     delivery: MoneyTnd
   }>
+  internalReleases?: Array<{
+    beneficiary: string
+    organisation: string
+    campaign: string
+    month: string
+    count: number
+    cogs: MoneyTnd
+    delivery: MoneyTnd
+  }>
 }
 
 export function millimesToLabel(m: number): string {

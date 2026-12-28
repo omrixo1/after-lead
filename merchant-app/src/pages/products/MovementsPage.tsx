@@ -74,7 +74,15 @@ const KIND_ICON: Record<
     Icon: Truck,
     className: 'bg-sky-100 text-sky-800 dark:bg-sky-500/15 dark:text-sky-300',
   },
+  INTERNAL_RELEASE: {
+    Icon: Package,
+    className: 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200',
+  },
   RETURN_CUSTOMER: {
+    Icon: RotateCcw,
+    className: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
+  },
+  INTERNAL_RETURN: {
     Icon: RotateCcw,
     className: 'bg-violet-100 text-violet-800 dark:bg-violet-500/15 dark:text-violet-300',
   },

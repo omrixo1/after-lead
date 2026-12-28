@@ -98,6 +98,12 @@ describe('movement-scope', () => {
       classifyMovementDisplayKind({ type: 'SHIP', scopeQty: -1 }),
     ).toBe('SHIP_SALE')
     expect(
+      classifyMovementDisplayKind({ type: 'INTERNAL_RELEASE', scopeQty: -1 }),
+    ).toBe('INTERNAL_RELEASE')
+    expect(
+      classifyMovementDisplayKind({ type: 'INTERNAL_RETURN', scopeQty: 1 }),
+    ).toBe('INTERNAL_RETURN')
+    expect(
       classifyMovementDisplayKind({
         type: 'ADJUST',
         handoutId: 'h1',

@@ -2727,8 +2727,14 @@ export class ProductsService {
         case 'SHIP_SALE':
           or.push({ type: 'SHIP' })
           break
+        case 'INTERNAL_RELEASE':
+          or.push({ type: 'INTERNAL_RELEASE' })
+          break
         case 'RETURN_CUSTOMER':
           or.push({ type: 'RETURN_IN' })
+          break
+        case 'INTERNAL_RETURN':
+          or.push({ type: 'INTERNAL_RETURN' })
           break
         case 'ADJUST':
           or.push({ type: 'ADJUST' })
@@ -2808,6 +2814,8 @@ export class ProductsService {
                 'TRANSFER',
                 'TRANSFER_IN',
                 'TRANSFER_OUT',
+                'INTERNAL_RELEASE',
+                'INTERNAL_RETURN',
               ],
             },
           })

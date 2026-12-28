@@ -123,6 +123,8 @@ model Tenant {
   calendarCollections  CalendarCollection[]
   calendarUserPrefs    CalendarUserPref[]
   leadImportBatches    LeadImportBatch[]
+  internalReleases     InternalRelease[]
+  internalReleaseLines InternalReleaseLine[]
 }
 
 model User {
@@ -1852,6 +1854,10 @@ enum InventoryMovementType {
   PUTAWAY
   /// Prélèvement pour préparation / colisage.
   PICK
+  /// Sortie interne (échantillon, UGC, agence, staff) — hors commandes clients.
+  INTERNAL_RELEASE
+  /// Retour de prêt d’une sortie interne.
+  INTERNAL_RETURN
 }
 
 enum WarehouseZoneType {
@@ -2032,6 +2038,7 @@ model Variant {
   brandListings BrandListing[]
   bundleComponents BundleComponent[] @relation("BundleVariant")
   usedInBundles    BundleComponent[] @relation("ComponentVariant")
+  internalReleaseLines InternalReleaseLine[]
 
   quantityOfferIgnore QuantityOfferIgnore?
 
@@ -2114,6 +2121,7 @@ model Warehouse {
   shippingManifests ShippingManifest[]
   shipmentLots      ShipmentLot[]
   layout            WarehouseLayout?
+  internalReleases  InternalRelease[]
   handouts          WmsHandout[]
   prepackStocks     WmsPrepackStock[]
   prepackBatches    WmsPrepackBatch[]
@@ -2482,6 +2490,8 @@ model InventoryMovement {
   /// Dotation préparateur liée (sortie, colis prêts, retour, perte).
   handoutId    String?
   handout      WmsHandout?           @relation(fields: [handoutId], references: [id], onDelete: SetNull)
+  internalReleaseId String?
+  internalRelease   InternalRelease? @relation(fields: [internalReleaseId], references: [id], onDelete: SetNull)
   /// Disponible entrepôt (in-scope onHand) after this movement.
   balanceAfter Int?
   createdAt    DateTime              @default(now())
@@ -2493,6 +2503,7 @@ model InventoryMovement {
   @@index([locationFromId])
   @@index([locationToId])
   @@index([handoutId])
+  @@index([internalReleaseId])
 }
 
 enum StockSourceMode {
@@ -2549,6 +2560,8 @@ model TenantInventorySettings {
   allowConfirmWithoutParcel Boolean @default(false)
   /// Compteur séquentiel pour externalNumber des commandes manuelles (#M1, #M2, …).
   manualOrderSeq Int @default(0)
+  /// Compteur séquentiel des bons de sortie interne (BS-0001, BS-0002, …).
+  internalReleaseSeq Int @default(0)
   /// Règle de choix d’entrepôt pour fulfillment.
   warehouseSelectionMode WarehouseSelectionMode @default(DEFAULT)
   /// Expédition fractionnée multi-WH (désactivé — bientôt).
@@ -3292,6 +3305,7 @@ model CarrierAccount {
   shippingTariffs    ShippingTariff[]
   assignmentRules    CarrierAssignmentRule[]
   defaultForBoutiques Boutique[] @relation("BoutiqueDefaultCarrier")
+  internalReleases   InternalRelease[]
 
   @@index([tenantId])
   @@index([tenantId, carrierKey])
@@ -3860,6 +3874,7 @@ model FinanceExpense {
   recurring       FinanceRecurringExpense? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
   payrollRunId    String?
   payrollRun      FinancePayrollRun?   @relation(fields: [payrollRunId], references: [id], onDelete: SetNull)
+  internalReleaseId String?
   deletedAt       DateTime?
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
@@ -4969,4 +4984,123 @@ model CalendarHoliday {
 
   @@unique([tenantId, date, title])
   @@index([tenantId, date])
+}
+
+enum InternalReleaseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  HANDED_OVER
+  SIGNED
+  RETURNED
+  OVERDUE
+  CANCELLED
+}
+
+enum InternalReleaseBeneficiaryType {
+  UGC
+  AGENCY
+  STAFF
+  SAMPLE
+  OTHER
+}
+
+enum InternalReleaseHandoverMode {
+  PICKUP
+  CARRIER
+}
+
+enum InternalReleaseKind {
+  GIFT
+  LOAN
+}
+
+enum InternalReleaseReturnCondition {
+  RESTOCK
+  DAMAGED
+}
+
+/// Sortie interne (échantillons, UGC, agences, staff) — hors commandes clients.
+model InternalRelease {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  seq       Int
+  number    String
+  status    InternalReleaseStatus @default(DRAFT)
+  beneficiaryType InternalReleaseBeneficiaryType
+  beneficiaryName String
+  beneficiaryPhone String
+  organisation String?
+  requestedByUserId String
+  reason    String
+  campaign  String?
+  handoverMode InternalReleaseHandoverMode
+  kind      InternalReleaseKind
+  returnDueAt DateTime?
+  note      String?
+  warehouseId String
+  warehouse Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  carrierAccountId String?
+  carrierAccount   CarrierAccount? @relation(fields: [carrierAccountId], references: [id], onDelete: SetNull)
+  shippingGov     String?
+  shippingCity    String?
+  shippingAddress String?
+  deliveryCost    Decimal @default(0) @db.Decimal(12, 3)
+  approvedByUserId String?
+  approvedAt      DateTime?
+  reservedAt      DateTime?
+  handedOverByUserId String?
+  handedOverAt    DateTime?
+  stockOutAt      DateTime?
+  shippedAt       DateTime?
+  trackingNumber  String?
+  signerName      String?
+  signedAt        DateTime?
+  signatureStorageKey String?
+  signatureMime   String?
+  documentStorageKey String?
+  documentFileName   String?
+  documentMime       String?
+  documentUploadedAt DateTime?
+  documentUploadedByUserId String?
+  returnedAt      DateTime?
+  returnCondition InternalReleaseReturnCondition?
+  cancelledAt     DateTime?
+  cancelledByUserId String?
+  cogsAmount      Decimal? @db.Decimal(12, 3)
+  expenseId       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  lines           InternalReleaseLine[]
+  movements       InventoryMovement[]
+
+  @@unique([tenantId, seq])
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, status])
+  @@index([tenantId, requestedByUserId])
+  @@index([warehouseId])
+  @@index([carrierAccountId])
+}
+
+model InternalReleaseLine {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  releaseId  String
+  release    InternalRelease @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  variantId  String
+  variant    Variant  @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  quantity   Int
+  title      String
+  sku        String?
+  isBundle   Boolean  @default(false)
+  /// Kit explosion snapshot: [{ "variantId", "quantity" }]
+  components Json?
+  unitCost   Decimal? @db.Decimal(12, 3)
+  sortOrder  Int      @default(0)
+
+  @@index([releaseId])
+  @@index([tenantId, variantId])
 }

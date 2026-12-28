@@ -16,6 +16,8 @@ export const STOCK_MOVEMENT_TYPES = [
   'MOVE',
   'PUTAWAY',
   'PICK',
+  'INTERNAL_RELEASE',
+  'INTERNAL_RETURN',
 ] as const
 
 export type StockMovementType = (typeof STOCK_MOVEMENT_TYPES)[number]
@@ -33,7 +35,9 @@ export function movementTypeLabel(
 export const MOVEMENT_DISPLAY_KINDS = [
   'RECEIVE_SUPPLIER',
   'SHIP_SALE',
+  'INTERNAL_RELEASE',
   'RETURN_CUSTOMER',
+  'INTERNAL_RETURN',
   'HANDOUT_OUT',
   'HANDOUT_RETURN',
   'PREPACK',
