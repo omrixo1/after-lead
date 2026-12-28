@@ -3,6 +3,7 @@ import { Dialog as SheetPrimitive } from "radix-ui"
 import { XIcon } from "lucide-react"
 
 import { cn } from "../cn"
+import { Z_LAYER } from "../z-layers"
 import { Button } from "../components/button"
 import { deferEscapeIfFloatingOpen } from "../floating-layer"
 import { useIsRtl } from "../motion/motion-env"
@@ -72,7 +73,8 @@ function SheetOverlay({
       data-slot="sheet-overlay"
       data-al-backdrop=""
       className={cn(
-        "fixed inset-0 z-50 bg-[#00000080]",
+        "fixed inset-0 bg-[#00000080]",
+        Z_LAYER.drawer,
         className
       )}
       {...props}
@@ -137,7 +139,8 @@ function SheetContent({
         data-side={placed}
         data-al-sheet=""
         className={cn(
-          "fixed z-50 flex flex-col gap-0 bg-clip-padding text-sm text-neutral-900 shadow-lg outline-none dark:text-neutral-100",
+          Z_LAYER.drawer,
+          "fixed flex flex-col gap-0 bg-clip-padding text-sm text-neutral-900 shadow-lg outline-none dark:text-neutral-100",
           SIDE_CLASSES[placed],
           className
         )}

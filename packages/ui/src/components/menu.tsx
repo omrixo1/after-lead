@@ -3,6 +3,7 @@ import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui'
 import { CheckIcon, ChevronRightIcon, MoreHorizontal, SearchIcon } from 'lucide-react'
 
 import { cn } from '../cn'
+import { Z_LAYER } from '../z-layers'
 import { mergeRefs, useAlItemStagger } from '../motion/use-al-item-stagger'
 
 /**
@@ -204,7 +205,8 @@ function DropdownMenuContent({
         avoidCollisions={avoidCollisions}
         collisionPadding={collisionPadding}
         className={cn(
-          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
+          Z_LAYER.floating,
+          'max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
           className,
         )}
         data-al-pop=""
@@ -386,7 +388,8 @@ function DropdownMenuSubContent({
       ref={mergeRefs(staggerRef, ref)}
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        'z-50 min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
+        Z_LAYER.floating,
+        'min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
         className,
       )}
       data-al-pop=""

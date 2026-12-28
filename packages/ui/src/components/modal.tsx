@@ -5,6 +5,7 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 import { AlertTriangle, XIcon } from "lucide-react"
 
 import { cn } from "../cn"
+import { Z_LAYER } from "../z-layers"
 import { deferEscapeIfFloatingOpen } from "../floating-layer"
 import { Button } from "./button"
 import {
@@ -60,7 +61,7 @@ function ModalContent({
       {/* Flex shell keeps the card centred when its height grows (no translate-Y jump). */}
       <div
         data-slot="modal-center"
-        className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+        className={cn("pointer-events-none fixed inset-0 flex items-end justify-center sm:items-center sm:p-4", Z_LAYER.modal)}
       >
         <DialogPrimitive.Content
           data-slot="dialog-content"

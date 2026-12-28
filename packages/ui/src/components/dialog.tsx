@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { cn } from "../cn"
+import { Z_LAYER } from "../z-layers"
 import { deferEscapeIfFloatingOpen } from "../floating-layer"
 
 function Dialog({
@@ -37,7 +38,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn("fixed inset-0 z-50 bg-[#00000080]", className)}
+      className={cn("fixed inset-0 bg-[#00000080]", Z_LAYER.modal, className)}
       {...props}
     />
   )
@@ -104,7 +105,7 @@ function DialogContent({
       <DialogOverlay data-al-backdrop={animated ? "" : undefined} className={overlayClassName} />
       <div
         data-slot="modal-center"
-        className="pointer-events-none fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
+        className={cn("pointer-events-none fixed inset-0 flex items-end justify-center sm:items-center sm:p-4", Z_LAYER.modal)}
       >
         <DialogPrimitive.Content
           data-slot="dialog-content"

@@ -2,6 +2,7 @@ import * as React from "react"
 import { HoverCard as HoverCardPrimitive } from "radix-ui"
 
 import { cn } from "../cn"
+import { Z_LAYER } from "../z-layers"
 
 function HoverCard({
   openDelay = 80,
@@ -31,7 +32,8 @@ function HoverCardContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          "z-50 origin-(--radix-hover-card-content-transform-origin) rounded-xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop outline-none",
+          Z_LAYER.floating,
+          "origin-(--radix-hover-card-content-transform-origin) rounded-xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop outline-none",
           className,
         )}
         {...props}

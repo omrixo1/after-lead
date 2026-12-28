@@ -3,6 +3,7 @@ import { Select as SelectPrimitive } from "radix-ui"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
 import { cn } from "../cn"
+import { Z_LAYER } from "../z-layers"
 import { mergeRefs, useAlItemStagger } from "../motion/use-al-item-stagger"
 
 function Select({
@@ -108,7 +109,8 @@ function SelectContent({
         avoidCollisions={avoidCollisions}
         collisionPadding={collisionPadding}
         className={cn(
-          "relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover text-popover-foreground shadow-pop",
+          Z_LAYER.floating,
+          "relative max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover text-popover-foreground shadow-pop",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className,

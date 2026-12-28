@@ -3,6 +3,7 @@ import { AlertTriangle, Info, Loader2, X, XCircle } from 'lucide-react'
 import { useEffect, useSyncExternalStore, useState } from 'react'
 
 import { cn } from '../cn'
+import { Z_LAYER } from '../z-layers'
 import { IconButton } from '../components/button'
 import { useMotionEnabled } from '../motion/motion-env'
 import { MOTION_DURATION, MOTION_EASE, MOTION_TRANSITION } from '../motion/tokens'
@@ -167,7 +168,8 @@ export function ToastHost({
   return (
     <div
       className={cn(
-        'pointer-events-none fixed z-[200] flex flex-col gap-2 p-3',
+        Z_LAYER.toast,
+        'pointer-events-none fixed flex flex-col gap-2 p-3',
         'top-3 end-3 max-sm:top-auto max-sm:bottom-3 max-sm:end-3 max-sm:start-3',
       )}
       aria-label="Notifications"

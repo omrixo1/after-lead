@@ -2,6 +2,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "radix-ui"
 
 import { cn } from "../cn"
+import { Z_LAYER } from "../z-layers"
 
 function Popover({
   ...props
@@ -41,7 +42,8 @@ function PopoverContent({
         avoidCollisions={avoidCollisions}
         collisionPadding={collisionPadding}
         className={cn(
-          "z-50 flex max-h-(--radix-popover-content-available-height) w-72 origin-(--radix-popover-content-transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-4 text-popover-foreground shadow-pop outline-none",
+          Z_LAYER.floating,
+          "flex max-h-(--radix-popover-content-available-height) w-72 origin-(--radix-popover-content-transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-4 text-popover-foreground shadow-pop outline-none",
           className,
         )}
         onEscapeKeyDown={(event) => {

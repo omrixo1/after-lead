@@ -595,9 +595,11 @@ export function DataTableRow({
       onMouseLeave={onMouseLeave}
       onMouseOver={onMouseOver}
       onClick={(event) => {
+        // React bubbles clicks from portaled menus / dialogs through the row: only real row clicks open it.
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
         if (
           event.target instanceof Element &&
-          event.target.closest('button, a, input, select, textarea, label, [data-cell-trigger]')
+          event.target.closest('button, a, input, select, textarea, label, [data-cell-trigger], [role="menuitem"]')
         ) {
           return
         }
