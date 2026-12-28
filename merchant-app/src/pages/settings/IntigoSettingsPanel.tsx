@@ -175,8 +175,11 @@ export function IntigoSettingsPanel() {
   const hasKey = Boolean(account?.hasCredentials)
   const primaryPickup =
     pickupSync.find((r) => r.isDefault) ?? pickupSync[0] ?? null
-  const pickupIndexSet = (warehouseId: string | undefined) =>
-    Boolean(warehouseId && settings?.pickupByWarehouse?.[warehouseId] != null)
+  const pickupIndexSet = (warehouseId: string | undefined) => {
+    if (!warehouseId) return false
+    const n = settings?.pickupByWarehouse?.[warehouseId]
+    return n != null && Number.isFinite(Number(n))
+  }
   const pickupDone =
     pickupSync.length > 0 && pickupSync.every((row) => pickupIndexSet(row.warehouseId))
   const setupDoneCount = (hasKey ? 1 : 0) + (pickupDone ? 1 : 0) + (webhook?.hasSecret ? 1 : 0)

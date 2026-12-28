@@ -31,20 +31,47 @@ function finiteInt(raw: unknown): number | null {
   return null
 }
 
-/** Accept Intigo list/create payloads (`index` or `pickup_index`). */
+/** Accept Intigo list/create payloads (`index` or `pickup_index`). Index 0 is valid. */
 export function normalizePickupAddress(raw: unknown): IntigoPickupAddress | null {
   if (!raw || typeof raw !== 'object') return null
   const o = raw as Record<string, unknown>
-  const id = finiteInt(o.id)
+  const index = finiteInt(o.index ?? o.pickup_index)
+  const id = finiteInt(o.id) ?? index
   if (id == null) return null
   return {
     id,
-    index: finiteInt(o.index ?? o.pickup_index),
+    index,
     street_address: typeof o.street_address === 'string' ? o.street_address : null,
     city_name: typeof o.city_name === 'string' ? o.city_name : null,
     district_name: typeof o.district_name === 'string' ? o.district_name : null,
     has_gps: o.has_gps === true,
   }
+}
+
+/** GET `/v3/pickup-addresses/` returns `{ pickup_addresses: [...] }` (Partner V3). */
+export function pickupAddressRows(body: unknown): unknown[] {
+  if (Array.isArray(body)) return body
+  if (!body || typeof body !== 'object') return []
+  const o = body as Record<string, unknown>
+  for (const key of ['pickup_addresses', 'addresses', 'results'] as const) {
+    if (Array.isArray(o[key])) return o[key] as unknown[]
+  }
+  if (o.data != null) return pickupAddressRows(o.data)
+  return []
+}
+
+/** POST create may return the row, or wrap it as `pickup_address` / `address`. */
+export function unwrapPickupAddress(body: unknown): IntigoPickupAddress | null {
+  const direct = normalizePickupAddress(body)
+  if (direct) return direct
+  if (!body || typeof body !== 'object') return null
+  const o = body as Record<string, unknown>
+  for (const key of ['pickup_address', 'address', 'data'] as const) {
+    const nested = normalizePickupAddress(o[key])
+    if (nested) return nested
+  }
+  const rows = pickupAddressRows(body)
+  return rows.length === 1 ? normalizePickupAddress(rows[0]) : null
 }
 
 export function intigoPickupAddressLabel(pickup: Pick<IntigoPickupAddress, 'street_address' | 'city_name' | 'district_name'>): string | null {

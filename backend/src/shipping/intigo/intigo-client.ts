@@ -14,6 +14,8 @@ import {
   type IntigoSource,
   type IntigoStatusItem,
   normalizePickupAddress,
+  pickupAddressRows,
+  unwrapPickupAddress,
 } from './intigo.types'
 import { formatApiText } from '@afterlead/shared'
 import { INTIGO_PRODUCTION_BASE, intigoForcedApiBase } from './intigo-settings'
@@ -135,11 +137,10 @@ export class IntigoClient {
 
   // — Connexion / adresses d’enlèvement —
   async listPickupAddresses(): Promise<IntigoPickupAddress[]> {
-    const body = await this.call<
-      { addresses?: unknown[]; results?: unknown[] } | unknown[]
-    >('GET', '/api/v3/pickup-addresses/')
-    const rows = Array.isArray(body) ? body : (body.addresses ?? body.results ?? [])
-    return rows.map((row) => normalizePickupAddress(row)).filter((row): row is IntigoPickupAddress => row != null)
+    const body = await this.call<unknown>('GET', '/api/v3/pickup-addresses/')
+    return pickupAddressRows(body)
+      .map((row) => normalizePickupAddress(row))
+      .filter((row): row is IntigoPickupAddress => row != null)
   }
 
   async createPickupAddress(input: {
@@ -152,8 +153,7 @@ export class IntigoClient {
     is_primary?: boolean
   }): Promise<IntigoPickupAddress> {
     const body = await this.call<unknown>('POST', '/api/v3/pickup-addresses/', input)
-    const wrapped = body && typeof body === 'object' ? (body as { address?: unknown }).address : undefined
-    const pickup = normalizePickupAddress(wrapped ?? body)
+    const pickup = unwrapPickupAddress(body)
     if (!pickup) {
       const mapped = intigoHttpError(502, body)
       throw new IntigoApiError(502, mapped.message, body, mapped.messageCode, mapped.messageParams)

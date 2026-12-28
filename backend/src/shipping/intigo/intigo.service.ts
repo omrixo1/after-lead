@@ -838,10 +838,25 @@ export class IntigoService {
     fetchImpl?: IntigoFetch
   }): Promise<Map<string, IntigoCreateOutcome>> {
     const { account, orders } = args
-    const settings = this.settingsOf(account)
+    let settings = this.settingsOf(account)
     const client = this.clientFor(account, args.fetchImpl)
     const outcomes = new Map<string, IntigoCreateOutcome>()
     const pending: OrderForParcel[] = []
+    const missingPickup = orders.some((order) => {
+      if (order.trackingNumber && !isAfterLeadTracking(order.trackingNumber)) return false
+      return pickupIndexForWarehouse(settings, order.warehouseId) == null
+    })
+    if (missingPickup && this.apiKeyOf(account)) {
+      try {
+        settings = (
+          await this.syncWarehousePickups(account.tenantId, account.id, { fetchImpl: args.fetchImpl })
+        ).settings
+      } catch (err) {
+        this.logger.warn(
+          `Intigo pickup sync before create: ${err instanceof Error ? err.message : err}`,
+        )
+      }
+    }
     const warehouseIds = [...new Set(orders.map((o) => o.warehouseId).filter((id): id is string => Boolean(id)))]
     const warehouses = warehouseIds.length
       ? await this.prisma.warehouse.findMany({
