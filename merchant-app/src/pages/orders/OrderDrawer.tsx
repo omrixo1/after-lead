@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { canChangeCarrier, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
+import { canChangeCarrier, canEditCustomerShippingFee, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import {
@@ -196,6 +196,7 @@ type Props = {
   onAction: (action: OrderAction, orderId: string) => void
   onCarrierActionDone?: () => void
   onAddressSave?: (patch: Partial<AddressValue>) => Promise<unknown>
+  onFeeSave?: (fee: number) => Promise<unknown>
   onDeliveryDateChange?: (date: string | null) => Promise<unknown>
   onNavigatePrev?: () => void
   onNavigateNext?: () => void
@@ -493,6 +494,7 @@ export function OrderDrawer({
   onAction,
   onCarrierActionDone,
   onAddressSave,
+  onFeeSave,
   onDeliveryDateChange,
   onNavigatePrev,
   onNavigateNext,
@@ -531,6 +533,8 @@ export function OrderDrawer({
   const parcelOnly = reservationMode === 'PARCEL_ONLY'
   const [tab, setTab] = useState<TabId>('summary')
   const [addressEditNonce, setAddressEditNonce] = useState(0)
+  const [feeEdit, setFeeEdit] = useState<string | null>(null)
+  const [feeBusy, setFeeBusy] = useState(false)
 
   // Embedded by GET /orders/:id — no /orders/phone-stats on drawer open.
   const phoneStats = detail?.phoneStats ?? null
@@ -612,6 +616,32 @@ export function OrderDrawer({
       }
     : null
   const canEditAddress = Boolean(onAddressSave && order && canEditNotes && !order.trackingNumber)
+  const canEditFee = Boolean(
+    onFeeSave &&
+      order &&
+      canEditCustomerShippingFee(role) &&
+      canEditNotes &&
+      !order.trackingNumber &&
+      detail?.shippingFee != null,
+  )
+  const feeAmount = detail?.shippingFee ?? 0
+
+  useEffect(() => {
+    setFeeEdit(null)
+  }, [order?.internalId])
+
+  async function saveFee(next?: number) {
+    if (!onFeeSave || feeBusy) return
+    const raw = next != null ? next : Number(String(feeEdit ?? '').replace(',', '.'))
+    if (!Number.isFinite(raw) || raw < 0) return
+    setFeeBusy(true)
+    try {
+      await onFeeSave(Math.round(raw * 1000) / 1000)
+      setFeeEdit(null)
+    } finally {
+      setFeeBusy(false)
+    }
+  }
 
   const currency = detail?.currency ?? 'TND'
   const lines =
@@ -1201,8 +1231,89 @@ export function OrderDrawer({
                         </>
                       ) : null}
                       <span className="text-content-secondary">{t('orderDrawer.deliveryFee')}</span>
-                      <span className="text-end">
-                        {feeIsFree ? t('orderDrawer.shippingOffered') : order.fee}
+                      <span className="flex items-center justify-end gap-1 text-end">
+                        {feeEdit !== null ? (
+                          <>
+                            <input
+                              autoFocus
+                              type="number"
+                              min={0}
+                              step="0.001"
+                              inputMode="decimal"
+                              aria-label={t('confirmationQueue.delivery.feeInput')}
+                              value={feeEdit}
+                              onChange={(e) => setFeeEdit(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault()
+                                  void saveFee()
+                                }
+                                if (e.key === 'Escape') {
+                                  e.stopPropagation()
+                                  setFeeEdit(null)
+                                }
+                              }}
+                              className="h-7 w-24 rounded-md border border-surface-border bg-surface-2 px-2 text-end text-body-md tabular-nums outline-none focus:border-surface-border-strong dark:border-white/15 dark:bg-surface-2"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t('common.save')}
+                              title={t('common.save')}
+                              disabled={feeBusy}
+                              onClick={() => void saveFee()}
+                              className="size-6 text-success-strong hover:bg-success-soft"
+                            >
+                              <Check className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t('common.cancel')}
+                              title={t('common.cancel')}
+                              onClick={() => setFeeEdit(null)}
+                              className="size-6 text-content-secondary"
+                            >
+                              <X className="size-3.5" />
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            {feeIsFree ? t('orderDrawer.shippingOffered') : order.fee}
+                            {canEditFee ? (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={t('confirmationQueue.delivery.edit')}
+                                  title={t('confirmationQueue.delivery.edit')}
+                                  disabled={feeBusy}
+                                  onClick={() => setFeeEdit(String(feeAmount))}
+                                  className="size-6 text-content-secondary hover:text-content"
+                                >
+                                  <Pencil className="size-3.5" />
+                                </Button>
+                                {feeAmount > 0 ? (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={t('confirmationQueue.delivery.removeFee')}
+                                    title={t('confirmationQueue.delivery.removeFee')}
+                                    disabled={feeBusy}
+                                    onClick={() => void saveFee(0)}
+                                    className="size-6 text-content-secondary hover:bg-critical-soft hover:text-critical-strong"
+                                  >
+                                    <X className="size-3.5" />
+                                  </Button>
+                                ) : null}
+                              </>
+                            ) : null}
+                          </>
+                        )}
                       </span>
                       <span className="border-t border-dashed border-surface-border-subtle pt-1.5 text-body-md font-semibold text-content">
                         {t('orderDrawer.totalDue')}

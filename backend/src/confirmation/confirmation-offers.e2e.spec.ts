@@ -466,10 +466,13 @@ describe('Confirmation quantity offers and line edits', () => {
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
     })
-    const res = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, ownerToken)
+    const blocked = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, ownerToken)
+    expect(blocked.status).toBe(403)
+    expect(blocked.body).toMatchObject({ messageCode: 'confirmation.shippingFeeFromOrderPage' })
+    const res = await call('PATCH', `/orders/${order.id}/shipping-fee`, { shippingFee: 0 }, ownerToken)
     expect(res.status).toBe(200)
-    const card = res.body.order as { shippingFee: number; total: number; subtotal: number }
-    expect(card).toMatchObject({ shippingFee: 0, total: 39.92, subtotal: 49.9 })
+    const card = res.body as { shippingFee: number; total: number; linesSubtotal?: number }
+    expect(card).toMatchObject({ shippingFee: 0, total: 39.92, linesSubtotal: 49.9 })
     const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
     expect([Number(stored.shippingFee), Number(stored.total)]).toEqual([0, 39.92])
     const history = await prisma.orderStatusHistory.findMany({
@@ -513,13 +516,14 @@ describe('Confirmation quantity offers and line edits', () => {
       },
     })
     const patch = (shippingFee: number) =>
-      call('PATCH', `/confirmation/order/${order.id}`, { shippingFee }, ownerToken).then(
-        (r) => r.body.order as { shippingFee: number; total: number; shippingFeeEdited: boolean },
+      call('PATCH', `/orders/${order.id}/shipping-fee`, { shippingFee }, ownerToken).then(
+        (r) => r.body as { shippingFee: number; total: number },
       )
     const before = await call('GET', '/confirmation/next', undefined, ownerToken)
     expect((before.body.order as { shippingFeeEdited: boolean }).shippingFeeEdited).toBe(false)
-    expect(await patch(7)).toMatchObject({ shippingFee: 7, total: 46.92, shippingFeeEdited: true })
-    expect(await patch(3)).toMatchObject({ shippingFee: 3, total: 42.92, shippingFeeEdited: true })
+    expect(await patch(7)).toMatchObject({ shippingFee: 7, total: 46.92 })
+    expect(await patch(3)).toMatchObject({ shippingFee: 3, total: 42.92 })
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).tags).toContain('shipping:edited')
     const claimed = await call('GET', '/confirmation/next', undefined, ownerToken)
     expect(claimed.body.order).toMatchObject({ shippingFee: 3, total: 42.92, shippingFeeEdited: true })
     const history = await prisma.orderStatusHistory.findMany({

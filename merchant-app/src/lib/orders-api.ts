@@ -600,6 +600,14 @@ export function patchOrderLabel(
   })
 }
 
+export function patchOrderShippingFee(token: string, id: string, shippingFee: number) {
+  return apiFetch<OrderDetail>(`/orders/${id}/shipping-fee`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ shippingFee }),
+  })
+}
+
 export function patchOrderAddress(
   token: string,
   id: string,

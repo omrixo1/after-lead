@@ -26,9 +26,9 @@ import {
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
+import { assertConfirmationCannotEditShippingFee } from '../orders/order-edit-access'
 import { addressDetailsPatch } from '../orders/address-details'
 import { phoneNormalizedOf, samePhoneLookupWhere } from '../orders/phone-normalized'
-import { assertCanEditCustomerShippingFee } from '../orders/order-edit-access'
 import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from '../orders/delegation-guard'
 import { StepTimer } from '../common/step-timer'
 import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
@@ -3245,7 +3245,7 @@ export class ConfirmationService {
     },
     actorRole?: MembershipRole | string | null,
   ) {
-    if (body.shippingFee != null) assertCanEditCustomerShippingFee(actorRole)
+    if (body.shippingFee != null) assertConfirmationCannotEditShippingFee()
     const session = await this.requireActiveSession(tenantId, agentUserId)
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {

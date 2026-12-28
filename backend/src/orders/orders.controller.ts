@@ -523,6 +523,28 @@ export class OrdersController {
     )
   }
 
+  /** Customer delivery fee from the order page (owner / admin). */
+@RequirePermission('orders.manage')
+  @Patch(':id/shipping-fee')
+  async patchShippingFee(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { shippingFee?: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    if (body?.shippingFee == null || !Number.isFinite(Number(body.shippingFee))) {
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'shippingFee' }))
+    }
+    return this.orders.patchShippingFee(
+      tenantId,
+      id,
+      Number(body.shippingFee),
+      req.user.sub,
+      req.user.membershipRole ?? null,
+    )
+  }
+
   /** Mise à jour manuelle transporteur / tracking (pré-intégration carrier). */
 @RequirePermission('orders.manage', 'delivery.manage')
   @Patch(':id/carrier')

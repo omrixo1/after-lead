@@ -139,7 +139,7 @@ import {
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
-import { canChangeCarrier, canEditCustomerShippingFee, dateFormatter, type ComputedOffer } from '@afterlead/shared'
+import { canChangeCarrier, dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
@@ -1088,7 +1088,6 @@ export function DecisionPanel(props: {
 export function ConfirmationQueuePage() {
   const { token, user } = useAuth()
   const canDefinePacks = canManageApps(user)
-  const canEditCustomerFee = canEditCustomerShippingFee(user?.membershipRole)
   const carrierEditable = canChangeCarrier(user?.membershipRole)
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -3548,7 +3547,6 @@ export function ConfirmationQueuePage() {
                     canDefinePacks={canDefinePacks}
                     onRemove={removeLine}
                     onAdd={addProduct}
-                    onFeeChange={canEditCustomerFee ? (fee) => void patchCurrent({ shippingFee: fee }) : undefined}
                     carrierFee={carrierFee}
                     addOpen={addOpen}
                     onAddOpenChange={setAddOpen}
@@ -4081,7 +4079,15 @@ export function ConfirmationQueuePage() {
                 canDefinePacks={canDefinePacks}
                 onRemove={removeLine}
                 onAdd={addProduct}
-                onFeeChange={canEditCustomerFee ? (fee) => void patchCurrent({ shippingFee: fee }) : undefined}
+                feeBadge={
+                  order.source !== 'manual' || order.shippingFeeEdited ? (
+                    <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                      {order.shippingFeeEdited
+                        ? t('confirmationQueue.delivery.badgeEdited')
+                        : integrationLabel(order.source ?? '', t)}
+                    </span>
+                  ) : null
+                }
                 busy={busy}
               />
             ) : null}

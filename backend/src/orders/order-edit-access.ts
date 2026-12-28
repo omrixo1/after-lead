@@ -9,6 +9,11 @@ export function assertCanEditCustomerShippingFee(role: OrderEditRole) {
   }
 }
 
+/** Confirmation queue never edits the customer delivery fee, whatever the role. */
+export function assertConfirmationCannotEditShippingFee() {
+  throw new ForbiddenException(apiMessage('confirmation.shippingFeeFromOrderPage'))
+}
+
 export function assertCanChangeCarrier(role: OrderEditRole) {
   if (!canChangeCarrier(role)) {
     throw new ForbiddenException(apiMessage('orders.carrierChangeForbidden'))

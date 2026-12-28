@@ -396,7 +396,9 @@ export function OrderLinesEditor({
             ) : (
               <>
                 {feeBadge}
-                <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(totals.fee, currency)}</span>
+                <span className={cn('tabular-nums', dt.primary, dt.nums)}>
+                  {totals.fee > 0 ? money(totals.fee, currency) : t('confirmationQueue.delivery.free')}
+                </span>
                 {onFeeChange ? (
                   <>
                     <Button

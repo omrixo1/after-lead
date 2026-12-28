@@ -730,6 +730,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Agents cannot change the customer delivery fee',
     ar: 'لا يمكن للوكلاء تعديل رسوم توصيل الحريف',
   },
+  'confirmation.shippingFeeFromOrderPage': {
+    fr: 'Les frais de livraison se modifient depuis la fiche commande',
+    en: 'Delivery fees are changed from the order page',
+    ar: 'تُعدَّل رسوم التوصيل من بطاقة الطلب',
+  },
   'orders.carrierChangeForbidden': {
     fr: 'Vous ne pouvez pas changer le livreur',
     en: 'You cannot change the courier',
