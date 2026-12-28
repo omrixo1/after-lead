@@ -11,6 +11,18 @@ export const CANCEL_REASON_LABEL_KEY = {
   OTHER: 'ordersUi.cancelReason.other',
 } as const
 
+/** Every stored reason (PRICING is set by the server, not offered in the cancel dialog). */
+const CANCEL_REASON_DISPLAY_KEY = {
+  ...CANCEL_REASON_LABEL_KEY,
+  PRICING: 'ordersUi.cancelReason.pricing',
+} as const
+
+export function cancelReasonLabelKey(code: string | null | undefined) {
+  return code && code in CANCEL_REASON_DISPLAY_KEY
+    ? CANCEL_REASON_DISPLAY_KEY[code as keyof typeof CANCEL_REASON_DISPLAY_KEY]
+    : null
+}
+
 export function encodeCancelReason(code: CancelReasonCode, note: string): string {
   const trimmed = note.trim()
   if (code === 'OTHER') return trimmed ? `OTHER: ${trimmed}` : 'OTHER'

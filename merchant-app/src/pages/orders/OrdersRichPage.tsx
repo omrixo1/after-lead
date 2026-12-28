@@ -171,7 +171,7 @@ import {
   type OrderFlag,
 } from '@/pages/orders/order-list-cells'
 import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
-import { CANCEL_REASON_LABEL_KEY, type CancelReasonCode } from '@/pages/orders/cancel-order-model'
+import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { splitLineTitle } from '@/lib/variant-display'
 import type { MembershipRole } from '@/auth/types'
@@ -608,6 +608,16 @@ function flexibleColumnWidths(cols: Array<{ id: string; width: string }>, boxW: 
     out.set(c.id, `${min + Math.floor((extra * weight) / weights)}px`)
   }
   return out
+}
+
+/** Statut of a cancelled row: « Annulée · <raison> » (the only place the list says « Annulée »). */
+function cancelledStatusLabel(
+  order: { status: string; cancelReason?: string | null },
+  t: (key: MessageKey, params?: Record<string, string | number>) => string,
+): string | null {
+  if (!isDeadOrderStatus(order.status)) return null
+  const key = cancelReasonLabelKey(order.cancelReason)
+  return key ? t('ordersUi.cancelledWithReason', { reason: t(key) }) : t('ordersUi.cancelledChip')
 }
 
 const TOGGLE_COLS: Array<{
@@ -1286,7 +1296,7 @@ function OrderMobileCard({
   onOpen: () => void
 }) {
   const money = splitMoney(order.total)
-  const statusLabel = orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)
+  const statusLabel = cancelledStatusLabel(order, t) ?? orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)
   const firstProduct = order.products.find((p) => p.name !== '…')
   return (
     <button
@@ -1612,7 +1622,7 @@ const OrderListRow = memo(function OrderListRow({
           ) : col.id === 'status' ? (
             <div className="flex flex-wrap items-center gap-1">
               <OrderStatusPill
-                label={orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)}
+                label={cancelledStatusLabel(order, t) ?? orderListStatusLabel(order, t, stageLabel, UI_TO_API_STATUS)}
                 tone={orderRowStatusTone(order)}
                 status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
                 next={derived.nextStatuses}
@@ -4564,25 +4574,8 @@ export function OrdersRichPage() {
 
   /** Alertes de la ligne, triées par gravité (rouge → neutre). */
   function orderFlags(order: OrderRow): OrderFlag[] {
-    if (isDeadOrderStatus(order.status)) {
-      const code = order.cancelReason as CancelReasonCode | null | undefined
-      const reason =
-        code && code in CANCEL_REASON_LABEL_KEY ? t(CANCEL_REASON_LABEL_KEY[code]) : null
-      const label = reason
-        ? t('ordersUi.cancelledWithReason', { reason })
-        : t('ordersUi.cancelledChip')
-      return [
-        {
-          id: 'cancelled',
-          icon: X,
-          tone: 'neutral',
-          ghost: true,
-          showLabel: true,
-          label,
-          short: label,
-        },
-      ]
-    }
+    // « Annulée · <raison> » lives in the Statut pill; a cancelled order has no actionable alert.
+    if (isDeadOrderStatus(order.status)) return []
     const flags: OrderFlag[] = []
     const syncError =
       order.status === 'confirmed'

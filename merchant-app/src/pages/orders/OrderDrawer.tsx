@@ -73,7 +73,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { OrderHistoryTimeline } from '@/pages/orders/OrderHistoryTimeline'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
-import { CANCEL_REASON_LABEL_KEY, type CancelReasonCode } from '@/pages/orders/cancel-order-model'
+import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { ScheduledDeliveryCard } from '@/pages/orders/ScheduledDeliveryCard'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
@@ -815,9 +815,8 @@ export function OrderDrawer({
                 {isDeadOrderStatus(order.status) ? (
                   <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-tertiary">
                     {(() => {
-                      const code = order.cancelReason as CancelReasonCode | null | undefined
-                      const reason =
-                        code && code in CANCEL_REASON_LABEL_KEY ? t(CANCEL_REASON_LABEL_KEY[code]) : null
+                      const key = cancelReasonLabelKey(order.cancelReason)
+                      const reason = key ? t(key) : null
                       return reason
                         ? t('ordersUi.cancelledWithReason', { reason })
                         : t('ordersUi.cancelledChip')
