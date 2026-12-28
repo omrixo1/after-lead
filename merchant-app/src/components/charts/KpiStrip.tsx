@@ -4,6 +4,7 @@ import { RevealOnMountProvider, RollingNumber, useBatchedReveal, useMotionEnable
 import { Sparkline } from '@/components/charts/Sparkline'
 import { CHART_CSS_VARS } from '@/components/charts/chart-tokens'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export type KpiStripItem = {
@@ -19,6 +20,8 @@ export type KpiStripItem = {
    */
   delta?: number | null
   deltaLabel?: string
+  /** `pts` → signed point change (« ↗ +19,5 pts »). Default `%`. */
+  deltaUnit?: 'pct' | 'pts'
   /** Absolute comparison tooltip, e.g. "19 vs 1 hier à la même heure". */
   deltaTooltip?: string
   /**
@@ -44,16 +47,21 @@ function formatDelta(
   delta: number | null | undefined,
   invert: boolean,
   suffix: string,
+  unit: 'pct' | 'pts',
+  locale: string,
 ): { text: string; color: string } | null {
   // No comparison → show nothing (not a grey « — » pill).
   if (delta == null || !Number.isFinite(delta)) return null
+  const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
   if (delta === 0) {
-    return { text: `0${suffix}`, color: 'var(--muted-foreground, #8a8a8a)' }
+    return { text: `0${unit === 'pts' ? ` ${suffix}` : suffix}`, color: 'var(--muted-foreground, #8a8a8a)' }
   }
   const up = delta > 0
   const good = invert ? !up : up
+  const signed = unit === 'pts' ? `${up ? '+' : '−'}${nf.format(Math.abs(delta))}` : nf.format(Math.abs(delta))
+  const tail = unit === 'pts' ? ` ${suffix}` : suffix
   return {
-    text: `${up ? '↗' : '↘'} ${Math.abs(delta)}${suffix}`,
+    text: `${up ? '↗' : '↘'} ${signed}${tail}`,
     color: good ? CHART_CSS_VARS.deltaUp : CHART_CSS_VARS.deltaDown,
   }
 }
@@ -102,6 +110,8 @@ function KpiStripView({
   'aria-label'?: string
 }) {
   const loading = useBatchedReveal(Boolean(loadingProp))
+  const { locale, t } = useI18n()
+  const numberLocale = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN'
   // Each finished load is a new dataset for the sparklines (they replay their reveal); cached
   // strips that never load show their final state.
   const [prevLoading, setPrevLoading] = useState(Boolean(loading))
@@ -141,7 +151,13 @@ function KpiStripView({
           const delta =
             item.delta === undefined
               ? null
-              : formatDelta(item.delta, Boolean(item.deltaInvert), item.deltaLabel ?? '%')
+              : formatDelta(
+                  item.delta,
+                  Boolean(item.deltaInvert),
+                  item.deltaUnit === 'pts' ? (item.deltaLabel ?? t('orders.kpi.pts')) : (item.deltaLabel ?? '%'),
+                  item.deltaUnit ?? 'pct',
+                  numberLocale,
+                )
           const labelInner = (
             <span
               className={cn(
@@ -229,7 +245,7 @@ function KpiStripView({
               {stripWide && (sparklineHasSignal(item.sparkline) || (loading && item.sparkline != null)) ? (
                 <div
                   data-kpi-spark=""
-                  className="flex h-7 w-[72px] max-h-7 max-w-[72px] shrink-0 items-end justify-end overflow-hidden"
+                  className="flex h-7 w-[72px] max-h-7 max-w-[72px] shrink-0 items-end justify-end overflow-visible"
                 >
                   <ValueShimmer loading={loading}>
                     {sparklineHasSignal(item.sparkline) ? (

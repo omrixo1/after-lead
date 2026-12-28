@@ -2,6 +2,7 @@
  * Formules canoniques Analytique → Confirmations (et Accueil).
  * Source : docs/METRICS.md § Confirmations.
  */
+import { confirmationRatePct } from '@afterlead/shared'
 
 export type ConfirmationsCounts = {
   prospects: number
@@ -33,7 +34,8 @@ export function ratePct(num: number, den: number): number | null {
 
 export function computeConfirmationsRates(c: ConfirmationsCounts): ConfirmationsRates {
   return {
-    confirmationGlobal: ratePct(c.confirmed, c.prospects),
+    // Same headline as Accueil / Commandes: confirmées ÷ traitées (confirmées + annulées).
+    confirmationGlobal: confirmationRatePct(c.confirmed, c.confirmed + c.cancelled, 2),
     confirmationAbsolute: ratePct(c.confirmed, c.closed),
     deliveryGlobal: ratePct(c.delivered, c.confirmed),
     deliveryAbsolute: ratePct(c.delivered, c.delivered + c.returned),
@@ -104,7 +106,7 @@ export const CONFIRMATIONS_FIXTURE_COUNTS: ConfirmationsCounts = {
 }
 
 export const CONFIRMATIONS_FIXTURE_RATES: ConfirmationsRates = {
-  confirmationGlobal: 50,
+  confirmationGlobal: confirmationRatePct(35, 35 + 21, 2),
   confirmationAbsolute: ratePct(35, 56),
   deliveryGlobal: ratePct(12, 35),
   deliveryAbsolute: ratePct(12, 12 + 21),

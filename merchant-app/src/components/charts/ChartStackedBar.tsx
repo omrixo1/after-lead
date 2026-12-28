@@ -27,6 +27,19 @@ import {
 } from '@/components/charts/chart-tokens'
 import { chartDatasetKey, clearWillChangeOnEnd, useChartReveal } from '@/components/charts/use-chart-reveal'
 
+function yDomainMax(data: Array<Record<string, unknown>>, keys: string[]): number {
+  let max = 0
+  for (const row of data) {
+    let sum = 0
+    for (const k of keys) {
+      const v = Number(row[k])
+      if (Number.isFinite(v)) sum += v
+    }
+    max = Math.max(max, sum)
+  }
+  return max > 0 ? max * 1.15 : 1
+}
+
 function yAxisWidth(data: Array<Record<string, unknown>>, keys: string[], money: boolean, locale: string): number {
   let maxLen = 2
   for (const row of data) {
@@ -109,6 +122,7 @@ function ChartStackedBarView({
   )
   const ticks = sparseTickIndices(data.length).map((i) => String(data[i]?.[xKey] ?? ''))
   const yWidth = yAxisWidth(data, valueKeys, money, locale)
+  const yMax = yDomainMax(data, valueKeys)
 
   return (
     <div ref={hostRef} className="w-full" style={{ height }}>
@@ -138,6 +152,7 @@ function ChartStackedBarView({
             width={yWidth}
             allowDecimals={false}
             tickCount={4}
+            domain={[0, yMax]}
           />
           {revealing ? null : (
             <Tooltip

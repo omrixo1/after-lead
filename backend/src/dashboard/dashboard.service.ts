@@ -1,5 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
+import {
+  confirmationRatePct,
+  countConfirmationRate,
+  isConfirmationConfirmed,
+  isConfirmationTreated,
+  rateDeltaPoints,
+  type ConfirmationRateOrder,
+} from '@afterlead/shared'
 
 import { zonedDateTime, zonedParts } from '../confirmation/confirmation-schedule'
 import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
@@ -49,6 +57,10 @@ export type DashboardSeriesPoint = {
   /** Sum of order totals created that day (for panier moyen sparklines). */
   ordersAmount: number
   confirmed: number
+  /** Confirmed for the rate (incl. Attente stock), excluding duplicates / tests. */
+  confirmedForRate: number
+  /** Final confirmation decisions (confirmed + cancelled/refused), excluding pending / retries / dups / tests. */
+  treated: number
   pending: number
   awaitingStock: number
   cancelled: number
@@ -331,6 +343,8 @@ function emptySeriesPoint(day: string): DashboardSeriesPoint {
     orders: 0,
     ordersAmount: 0,
     confirmed: 0,
+    confirmedForRate: 0,
+    treated: 0,
     pending: 0,
     awaitingStock: 0,
     cancelled: 0,
@@ -471,6 +485,18 @@ export class DashboardService {
       delta: deltaPct(value, prev),
       previous: money ? Math.round(prev * 100) / 100 : prev,
     })
+    const rateKpi = (
+      value: number | null,
+      num: number,
+      den: number,
+      previous: number | null,
+    ): { value: number | null; num: number; den: number; previous: number | null; delta: number | null } => ({
+      value,
+      num,
+      den,
+      previous,
+      delta: rateDeltaPoints(value, previous),
+    })
 
     const data = {
       period: {
@@ -487,8 +513,11 @@ export class DashboardService {
         realOrders: kpi(period.counts.realOrders, previous.counts.realOrders),
         duplicatesRemoved: period.counts.duplicates + period.counts.testOrders,
         confirmed: kpi(period.counts.confirmed, previous.counts.confirmed),
-        // Aligné docs/METRICS.md § Confirmations : confirmation globale = confirmées / prospects.
-        confirmationRate: rate(period.counts.confirmed, period.counts.ordersPaid ?? period.counts.orders),
+        // Confirmées ÷ traitées (confirmées + annulées/refusées ; hors attente / rappel / doublons / tests).
+        confirmationRate: confirmationRatePct(
+          period.counts.rateConfirmed,
+          period.counts.treated,
+        ),
         shipped: kpi(period.counts.shipped, previous.counts.shipped),
         delivered: kpi(period.counts.delivered, previous.counts.delivered),
         // Livraison globale = livrées / confirmées.
@@ -512,26 +541,30 @@ export class DashboardService {
         conversionRate: rate(period.counts.delivered, period.counts.orders),
       },
       rates: {
-        confirmation: {
-          value: rate(period.counts.confirmed, period.counts.ordersPaid ?? period.counts.orders),
-          num: period.counts.confirmed,
-          den: period.counts.ordersPaid ?? period.counts.orders,
-        },
-        delivery: {
-          value: rate(period.counts.delivered, period.counts.confirmed),
-          num: period.counts.delivered,
-          den: period.counts.confirmed,
-        },
-        returns: {
-          value: rate(period.counts.returned, period.counts.shipped),
-          num: period.counts.returned,
-          den: period.counts.shipped,
-        },
-        conversion: {
-          value: rate(period.counts.delivered, period.counts.orders),
-          num: period.counts.delivered,
-          den: period.counts.orders,
-        },
+        confirmation: rateKpi(
+          confirmationRatePct(period.counts.rateConfirmed, period.counts.treated),
+          period.counts.rateConfirmed,
+          period.counts.treated,
+          confirmationRatePct(previous.counts.rateConfirmed, previous.counts.treated),
+        ),
+        delivery: rateKpi(
+          rate(period.counts.delivered, period.counts.confirmed),
+          period.counts.delivered,
+          period.counts.confirmed,
+          rate(previous.counts.delivered, previous.counts.confirmed),
+        ),
+        returns: rateKpi(
+          rate(period.counts.returned, period.counts.shipped),
+          period.counts.returned,
+          period.counts.shipped,
+          rate(previous.counts.returned, previous.counts.shipped),
+        ),
+        conversion: rateKpi(
+          rate(period.counts.delivered, period.counts.orders),
+          period.counts.delivered,
+          period.counts.orders,
+          rate(previous.counts.delivered, previous.counts.orders),
+        ),
       },
       series: period.series,
       compareSeries: previous.series,
@@ -811,6 +844,8 @@ export class DashboardService {
       delivered: number; returned: number; cancelled: number; revenue: number
       collected: number; toCollect: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
       pending: number
+      rateConfirmed: number
+      treated: number
     }
     type ActionSums = {
       grouped: Array<{ s: OrderStatus; n: number }>
@@ -851,9 +886,12 @@ export class DashboardService {
     const sparkJson = withSpark
       ? Prisma.sql`(
           SELECT COALESCE(json_agg(json_build_object(
+            'id', o."id",
             'createdAt', o."createdAt",
             'status', o."status",
             'confirmedAt', o."confirmedAt",
+            'tags', o."tags",
+            'isFree', o."isFree",
             'total', o."total"::float8
           )), '[]'::json)
           FROM "Order" o
@@ -869,16 +907,36 @@ export class DashboardService {
           agg: Agg
           flags: Array<{ id: string; kind: string }>
           sums: ActionSums | null
-          spark: Array<{ createdAt: string | Date; status: OrderStatus; confirmedAt: string | Date | null; total: number }> | null
+          spark: Array<{
+            id: string
+            createdAt: string | Date
+            status: OrderStatus
+            confirmedAt: string | Date | null
+            tags: string[] | null
+            isFree: boolean | null
+            total: number
+          }> | null
         }
       }>
     >(Prisma.sql`
-      WITH agg AS (
+      WITH flags AS (${this.flagsSql(tenantId, f, from, to)}),
+      agg AS (
         SELECT COUNT(*)::int AS "orders",
           COUNT(*) FILTER (WHERE o."isFree" = false)::int AS "ordersPaid",
           COALESCE(SUM(o."total") FILTER (WHERE o."isFree" = false), 0)::float8 AS "ordersAmount",
           COUNT(*) FILTER (WHERE o."isFree" = false AND (o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
             OR o."status" IN ('CONFIRMED', 'PACKING', 'READY_TO_SHIP')))::int AS "confirmed",
+          COUNT(*) FILTER (WHERE o."isFree" = false
+            AND o."id" NOT IN (SELECT "id" FROM flags)
+            AND (o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
+              OR o."status" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP')))::int AS "rateConfirmed",
+          COUNT(*) FILTER (WHERE o."isFree" = false
+            AND o."id" NOT IN (SELECT "id" FROM flags)
+            AND (
+              o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
+              OR o."status" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP')
+              OR o."status" = 'CANCELLED'
+            ))::int AS "treated",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn})::int AS "shipped",
           COUNT(*) FILTER (WHERE o."status" IN ${deliveredIn})::int AS "delivered",
           COUNT(*) FILTER (WHERE o."status" = 'RETURNED')::int AS "returned",
@@ -894,8 +952,7 @@ export class DashboardService {
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
           ${this.filterSql(f)}
-      ),
-      flags AS (${this.flagsSql(tenantId, f, from, to)})
+      )
       ${hsCte}
       SELECT json_build_object(
         'agg', (SELECT row_to_json(agg) FROM agg),
@@ -910,6 +967,8 @@ export class DashboardService {
     for (const r of flags) (r.kind === 'duplicate' ? dupIds : testIds).add(r.id)
 
     let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, toCollect, deliveryCost, deliveryCostKnown, deliveryCostEstimated } = agg
+    let rateConfirmed = Number(agg.rateConfirmed ?? 0)
+    let treated = Number(agg.treated ?? 0)
     if (action && sums) {
       const nOf = (ss: OrderStatus[]) =>
         sums.grouped.filter((g) => ss.includes(g.s)).reduce((sum, g) => sum + Number(g.n), 0)
@@ -918,6 +977,8 @@ export class DashboardService {
       delivered = nOf(DELIVERED_STATUSES)
       returned = nOf([OrderStatus.RETURNED])
       cancelled = nOf([OrderStatus.CANCELLED])
+      rateConfirmed = confirmed
+      treated = confirmed + cancelled
       revenue = Number(sums.revenue ?? 0)
       collected = Number(sums.collected ?? 0)
       toCollect = Number(sums.toCollect ?? 0)
@@ -937,11 +998,12 @@ export class DashboardService {
       testOrders,
       realOrders: agg.orders - duplicates - testOrders,
       confirmed,
+      rateConfirmed,
       shipped,
       delivered,
       returned,
       cancelled,
-      treated: confirmed + cancelled,
+      treated,
       pending,
       revenue,
       collected,
@@ -958,6 +1020,7 @@ export class DashboardService {
     }
     if (!withSpark) return counts
     const sparkOrders = (spark ?? []).map((o) => ({
+      id: o.id,
       createdAt: o.createdAt instanceof Date ? o.createdAt : new Date(o.createdAt),
       status: o.status,
       confirmedAt: o.confirmedAt
@@ -965,6 +1028,8 @@ export class DashboardService {
           ? o.confirmedAt
           : new Date(o.confirmedAt)
         : null,
+      tags: o.tags ?? [],
+      isFree: Boolean(o.isFree),
       total: Number(o.total ?? 0),
     }))
     return { counts, sparkOrders }
@@ -1194,11 +1259,11 @@ export class DashboardService {
     f: DashboardFilters,
     from: Date,
     to: Date,
-  ): Promise<Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total: number }>> {
+  ): Promise<Array<{ id: string; createdAt: Date; status: OrderStatus; confirmedAt: Date | null; tags: string[]; isFree: boolean; total: number }>> {
     const rows = await this.prisma.$queryRaw<
-      Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total: number }>
+      Array<{ id: string; createdAt: Date; status: OrderStatus; confirmedAt: Date | null; tags: string[]; isFree: boolean; total: number }>
     >(Prisma.sql`
-      SELECT o."createdAt", o."status", o."confirmedAt", o."total"::float8 AS total
+      SELECT o."id", o."createdAt", o."status", o."confirmedAt", o."tags", o."isFree", o."total"::float8 AS total
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
@@ -1209,7 +1274,15 @@ export class DashboardService {
   }
 
   private buildSparkSeries(
-    orders: Array<{ createdAt: Date; status: OrderStatus; confirmedAt: Date | null; total?: number }>,
+    orders: Array<{
+      id?: string
+      createdAt: Date
+      status: OrderStatus
+      confirmedAt: Date | null
+      tags?: string[]
+      isFree?: boolean
+      total?: number
+    }>,
     from: Date,
     to: Date,
     f: DashboardFilters,
@@ -1231,6 +1304,16 @@ export class DashboardService {
       else {
         row.pending += 1
         row.other += 1
+      }
+      const rateOrder: ConfirmationRateOrder = {
+        status: o.status,
+        confirmedAt: o.confirmedAt,
+        tags: o.tags,
+        isFree: o.isFree,
+      }
+      if (isConfirmationTreated(rateOrder)) {
+        row.treated += 1
+        if (isConfirmationConfirmed(rateOrder)) row.confirmedForRate += 1
       }
     }
     return [...days.values()]
@@ -1285,6 +1368,23 @@ export class DashboardService {
     const testIds = new Set<string>()
     for (const r of b.flags) (r.kind === 'duplicate' ? dupIds : testIds).add(r.id)
     const attempts = b.attempts
+    const outcomesByOrder = new Map<string, string[]>()
+    for (const a of attempts) {
+      const list = outcomesByOrder.get(a.orderId) ?? []
+      list.push(a.outcome)
+      outcomesByOrder.set(a.orderId, list)
+    }
+    const toRateOrder = (o: OrderRow): ConfirmationRateOrder => ({
+      status: o.status,
+      confirmedAt: o.confirmedAt,
+      tags: [
+        ...(o.tags ?? []),
+        ...(dupIds.has(o.id) ? ['duplicate'] : []),
+        ...(testIds.has(o.id) ? ['test'] : []),
+      ],
+      isFree: o.isFree,
+      outcomes: outcomesByOrder.get(o.id),
+    })
 
     const distinct = (statuses: OrderStatus[]) => {
       const set = new Set<string>()
@@ -1359,6 +1459,13 @@ export class DashboardService {
     ).length
 
     const ordersAmount = orders.reduce((s, o) => s + ((o as { isFree?: boolean }).isFree ? 0 : num(o.total)), 0)
+    const ratePool =
+      f.dateBase === 'action'
+        ? [...new Set([...distinct([OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL]), ...distinct([OrderStatus.CANCELLED])])]
+            .map((id) => byId.get(id))
+            .filter((o): o is OrderRow => Boolean(o))
+        : orders
+    const rateCounts = countConfirmationRate(ratePool.map(toRateOrder))
     const counts = {
       orders: orders.length,
       ordersPaid: orders.filter((o) => !(o as { isFree?: boolean }).isFree).length,
@@ -1367,11 +1474,12 @@ export class DashboardService {
       testOrders,
       realOrders,
       confirmed,
+      rateConfirmed: rateCounts.confirmed,
       shipped,
       delivered,
       returned,
       cancelled,
-      treated: confirmed + cancelled,
+      treated: rateCounts.treated,
       pending,
       revenue,
       collected,
@@ -1408,6 +1516,11 @@ export class DashboardService {
       else {
         row.pending += 1
         row.other += 1
+      }
+      const rateOrder = toRateOrder(o)
+      if (isConfirmationTreated(rateOrder)) {
+        row.treated += 1
+        if (isConfirmationConfirmed(rateOrder)) row.confirmedForRate += 1
       }
     }
     const deliveredTotalById = new Map(deliveredOrders.map((o) => [o.id, num(o.total)]))

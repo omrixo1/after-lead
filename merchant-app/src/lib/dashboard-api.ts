@@ -30,7 +30,13 @@ export type DashboardQuery = {
 }
 
 export type KpiValue = { value: number; delta: number | null; previous?: number }
-export type RateValue = { value: number | null; num: number; den: number }
+export type RateValue = {
+  value: number | null
+  num: number
+  den: number
+  previous?: number | null
+  delta?: number | null
+}
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
 
@@ -56,6 +62,8 @@ export type DashboardSeriesPoint = {
   /** Sum of order totals that day — panier moyen = ordersAmount / orders when orders > 0. */
   ordersAmount?: number
   confirmed: number
+  confirmedForRate?: number
+  treated?: number
   pending: number
   awaitingStock?: number
   cancelled: number

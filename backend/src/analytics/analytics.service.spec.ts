@@ -17,10 +17,10 @@ describe('analytics metric definitions', () => {
     { status: OrderStatus.PENDING, total: 20, deliveryFee: null, confirmed: false },
   ]
 
-  it('confirmation globale = confirmed / prospects (docs/METRICS.md)', () => {
+  it('confirmation = confirmed / treated (docs/METRICS.md)', () => {
     const confirmed = ORDERS.filter((o) => o.confirmed).length
-    const prospects = ORDERS.length
-    expect(rate(confirmed, prospects)).toBe(rate(4, 6))
+    const treated = ORDERS.filter((o) => o.confirmed || o.status === OrderStatus.CANCELLED).length
+    expect(rate(confirmed, treated)).toBe(rate(4, 5))
   })
 
   it('livraison globale = delivered / confirmed ; retour = returned / shipped', () => {

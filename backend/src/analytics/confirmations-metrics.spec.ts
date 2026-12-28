@@ -6,11 +6,12 @@ import {
   speedBucket,
   workingMsBetween,
 } from './confirmations-metrics'
+import { confirmationRatePct } from '@afterlead/shared'
 
 describe('confirmations-metrics (docs/METRICS.md)', () => {
   it('fixture 70 / 35 / 12 / 21 → taux exacts', () => {
     const rates = computeConfirmationsRates(CONFIRMATIONS_FIXTURE_COUNTS)
-    expect(rates.confirmationGlobal).toBe(50)
+    expect(rates.confirmationGlobal).toBe(confirmationRatePct(35, 56, 2))
     expect(rates.deliveryGlobal).toBe(ratePct(12, 35))
     expect(rates.deliveryGlobal).toBe(34.29)
     expect(rates.deliveryAbsolute).toBe(ratePct(12, 33))

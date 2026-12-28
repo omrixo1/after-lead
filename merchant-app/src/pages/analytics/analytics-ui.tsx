@@ -84,6 +84,7 @@ export function AnalyticsKpi({
   delta,
   deltaPrevious,
   deltaCompare = true,
+  deltaUnit,
   kind = 'count',
   hint: _hint,
   invert,
@@ -98,6 +99,7 @@ export function AnalyticsKpi({
   delta?: number | null
   deltaPrevious?: number | null
   deltaCompare?: boolean
+  deltaUnit?: 'pct' | 'pts'
   kind?: 'count' | 'money' | 'pct' | 'duration' | 'pct2' | 'multiplier'
   hint?: ReactNode
   invert?: boolean
@@ -136,6 +138,7 @@ export function AnalyticsKpi({
       definition={definition}
       value={display}
       delta={delta}
+      deltaUnit={deltaUnit ?? 'pct'}
       deltaBase={value ?? null}
       deltaPrevious={deltaPrevious}
       deltaCompare={deltaCompare}

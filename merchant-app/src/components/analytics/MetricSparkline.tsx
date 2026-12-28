@@ -186,7 +186,7 @@ function MetricSparklineView({
   return (
     <div
       className={cn(
-        'metric-spark relative h-12 w-full',
+        'metric-spark relative h-12 w-full overflow-visible',
         phase === 'crossfade' && 'metric-spark-crossfade',
         className,
       )}
@@ -209,9 +209,10 @@ function MetricSparklineView({
       <svg
         viewBox={`0 0 ${layout.vb.w} ${layout.vb.h}`}
         preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 block h-full w-full"
+        className="pointer-events-none absolute inset-0 block h-full w-full overflow-visible"
         shapeRendering="geometricPrecision"
         aria-hidden
+        style={{ overflow: 'visible' }}
       >
         <defs>
           <linearGradient id={areaGradId} x1="0" y1="0" x2="0" y2="1">
@@ -260,9 +261,10 @@ function MetricSparklineView({
       <svg
         viewBox={`0 0 ${layout.vb.w} ${layout.vb.h}`}
         preserveAspectRatio="none"
-        className="absolute inset-0 block h-full w-full"
+        className="absolute inset-0 block h-full w-full overflow-visible"
         shapeRendering="geometricPrecision"
         aria-hidden
+        style={{ overflow: 'visible' }}
       >
         <defs>
           {layout.strokeFadeFromX != null ? (

@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 
+import { confirmationRatePct, isConfirmationConfirmed, isConfirmationTreated } from '@afterlead/shared'
+
 import type { DashboardOverview } from '@/lib/dashboard-api'
 import type { OrderListItem, OrderStatusApi } from '@/lib/orders-api'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
@@ -36,8 +38,6 @@ const DELIVERED: OrderStatusApi[] = ['DELIVERED', 'PAID', 'PARTIALLY_DELIVERED']
 /** Presets whose window ends now, so a new order falls in them. */
 const LIVE_PRESETS = new Set(['today', '7d', '30d', 'month'])
 
-const percent = (num: number, den: number) => (den ? Math.round((num / den) * 1000) / 10 : null)
-
 /**
  * Move the period KPIs at once, like the tab counts: +1 order, then one per bucket entered or left.
  * `from` null = the order is new. The refetch that follows confirms the figures.
@@ -67,6 +67,32 @@ export function patchDashboardKpis(
     const orders = add(k.orders, from == null ? 1 : 0)
     // A confirmation stays counted when the order is later cancelled or returned (confirmedAt).
     const confirmed = add(k.confirmed, Math.max(0, moved(CONFIRMED)))
+    const snap = (status: OrderStatusApi | null) =>
+      status
+        ? {
+            status,
+            confirmedAt:
+              order.confirmedAt ??
+              (status === 'PENDING' || status === 'POSTPONED' || status === 'UNREACHABLE' ? null : order.createdAt),
+          }
+        : null
+    const before = snap(from)
+    const after = snap(order.status)
+    const treatedNow = data.rates?.confirmation.den ?? 0
+    const confirmedNow = data.rates?.confirmation.num ?? 0
+    const treated = Math.max(
+      0,
+      treatedNow +
+        Number(after != null && isConfirmationTreated(after)) -
+        Number(before != null && isConfirmationTreated(before)),
+    )
+    const rateConfirmed = Math.max(
+      0,
+      confirmedNow +
+        Number(after != null && isConfirmationConfirmed(after) && isConfirmationTreated(after)) -
+        Number(before != null && isConfirmationConfirmed(before) && isConfirmationTreated(before)),
+    )
+    const confirmationRate = confirmationRatePct(rateConfirmed, treated)
     queryClient.setQueryData<DashboardOverview>(
       query.queryKey,
       {
@@ -76,11 +102,22 @@ export function patchDashboardKpis(
           orders,
           realOrders: add(k.realOrders, from == null ? 1 : 0),
           confirmed,
-          confirmationRate: percent(confirmed.value, orders.value),
+          confirmationRate,
           delivered: add(k.delivered, moved(DELIVERED)),
           returned: add(k.returned, moved(['RETURNED'])),
           cancelled: add(k.cancelled, moved(['CANCELLED'])),
         },
+        rates: data.rates
+          ? {
+              ...data.rates,
+              confirmation: {
+                ...data.rates.confirmation,
+                value: confirmationRate,
+                num: rateConfirmed,
+                den: treated,
+              },
+            }
+          : data.rates,
       },
       // Keep the fetch time: a burst patches every event, and « stale since » stays honest.
       { updatedAt: query.state.dataUpdatedAt },

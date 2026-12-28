@@ -26,6 +26,17 @@ import { foldOpenPayload, splitUnfinishedPeriod, OPEN_SUFFIX } from '@/component
 import { ChartRevealClip } from '@/components/charts/ChartRevealClip'
 import { chartDatasetKey, svgSafeId, useChartReveal } from '@/components/charts/use-chart-reveal'
 
+function yDomainMax(data: Array<Record<string, unknown>>, keys: string[]): number {
+  let max = 0
+  for (const row of data) {
+    for (const k of keys) {
+      const v = Number(row[k])
+      if (Number.isFinite(v)) max = Math.max(max, v)
+    }
+  }
+  return max > 0 ? max * 1.15 : 1
+}
+
 function yAxisWidth(data: Array<Record<string, unknown>>, keys: string[], money: boolean, locale: string): number {
   let maxLen = 2
   for (const row of data) {
@@ -101,6 +112,7 @@ function ChartLineView({
     (i) => String(rows[i]?.[xKey] ?? ''),
   )
   const yWidth = yAxisWidth(rows, valueKeys, money, locale)
+  const yMax = yDomainMax(rows, valueKeys)
   const barSeries = visible.filter((s) => !s.comparison)
   const lines = [...visible]
     .sort((a, b) => Number(Boolean(b.comparison)) - Number(Boolean(a.comparison)))
@@ -203,6 +215,7 @@ function ChartLineView({
               width={yWidth}
               allowDecimals={!money}
               tickCount={4}
+              domain={[0, yMax]}
             />
             {tooltipEl}
             {barSeries.map((s) => (
@@ -271,6 +284,7 @@ function ChartLineView({
             width={yWidth}
             allowDecimals={!money}
             tickCount={4}
+            domain={[0, yMax]}
           />
           {tooltipEl}
           {showArea && primary && !aggregated.singlePoint ? (

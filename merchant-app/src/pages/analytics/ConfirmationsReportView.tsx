@@ -298,7 +298,7 @@ export function ConfirmationsReportView({
       labelKey: 'analytics.conf.rate.confirmationGlobal',
       tipKey: 'analytics.conf.rate.confirmationGlobal.tip',
       value: rates.confirmationGlobal ?? kpiVal(data, 'confirmationGlobal').value,
-      spark: rateSpark(series, compareSeries, 'confirmed', 'orders'),
+      spark: rateSpark(series, compareSeries, 'confirmedForRate', 'treated'),
       composition: Object.entries(composition.confirmationGlobal ?? {}).map(([k, v]) => ({
         key: k,
         value: Number(v),

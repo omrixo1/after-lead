@@ -5317,6 +5317,7 @@ export function OrdersRichPage() {
         ? undefined
         : t(tooltipKey, { current, previous })
     const kpis = kpiDashQ.data?.kpis
+    const rates = kpiDashQ.data?.rates
     return [
       {
         key: 'all',
@@ -5344,8 +5345,12 @@ export function OrdersRichPage() {
           kpis?.confirmationRate != null
             ? `${Math.round(kpis.confirmationRate)}%`
             : '—',
-        delta: kpis?.confirmed.delta ?? null,
-        deltaTooltip: tip(kpis?.confirmed.value ?? 0, kpis?.confirmed.previous),
+        delta: rates?.confirmation.delta ?? null,
+        deltaUnit: 'pts' as const,
+        deltaTooltip:
+          rates?.confirmation.value != null && rates.confirmation.previous != null
+            ? tip(rates.confirmation.value, rates.confirmation.previous)
+            : undefined,
         sparkline: spark('confirmed'),
         compareSparkline: compareSpark('confirmed'),
         sparklineOpenEnd: openEnd,

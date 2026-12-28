@@ -43,7 +43,8 @@ export type MetricSparkLayout = {
 /** Display slot ≈ 320×48; viewBox is 2× so strokes stay crisp. */
 const VB_W = 640
 const VB_H = 96
-const PAD_Y = 6
+/** ~3 px on the 48 px slot (viewBox is 2×), plus headroom so the peak stroke is not clipped. */
+const PAD_Y = 8
 /** Soft fade length when a series starts mid-card (~8 % of width). */
 const STROKE_FADE_W = VB_W * 0.08
 
@@ -156,7 +157,8 @@ export function buildSparkBuckets(
 
 function yScale(values: number[], h: number): (v: number) => number {
   const min = Math.min(0, ...values)
-  const max = Math.max(...values, 0)
+  const rawMax = Math.max(...values, 0)
+  const max = rawMax === min ? rawMax + 1 : min + (rawMax - min) * 1.15
   const span = max - min || 1
   const inner = h - PAD_Y * 2
   return (v: number) => PAD_Y + inner - ((v - min) / span) * inner
@@ -165,14 +167,10 @@ function yScale(values: number[], h: number): (v: number) => number {
 function finiteSeries(
   buckets: MetricSparkBucket[],
   key: 'value' | 'compare',
+  yOf: (v: number) => number,
 ): Array<{ x: number; y: number; v: number } | null> {
   const n = buckets.length
   if (n === 0) return []
-  const nums = buckets
-    .map((b) => b[key])
-    .filter((v): v is number => v != null && Number.isFinite(v))
-  if (!nums.length) return buckets.map(() => null)
-  const yOf = yScale(nums, VB_H)
   const step = n <= 1 ? 0 : VB_W / (n - 1)
   return buckets.map((b, i) => {
     const v = b[key]
@@ -196,8 +194,12 @@ export function layoutMetricSpark(
   kind: MetricSparkKind = 'line',
 ): MetricSparkLayout {
   const { aggregate, buckets } = buildSparkBuckets(points, kind)
-  const primary = finiteSeries(buckets, 'value')
-  const compare = finiteSeries(buckets, 'compare')
+  const scaleNums = buckets
+    .flatMap((b) => [b.value, b.compare])
+    .filter((v): v is number => v != null && Number.isFinite(v))
+  const yOf = scaleNums.length ? yScale(scaleNums, VB_H) : () => VB_H / 2
+  const primary = finiteSeries(buckets, 'value', yOf)
+  const compare = finiteSeries(buckets, 'compare', yOf)
   const definedPrimary = primary.filter((p): p is { x: number; y: number; v: number } => p != null)
 
   const lineGen = d3Line<{ x: number; y: number; v: number } | null>()
@@ -219,13 +221,13 @@ export function layoutMetricSpark(
   let bars: MetricSparkLayout['bars'] = []
   if (preferBars) {
     const nums = buckets.map((b) => b.value).filter((v): v is number => v != null && Number.isFinite(v))
-    const yOf = nums.length ? yScale(nums, VB_H) : () => VB_H / 2
+    const barY = nums.length ? yScale(nums, VB_H) : () => VB_H / 2
     const slot = VB_W / Math.max(buckets.length, 1)
     const barW = Math.max(4, Math.min(20, slot * 0.45))
     bars = buckets
       .map((b, i) => {
         if (b.value == null || !Number.isFinite(b.value)) return null
-        const y = yOf(b.value)
+        const y = barY(b.value)
         const base = VB_H - PAD_Y
         return {
           x: i * slot + (slot - barW) / 2,

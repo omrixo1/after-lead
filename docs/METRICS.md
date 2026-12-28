@@ -46,8 +46,8 @@ ce document **et** le service.
 | **Retournées** | Statut RETURNED. |
 | **Annulées** | Statut CANCELLED. |
 | **En attente** | Hors période : commandes du tenant **actuellement** en PENDING, AWAITING_STOCK, POSTPONED ou UNREACHABLE (toutes périodes). |
-| **Traitées** | Confirmées + Annulées (centre d’appels / historique). |
-| **Taux de confirmation** (global) | Confirmées / Prospects (= Commandes de la période). Même formule que Analytique → Confirmations. |
+| **Traitées** | Décision finale de confirmation : confirmées (y compris Attente stock et statuts suivants) + annulées + refusées. Hors en attente, à rappeler, pas de réponse, doublons et tests. |
+| **Taux de confirmation** (global) | Confirmées ÷ traitées. Même formule partout (`confirmationRatePct` dans `@afterlead/shared`). Les deltas de taux sont en points (`↗ +19,5 pts`). |
 | **Taux de livraison** (global) | Livrées / Confirmées. Même formule que Analytique → Confirmations. |
 | **Taux de conversion** (global) | Livrées / Prospects. |
 | **Taux de retour** | Retournées / Remises au transporteur. |
@@ -141,7 +141,7 @@ Source : `backend/src/analytics/confirmations-metrics.ts` +
 `confirmations-report.ts` (`GET /analytics/reports/confirmations`).
 Taux arrondis à **0,01 %** (`ratePct`). Fixture de référence :
 **70 prospects / 35 confirmées / 12 livrées / 21 retournées** →
-confirmation globale **50 %**, livraison globale **34,29 %**,
+confirmation globale **62,5 %** (35 ÷ 56 traitées), livraison globale **34,29 %**,
 livraison absolue **36,36 %**, conversion **17,14 %**.
 
 ### Filtres
@@ -170,7 +170,7 @@ les leads tagués `duplicate` / `fake` / `fake_number` ou issus d’outcome
 
 | Taux | Formule |
 |---|---|
-| Confirmation **globale** | Confirmées / Prospects |
+| Confirmation **globale** | Confirmées ÷ traitées (hors en attente / à rappeler / doublons / tests) |
 | Confirmation **absolue** | Confirmées / Clôturés |
 | Livraison **globale** | Livrées / Confirmées |
 | Livraison **absolue** | Livrées / (Livrées + Retournées) — issues finales seulement |

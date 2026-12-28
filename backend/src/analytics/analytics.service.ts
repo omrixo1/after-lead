@@ -13,6 +13,7 @@ import {
   type DateBase,
   type PeriodPreset,
 } from '../dashboard/dashboard.service'
+import { confirmationRatePct } from '@afterlead/shared'
 import { apiHints } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { buildConfirmationsReport } from './confirmations-report'
@@ -564,12 +565,9 @@ export class AnalyticsService {
         ordersAmount: kpis.ordersAmount,
         /** Même définition que Accueil / Finance (livrées non payées). */
         toCollect: kpis.toCollect,
-        deliveryRate: { value: (overview.rates as { delivery?: { value: number | null } })?.delivery?.value ?? null, delta: null },
-        returnRate: { value: (overview.rates as { returns?: { value: number | null } })?.returns?.value ?? null, delta: null },
-        confirmationRate: {
-          value: (overview.rates as { confirmation?: { value: number | null } })?.confirmation?.value ?? null,
-          delta: null,
-        },
+        deliveryRate: rateFromOverview(overview.rates as OverviewRates, 'delivery'),
+        returnRate: rateFromOverview(overview.rates as OverviewRates, 'returns'),
+        confirmationRate: rateFromOverview(overview.rates as OverviewRates, 'confirmation'),
       },
       byChannel,
       byBoutique,
@@ -694,7 +692,7 @@ export class AnalyticsService {
       return {
         ...a,
         name: String(a.name ?? '—'),
-        confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
+        confirmationRate: confirmationRatePct(confirmed, confirmed + Number(a.cancelled ?? 0)),
         upsellAmount,
         crossSellAmount,
         addedRevenue,
@@ -745,8 +743,8 @@ export class AnalyticsService {
         calls: { value: totalCalls, delta: null },
         confirmed: { value: totalConfirmed, delta: null },
         confirmationRate: {
-          value: totalCalls ? Math.round((totalConfirmed / totalCalls) * 1000) / 10 : null,
-          delta: null,
+          value: (overview.rates as OverviewRates)?.confirmation?.value ?? confirmationRatePct(totalConfirmed, totalConfirmed + agentRows.reduce((s, a) => s + Number(a.cancelled ?? 0), 0)),
+          delta: (overview.rates as OverviewRates)?.confirmation?.delta ?? null,
         },
         delivered: { value: totalDelivered, delta: null },
         agents: { value: agentRows.length, delta: null },
@@ -837,7 +835,7 @@ export class AnalyticsService {
       return {
         ...a,
         name: String(a.name ?? '—'),
-        confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
+        confirmationRate: confirmationRatePct(confirmed, confirmed + Number(a.cancelled ?? 0)),
         upsellAmount,
         upsell: upsellAmount,
       }
@@ -859,8 +857,8 @@ export class AnalyticsService {
         calls: { value: totalCalls, delta: null },
         confirmed: { value: totalConfirmed, delta: null },
         confirmationRate: {
-          value: totalCalls ? Math.round((totalConfirmed / totalCalls) * 1000) / 10 : null,
-          delta: null,
+          value: (overview.rates as OverviewRates)?.confirmation?.value ?? confirmationRatePct(totalConfirmed, totalConfirmed + members.reduce((s, m) => s + Number(m.cancelled ?? 0), 0)),
+          delta: (overview.rates as OverviewRates)?.confirmation?.delta ?? null,
         },
         upsell: { value: totalUpsell, delta: null },
         delivered: {
@@ -934,7 +932,7 @@ export class AnalyticsService {
           extra?.deliveryRateOfConfirmed != null
             ? Number(extra.deliveryRateOfConfirmed)
             : Number(a.deliveryRateOfConfirmed ?? 0) || null,
-        confirmationRate: calls ? Math.round((confirmed / calls) * 1000) / 10 : null,
+        confirmationRate: confirmationRatePct(confirmed, confirmed + Number(a.cancelled ?? extra?.cancelled ?? 0)),
         score: calls
           ? Math.round((confirmed / calls) * 100 + Number(a.delivered ?? 0) * 0.1)
           : 0,
@@ -1024,10 +1022,11 @@ export class AnalyticsService {
       series: series.map((p) => ({
         ...p,
         firstCallHours: firstCall.byDay.get(String(p.day)) ?? null,
-        confirmationRate:
-          Number(p.orders ?? 0) > 0
-            ? Math.round((Number(p.confirmed ?? 0) / Number(p.orders)) * 10_000) / 100
-            : null,
+        confirmationRate: confirmationRatePct(
+          Number(p.confirmedForRate ?? p.confirmed ?? 0),
+          Number(p.treated ?? 0),
+          2,
+        ),
         deliveryRate:
           Number(p.confirmed ?? 0) > 0
             ? Math.round((Number(p.delivered ?? 0) / Number(p.confirmed)) * 10_000) / 100
@@ -2142,6 +2141,20 @@ export class AnalyticsService {
       },
     }
   }
+}
+
+type OverviewRates = {
+  confirmation?: { value: number | null; previous?: number | null; delta?: number | null }
+  delivery?: { value: number | null; previous?: number | null; delta?: number | null }
+  returns?: { value: number | null; previous?: number | null; delta?: number | null }
+}
+
+function rateFromOverview(
+  rates: OverviewRates | undefined,
+  key: keyof OverviewRates,
+): { value: number | null; previous: number | null; delta: number | null } {
+  const r = rates?.[key]
+  return { value: r?.value ?? null, previous: r?.previous ?? null, delta: r?.delta ?? null }
 }
 
 function toCsv(rows: Array<Record<string, unknown>>): string {

@@ -16,6 +16,7 @@ import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
 import { LOCK_TTL_MS, slaMsFromHours } from './confirmation.types'
+import { confirmationRateFromOutcomes } from '@afterlead/shared'
 
 @Injectable()
 export class ConfirmationSupervisorService {
@@ -93,6 +94,17 @@ export class ConfirmationSupervisorService {
       },
       _count: { _all: true },
     })
+    const outcomesToday = await this.prisma.confirmationAttempt.groupBy({
+      by: ['agentUserId', 'outcome'],
+      where: { tenantId, undoneAt: null, createdAt: { gte: dayStart, lt: dayEnd } },
+      _count: { _all: true },
+    })
+    const outcomesByAgent = new Map<string, string[]>()
+    for (const row of outcomesToday) {
+      const list = outcomesByAgent.get(row.agentUserId) ?? []
+      for (let i = 0; i < row._count._all; i++) list.push(row.outcome)
+      outcomesByAgent.set(row.agentUserId, list)
+    }
     const attemptsHour = await this.prisma.confirmationAttempt.groupBy({
       by: ['agentUserId'],
       where: { tenantId, undoneAt: null, createdAt: { gte: hourAgo } },
@@ -156,7 +168,7 @@ export class ConfirmationSupervisorService {
           : null,
         processedToday: processed,
         confirmedToday: confirmed,
-        confirmationRate: processed ? Math.round((confirmed / processed) * 100) : null,
+        confirmationRate: confirmationRateFromOutcomes(outcomesByAgent.get(m.userId) ?? []),
         avgHandleTimeMs: avgHandleMap.get(m.userId),
         callsPerHour: hourMap.get(m.userId) ?? 0,
         pauseMsToday: pauseMsByUser.get(m.userId) ?? 0,

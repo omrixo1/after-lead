@@ -7,6 +7,7 @@ import { OrderStatus, Prisma, ShippingCostSource } from '@prisma/client'
 import { apiHints } from '../common/api-text'
 import type { DashboardFilters } from '../dashboard/dashboard.service'
 import type { PrismaService } from '../prisma/prisma.service'
+import { confirmationRatePct, countConfirmationRate } from '@afterlead/shared'
 import {
   computeConfirmationsRates,
   computeUpsellMetrics,
@@ -435,6 +436,15 @@ export async function buildConfirmationsReport(
 
   counts.closed = counts.prospects - counts.inProgress
   const rates = computeConfirmationsRates(counts)
+  const rateCounts = countConfirmationRate(
+    scoped.map((o) => ({
+      status: String(o.status),
+      confirmedAt: o.confirmedAt,
+      tags: o.tags ?? [],
+      outcomes: outcomesByOrder.get(o.id),
+    })),
+  )
+  rates.confirmationGlobal = confirmationRatePct(rateCounts.confirmed, rateCounts.treated, 2)
   const notAttempted = Math.max(
     0,
     counts.prospects -
@@ -648,12 +658,8 @@ export async function buildConfirmationsReport(
     /** Parts of each rate denominator (for composition bars under MetricCards). */
     rateComposition: {
       confirmationGlobal: {
-        confirmed: counts.confirmed,
-        cancelled: counts.cancelled,
-        unreachable,
-        inProgress: counts.inProgress,
-        notAttempted,
-        other: otherClosed,
+        confirmed: rateCounts.confirmed,
+        cancelled: Math.max(0, rateCounts.treated - rateCounts.confirmed),
       },
       confirmationAbsolute: {
         confirmed: counts.confirmed,

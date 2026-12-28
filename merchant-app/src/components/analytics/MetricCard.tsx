@@ -29,6 +29,8 @@ export type MetricCardProps = {
   value: string | number | null | undefined
   /** Relative delta % from (current − previous) ÷ previous; null → Nouveau / — */
   delta?: number | null
+  /** Rate cards compare in points (« ↗ +19,5 pts »), not a relative %. */
+  deltaUnit?: 'pct' | 'pts'
   deltaInvert?: boolean
   /** Numeric current used only for Nouveau vs — when delta is null. */
   deltaBase?: number | null
@@ -61,7 +63,25 @@ function deltaPill(
   previous: number | null | undefined,
   invert: boolean,
   newLabel: string,
+  unit: 'pct' | 'pts',
+  ptsLabel: string,
+  locale: string,
 ): { text: string; className: string } | null {
+  if (unit === 'pts') {
+    if (delta == null || !Number.isFinite(delta)) return null
+    const nf = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
+    if (delta === 0) {
+      return { text: `0 ${ptsLabel}`, className: 'bg-surface-secondary text-content-secondary' }
+    }
+    const up = delta > 0
+    const good = invert ? !up : up
+    return {
+      text: `${up ? '↗' : '↘'} ${up ? '+' : '−'}${nf.format(Math.abs(delta))} ${ptsLabel}`,
+      className: good
+        ? 'bg-[color-mix(in_srgb,var(--chart-delta-up)_12%,transparent)] text-[color:var(--chart-delta-up)]'
+        : 'bg-[color-mix(in_srgb,var(--chart-delta-down)_12%,transparent)] text-[color:var(--chart-delta-down)]',
+    }
+  }
   const resolved = resolveAnalyticsDelta(delta, current, previous)
   if (resolved.kind === 'none') return null
   const chip = formatAnalyticsDeltaChip(resolved, newLabel)
@@ -88,6 +108,7 @@ export function MetricCard({
   definition,
   value,
   delta,
+  deltaUnit = 'pct',
   deltaInvert = false,
   deltaBase,
   deltaPrevious,
@@ -103,7 +124,8 @@ export function MetricCard({
   rolling = true,
   composition,
 }: MetricCardProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const numberLocale = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN'
   const navigate = useNavigate()
   const base =
     deltaBase != null && Number.isFinite(deltaBase)
@@ -114,7 +136,7 @@ export function MetricCard({
           ? 1
           : 0
   const pill = deltaCompare
-    ? deltaPill(delta, base, deltaPrevious, deltaInvert, t('home.delta.new'))
+    ? deltaPill(delta, base, deltaPrevious, deltaInvert, t('home.delta.new'), deltaUnit, t('orders.kpi.pts'), numberLocale)
     : null
   const empty = value == null || value === ''
   const [hidden, setHidden] = useState(false)

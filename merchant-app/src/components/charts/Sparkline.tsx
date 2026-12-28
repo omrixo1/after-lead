@@ -47,7 +47,7 @@ function SparklineView({
   }
 
   return (
-    <div ref={hostRef} className={className} style={{ width, height, display: 'inline-block' }}>
+    <div ref={hostRef} className={className} style={{ width, height, display: 'inline-block', overflow: 'visible' }}>
     <svg
       width={width}
       height={height}
@@ -55,7 +55,7 @@ function SparklineView({
       preserveAspectRatio="none"
       shapeRendering="geometricPrecision"
       aria-hidden
-      style={{ '--chart-reveal-ms': 'var(--chart-spark-ms)' } as CSSProperties}
+      style={{ overflow: 'visible', '--chart-reveal-ms': 'var(--chart-spark-ms)' } as CSSProperties}
     >
       {revealing ? (
         <defs>
@@ -138,7 +138,8 @@ function buildSparkPaths(
   openEnd: boolean,
 ): SparkLayout | null {
   if (!values.length) return null
-  const pts = toPoints(values, width, height)
+  const scale = sparkScale(values, compare)
+  const pts = toPoints(values, width, height, scale)
   if (!pts.length) return null
 
   const lineGen = d3Line<[number, number]>()
@@ -165,7 +166,7 @@ function buildSparkPaths(
   const split = openEnd && pts.length > 2
   const solid = split ? pts.slice(0, -1) : pts
   const open = split ? pts.slice(-2) : null
-  const comparePts = compare?.length ? toPoints(compare, width, height) : null
+  const comparePts = compare?.length ? toPoints(compare, width, height, scale) : null
 
   return {
     solidPath: lineGen(solid),
@@ -176,19 +177,35 @@ function buildSparkPaths(
   }
 }
 
-function toPoints(values: number[], width: number, height: number): Array<[number, number]> {
+type SparkScale = { min: number; max: number }
+
+/** Shared y-scale: domain max × 1.15 and ~3 px inset so the stroke (and dashed compare) stay inside. */
+function sparkScale(values: number[], compare?: number[]): SparkScale {
+  const all = compare?.length ? [...values, ...compare] : values
+  const min = Math.min(...all)
+  const rawMax = Math.max(...all)
+  const max = rawMax === min ? rawMax + 1 : min + (rawMax - min) * 1.15
+  return { min, max }
+}
+
+function toPoints(
+  values: number[],
+  width: number,
+  height: number,
+  scale: SparkScale,
+): Array<[number, number]> {
   if (!values.length) return []
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const span = max - min || 1
-  const pad = 2
-  const innerH = height - pad * 2
+  const span = scale.max - scale.min || 1
+  // ViewBox is 2× the 28 px slot → 6 units ≈ 3 px.
+  const padY = 6
+  const padX = 2
+  const innerH = height - padY * 2
   if (values.length === 1) {
-    const y = pad + innerH - ((values[0]! - min) / span) * innerH
+    const y = padY + innerH - ((values[0]! - scale.min) / span) * innerH
     return [[width / 2, y]]
   }
-  const step = (width - pad * 2) / (values.length - 1)
-  return values.map((v, i) => [pad + i * step, pad + innerH - ((v - min) / span) * innerH])
+  const step = (width - padX * 2) / (values.length - 1)
+  return values.map((v, i) => [padX + i * step, padY + innerH - ((v - scale.min) / span) * innerH])
 }
 
 /** Memoised: a parent re-render with the same data does not re-render Recharts. */

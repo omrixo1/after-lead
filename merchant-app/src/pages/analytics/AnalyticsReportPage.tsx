@@ -439,8 +439,9 @@ function OrdersReport({
           value={confirmation.value}
           delta={confirmation.delta}
           deltaPrevious={confirmation.previous}
+          deltaUnit="pts"
           kind="pct"
-          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
+          series={rateSpark(series, compareSeries, 'confirmedForRate', 'treated')}
           staggerIndex={3}
         />
         <AnalyticsKpi
@@ -448,6 +449,7 @@ function OrdersReport({
           value={delivery.value}
           delta={delivery.delta}
           deltaPrevious={delivery.previous}
+          deltaUnit="pts"
           kind="pct"
           series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
           staggerIndex={4}
@@ -457,6 +459,7 @@ function OrdersReport({
           value={returns.value}
           delta={returns.delta}
           deltaPrevious={returns.previous}
+          deltaUnit="pts"
           kind="pct"
           invert
           series={returnRateSpark(series, compareSeries)}
@@ -676,6 +679,7 @@ function ProductsReport({
           value={returns.value}
           delta={returns.delta}
           deltaPrevious={returns.previous}
+          deltaUnit="pts"
           kind="pct"
           invert
           series={returns.value == null ? undefined : returnRateSpark(series, compareSeries)}
@@ -912,8 +916,9 @@ function AgentsReport({
           value={confirmation.value}
           delta={confirmation.delta}
           deltaPrevious={confirmation.previous}
+          deltaUnit="pts"
           kind="pct"
-          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
+          series={rateSpark(series, compareSeries, 'confirmedForRate', 'treated')}
           staggerIndex={2}
         />
         <AnalyticsKpi
@@ -1160,8 +1165,9 @@ function TeamsReport({
           value={confirmation.value}
           delta={confirmation.delta}
           deltaPrevious={confirmation.previous}
+          deltaUnit="pts"
           kind="pct"
-          series={rateSpark(series, compareSeries, 'confirmed', 'orders')}
+          series={rateSpark(series, compareSeries, 'confirmedForRate', 'treated')}
           staggerIndex={3}
         />
         <AnalyticsKpi
@@ -1686,6 +1692,7 @@ function DeliveryReport({
           value={delivery.value}
           delta={delivery.delta}
           deltaPrevious={delivery.previous}
+          deltaUnit="pts"
           kind="pct"
           series={rateSpark(series, compareSeries, 'delivered', 'confirmed')}
           staggerIndex={1}
@@ -1695,6 +1702,7 @@ function DeliveryReport({
           value={returns.value}
           delta={returns.delta}
           deltaPrevious={returns.previous}
+          deltaUnit="pts"
           kind="pct"
           invert
           series={returnRateSpark(series, compareSeries)}

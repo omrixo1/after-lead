@@ -165,6 +165,8 @@ function aggregate() {
     orders: ORDERS.length,
     ordersAmount: sumOf(ORDERS, (o) => Number(o.total)),
     confirmed: ORDERS.filter((o) => o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'].includes(o.status)).length,
+    rateConfirmed: ORDERS.filter((o) => !['o4', 'o5'].includes(o.id) && (o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'].includes(o.status))).length,
+    treated: ORDERS.filter((o) => !['o4', 'o5'].includes(o.id) && (o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'].includes(o.status) || String(o.status) === 'CANCELLED')).length,
     shipped: ORDERS.filter((o) => SHIPPED.includes(o.status)).length,
     delivered: ORDERS.filter((o) => DELIVERED.includes(o.status)).length,
     returned: ORDERS.filter((o) => String(o.status) === 'RETURNED').length,
@@ -286,14 +288,14 @@ describe('DashboardService — définitions métriques (fixture)', () => {
     expect(data.kpis.realOrders).toMatchObject({ value: 6 })
     expect(data.kpis.duplicatesRemoved).toBe(2)
     expect(data.kpis.confirmed).toMatchObject({ value: 5 })
-    // Confirmation globale = confirmées / prospects (8) → 62,5 %
-    expect(data.rates.confirmation).toEqual({ value: 62.5, num: 5, den: 8 })
+    // Taux de confirmation = confirmées ÷ traitées (5 / 5, o4 doublon et o5 test exclus, o6 en attente hors dénominateur)
+    expect(data.rates.confirmation).toMatchObject({ value: 100, num: 5, den: 5 })
     expect(data.kpis.shipped).toMatchObject({ value: 4 })
     expect(data.kpis.delivered).toMatchObject({ value: 2 })
     // Livraison globale = livrées / confirmées → 40 %
-    expect(data.rates.delivery).toEqual({ value: 40, num: 2, den: 5 })
-    expect(data.rates.returns).toEqual({ value: 25, num: 1, den: 4 })
-    expect(data.rates.conversion).toEqual({ value: 25, num: 2, den: 8 })
+    expect(data.rates.delivery).toMatchObject({ value: 40, num: 2, den: 5 })
+    expect(data.rates.returns).toMatchObject({ value: 25, num: 1, den: 4 })
+    expect(data.rates.conversion).toMatchObject({ value: 25, num: 2, den: 8 })
     expect(data.kpis.revenue).toMatchObject({ value: 300 })
     expect(data.kpis.collected).toMatchObject({ value: 180 })
     // À encaisser = même définition que Finance (computePl) : livrées non PAID.

@@ -76,16 +76,16 @@ function sparkFromSeries(
 function rateSpark(
   series: AnalyticsHub['series'] | undefined,
   compare: AnalyticsHub['compareSeries'] | undefined,
-  numKey: 'confirmed' | 'delivered',
-  denKey: 'orders' | 'confirmed',
+  numKey: 'confirmed' | 'confirmedForRate' | 'delivered',
+  denKey: 'orders' | 'confirmed' | 'treated',
 ): MetricSparkPoint[] {
   if (!series?.length) return []
   return series.map((p, i) => {
     const den = Number(p[denKey] ?? 0)
-    const num = Number(p[numKey] ?? 0)
+    const num = Number((p as Record<string, unknown>)[numKey] ?? (numKey === 'confirmedForRate' ? p.confirmed : 0) ?? 0)
     const c = compare?.[i]
     const cDen = c ? Number(c[denKey] ?? 0) : 0
-    const cNum = c ? Number(c[numKey] ?? 0) : 0
+    const cNum = c ? Number((c as Record<string, unknown>)[numKey] ?? (numKey === 'confirmedForRate' ? c.confirmed : 0) ?? 0) : 0
     return {
       day: p.day,
       value: den ? Math.round((num / den) * 1000) / 10 : null,
@@ -225,8 +225,9 @@ export function AnalyticsHubPage({
         definition: t('analyticsOverview.metric.confirmationRate.def'),
         value: rates.confirmation?.value,
         display: rates.confirmation?.value == null ? null : formatPct(rates.confirmation.value),
-        delta: null,
-        series: rateSpark(series, compareSeries, 'confirmed', 'orders'),
+        delta: showCompare ? rates.confirmation?.delta ?? null : null,
+        deltaPrevious: showCompare ? rates.confirmation?.previous ?? null : null,
+        series: rateSpark(series, compareSeries, 'confirmedForRate', 'treated'),
         sparkKind: 'ratio' as const,
         href: '/app/analytics?tab=confirmations',
       },
@@ -248,7 +249,8 @@ export function AnalyticsHubPage({
         definition: t('analyticsOverview.metric.deliveryRate.def'),
         value: rates.delivery?.value,
         display: rates.delivery?.value == null ? null : formatPct(rates.delivery.value),
-        delta: null,
+        delta: showCompare ? rates.delivery?.delta ?? null : null,
+        deltaPrevious: showCompare ? rates.delivery?.previous ?? null : null,
         series: rateSpark(series, compareSeries, 'delivered', 'confirmed'),
         sparkKind: 'ratio' as const,
         href: '/app/analytics?tab=livraison',
@@ -497,6 +499,7 @@ export function AnalyticsHubPage({
                   value={m.display}
                   delta={'delta' in m ? m.delta : null}
                   deltaPrevious={'deltaPrevious' in m ? m.deltaPrevious : null}
+                  deltaUnit={m.key === 'confirmationRate' || m.key === 'deliveryRate' ? 'pts' : 'pct'}
                   deltaCompare={showCompare}
                   deltaBase={typeof m.value === 'number' ? m.value : null}
                   deltaInvert={'deltaInvert' in m ? Boolean(m.deltaInvert) : false}

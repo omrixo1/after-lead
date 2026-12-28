@@ -22,16 +22,16 @@ export function sparkFromSeries(
 export function rateSpark(
   series: DashboardSeriesPoint[] | undefined,
   compare: DashboardSeriesPoint[] | undefined,
-  numKey: 'confirmed' | 'delivered' | 'returned' | 'cancelled',
-  denKey: 'orders' | 'confirmed' | 'delivered',
+  numKey: 'confirmed' | 'confirmedForRate' | 'delivered' | 'returned' | 'cancelled',
+  denKey: 'orders' | 'confirmed' | 'delivered' | 'treated',
 ): MetricSparkPoint[] {
   if (!series?.length) return []
   return series.map((p, i) => {
     const den = Number(p[denKey] ?? 0)
-    const num = Number(p[numKey] ?? 0)
+    const num = Number(p[numKey] ?? (numKey === 'confirmedForRate' ? p.confirmed : 0) ?? 0)
     const c = compare?.[i]
     const cDen = c ? Number(c[denKey] ?? 0) : 0
-    const cNum = c ? Number(c[numKey] ?? 0) : 0
+    const cNum = c ? Number(c[numKey] ?? (numKey === 'confirmedForRate' ? c.confirmed : 0) ?? 0) : 0
     return {
       day: p.day,
       value: den ? Math.round((num / den) * 1000) / 10 : null,
