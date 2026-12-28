@@ -699,6 +699,49 @@ export class OrderCarrierService implements OnModuleInit {
     return { ok: true, reassigned, blocked }
   }
 
+  /**
+   * Orders still on « Mes propres livreurs » while an Intigo account is active.
+   * These were assigned before Intigo was connected; new labels should come from Intigo.
+   */
+  async ownCouriersBeforeIntigo(tenantId: string): Promise<{
+    count: number
+    orderIds: string[]
+    intigoAccountId: string | null
+  }> {
+    const intigo = await this.prisma.carrierAccount.findFirst({
+      where: { tenantId, carrierKey: 'intigo', active: true },
+      select: { id: true },
+      orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
+    })
+    if (!intigo) return { count: 0, orderIds: [], intigoAccountId: null }
+    const own = await this.prisma.carrierAccount.findMany({
+      where: { tenantId, carrierKey: 'internal' },
+      select: { id: true },
+    })
+    if (!own.length) return { count: 0, orderIds: [], intigoAccountId: intigo.id }
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        cancelled: false,
+        status: { in: [...CHANGEABLE_STATUSES] },
+        assignedCarrierAccountId: { in: own.map((a) => a.id) },
+      },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: 2000,
+    })
+    return { count: orders.length, orderIds: orders.map((o) => o.id), intigoAccountId: intigo.id }
+  }
+
+  /** Owner / admin: move every listed own-courier order onto the active Intigo account. */
+  async passOwnCouriersToIntigo(tenantId: string, actorUserId: string) {
+    const pending = await this.ownCouriersBeforeIntigo(tenantId)
+    if (!pending.intigoAccountId) throw new BadRequestException(apiMessage('shipping.noIntigoAccount'))
+    if (!pending.orderIds.length) return { changed: [], reprint: [], skipped: [], count: 0 }
+    const result = await this.change(tenantId, actorUserId, pending.orderIds, pending.intigoAccountId)
+    return { ...result, count: result.changed.length }
+  }
+
   private audit(args: {
     tenantId: string
     userId: string

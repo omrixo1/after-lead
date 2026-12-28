@@ -95,6 +95,7 @@ import {
 import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
 import { ChangeLivreurDialog } from '@/components/livreur/ChangeLivreurDialog'
 import { LivreurChip } from '@/components/livreur/LivreurChip'
+import { PassToIntigoBanner } from '@/components/livreur/PassToIntigoBanner'
 import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
 import { scanLockText } from '@/pages/orders/label-scan-view'
@@ -1035,7 +1036,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     ...ago,
     sort: new Date(item.createdAt).getTime(),
     carrier: orderCarrierName(item, '') || '—',
-    carrierKey: item.carrier ?? item.carrierAccount?.carrierKey ?? item.assignedCarrier?.carrierKey ?? null,
+    carrierKey: item.assignedCarrier?.carrierKey ?? item.carrierAccount?.carrierKey ?? item.carrier ?? null,
     carrierAccountId: item.carrierAccountId ?? item.carrierAccount?.id ?? null,
     lotId: item.lotId ?? item.lot?.id ?? null,
     lotRef: item.lot?.ref ?? null,
@@ -1576,6 +1577,11 @@ const OrderListRow = memo(function OrderListRow({
                   ) : (
                     <LivreurChip carrier={order.assignedCarrier} />
                   )}
+                  <span className={cn('text-body-xs', dt.secondary)}>
+                    {order.assignedCarrier.carrierKey === 'intigo'
+                      ? t('orderDrawer.bordereauIntigo')
+                      : t('orderDrawer.bordereauAfterLead')}
+                  </span>
                   {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
                 </div>
               )
@@ -4300,7 +4306,7 @@ export function OrdersRichPage() {
           [labelRes.data.message || t('ordersUi.labelsPrintedByCarrier'), skipped].filter(Boolean).join(' — '),
         )
       } else if (labelRes.kind === 'pdf') {
-        downloadPdfBlob(labelRes.blob, 'etiquettes.pdf')
+        downloadPdfBlob(labelRes.blob, labelRes.zpl ? 'etiquettes.zpl' : 'etiquettes.pdf')
         setBulkNotice([t('ordersUi.pdfDownloaded'), skipped].filter(Boolean).join(' — '))
       }
     } catch (e) {
@@ -5992,6 +5998,7 @@ export function OrdersRichPage() {
           </div>
         ) : null}
 
+        <PassToIntigoBanner />
         <NewOrdersBanner count={arrivals} onShow={showArrivals} />
             </>
           }
@@ -7356,6 +7363,7 @@ export function OrdersRichPage() {
                 printCount: openOrder.printCount,
                 labelPrintedAt: openOrder.labelPrintedAt,
                 carrier: openOrder.carrier,
+                carrierKey: openOrder.carrierKey,
                 trackingNumber: openOrder.trackingNumber,
                 shipmentLastError: openOrder.shipmentLastError,
                 shipmentSyncedAt: openOrder.shipmentSyncedAt,

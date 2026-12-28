@@ -155,8 +155,12 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.other_carrier': '#{ref} : Autre livreur : {carrier} — mettre de côté.',
     'scanDispatch.reject.no_carrier_ref':
       '#{ref} : pas de référence transporteur (NID) — réimprimez après une création réussie chez le livreur.',
+    'scanDispatch.reject.intigo_nid':
+      '#{ref} : commande Intigo — scannez le NID du bordereau Intigo, pas un code After Lead.',
     'activity.action.shipping.scan.rejected.no_carrier_ref':
       'scan de {ref} refusé : pas de référence transporteur',
+    'activity.action.shipping.scan.rejected.intigo_nid':
+      'scan de {ref} refusé : NID Intigo attendu',
     'scanDispatch.issue.sent_carrier': 'Déjà envoyé à {carrier} : ne sera pas renvoyé.',
     'scanDispatch.issue.no_carrier': 'Aucun livreur actif — configurez un livreur',
     'scanDispatch.issue.label_stale': 'Étiquette périmée : réimprimez-la.',
@@ -342,8 +346,12 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.other_carrier': '#{ref}: Other courier: {carrier} — set aside.',
     'scanDispatch.reject.no_carrier_ref':
       '#{ref}: no carrier reference (NID) — reprint after a successful create at the courier.',
+    'scanDispatch.reject.intigo_nid':
+      '#{ref}: Intigo order — scan the NID on the Intigo bordereau, not an After Lead code.',
     'activity.action.shipping.scan.rejected.no_carrier_ref':
       'scan of {ref} refused: no carrier reference',
+    'activity.action.shipping.scan.rejected.intigo_nid':
+      'scan of {ref} refused: Intigo NID expected',
     'scanDispatch.issue.sent_carrier': 'Already sent to {carrier}: will not be sent again.',
     'scanDispatch.issue.no_carrier': 'No active courier — set up a courier',
     'scanDispatch.issue.label_stale': 'Label out of date: reprint it.',
@@ -527,7 +535,10 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.other_carrier': '#{ref}: شركة شحن أخرى: {carrier} — ضعه جانبًا.',
     'scanDispatch.reject.no_carrier_ref':
       '#{ref}: لا توجد مرجعية ناقل (NID) — أعد الطباعة بعد إنشاء ناجح لدى الموصّل.',
+    'scanDispatch.reject.intigo_nid':
+      '#{ref}: طلب Intigo — امسح رقم NID على بوليصة Intigo، وليس رمز After Lead.',
     'activity.action.shipping.scan.rejected.no_carrier_ref': 'رُفض مسح {ref}: لا توجد مرجعية ناقل',
+    'activity.action.shipping.scan.rejected.intigo_nid': 'رُفض مسح {ref}: رقم NID الخاص بـ Intigo مطلوب',
     'scanDispatch.issue.sent_carrier': 'أُرسل مسبقًا إلى {carrier}: لن يُرسل مرة أخرى.',
     'scanDispatch.issue.no_carrier': 'لا يوجد موصّل نشط — أعدّ موصّلًا',
     'scanDispatch.issue.label_stale': 'ملصق قديم: أعد طباعته.',

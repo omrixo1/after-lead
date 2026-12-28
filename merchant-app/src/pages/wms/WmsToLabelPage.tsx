@@ -6,6 +6,7 @@ import { Button, Input, KpiCard, PageHeader, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { NoActiveCarrierBanner } from '@/components/livreur/NoActiveCarrierBanner'
+import { PassToIntigoBanner } from '@/components/livreur/PassToIntigoBanner'
 import { SenderAddressBanner } from '@/components/sender/SenderAddressBanner'
 import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
 import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
@@ -88,6 +89,7 @@ export function WmsToLabelPage() {
     <div className="flex h-full min-h-0 flex-1 flex-col gap-3 overflow-auto bg-surface-1 p-3 sm:p-4">
       <SenderAddressBanner />
       <NoActiveCarrierBanner />
+      <PassToIntigoBanner />
       {token ? (
         <SenderAddressDialog token={token} open={senderOpen} lockClose onOpenChange={setSenderOpen} />
       ) : null}

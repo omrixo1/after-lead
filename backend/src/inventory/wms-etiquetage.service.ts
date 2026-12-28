@@ -20,6 +20,7 @@ import { OrderOutboxService } from '../orders/order-outbox.service'
 import { firstEnabledStageId } from '../orders/order-stages'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseLabelBarcode } from '../shipping/label-barcode'
+import { intigoNidScan } from '../shipping/intigo-label-scan'
 import { isSenderAddressComplete, normalizeScanInput } from '@afterlead/shared'
 import { qrOrderIdOf } from '../scan/qr-order-id'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -371,6 +372,27 @@ export class WmsEtiquetageService {
       throw new NotFoundException(apiMessage('etiquetage.unknownLabel', { label }))
     }
     const ref = order.externalNumber?.trim() || order.trackingNumber?.trim() || order.id.slice(0, 10)
+
+    const carrierRow = await this.prisma.order.findFirst({
+      where: { id: order.id, tenantId },
+      select: {
+        carrier: true,
+        trackingNumber: true,
+        assignedCarrierAccountId: true,
+        carrierAccount: { select: { carrierKey: true } },
+      },
+    })
+    let scanCarrierKey = carrierRow?.carrierAccount?.carrierKey || carrierRow?.carrier || null
+    if (scanCarrierKey !== 'intigo' && carrierRow?.assignedCarrierAccountId) {
+      const assigned = await this.prisma.carrierAccount.findFirst({
+        where: { id: carrierRow.assignedCarrierAccountId, tenantId },
+        select: { carrierKey: true },
+      })
+      scanCarrierKey = assigned?.carrierKey ?? scanCarrierKey
+    }
+    if (intigoNidScan(scanCarrierKey, carrierRow?.trackingNumber ?? order.trackingNumber, label) === 'need_nid') {
+      throw new BadRequestException(apiMessage('etiquetage.scanIntigoNid', { ref }))
+    }
 
     if (!order.hasReserved) {
       if (

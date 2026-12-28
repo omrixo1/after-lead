@@ -821,6 +821,24 @@ export class ShippingController {
    * « Changer de livreur » (one order or in bulk, any order that has not left yet). A printed label becomes
    * « à réimprimer »; orders being sent or already sent come back as `skipped`.
    */
+  /** Count of orders still on « Mes propres livreurs » after Intigo was connected. Owner / admin. */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @TenantRoles(...MANAGERS)
+  @Get('orders/own-couriers-before-intigo')
+  async ownCouriersBeforeIntigo(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orderCarriers.ownCouriersBeforeIntigo(tenantId)
+  }
+
+  /** Bulk « Passer sur Intigo » for those orders. Owner / admin. */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @TenantRoles(...MANAGERS)
+  @Post('orders/pass-to-intigo')
+  async passOwnCouriersToIntigo(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.orderCarriers.passOwnCouriersToIntigo(tenantId, req.user.sub)
+  }
+
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('orders/carrier')
   async changeOrdersCarrier(
@@ -957,8 +975,8 @@ export class ShippingController {
     const ids = Array.isArray(body.orderIds) ? body.orderIds : []
     const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
     if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
-    const result = await this.shipments.getMergedLabelsPdf(tenantId, eligible, req.user.sub)
-    if (result.printedByCarrier) {
+    const result = await this.shipments.printLabelsPdf(tenantId, eligible, req.user.sub)
+    if (result.kind === 'carrier_pdf') {
       return res.json({
         printedByCarrier: true,
         ...apiMessage('shipping.labelsPrintedByCarrier'),
@@ -967,6 +985,13 @@ export class ShippingController {
       })
     }
     setSkippedHeader(res, skipped)
+    res.setHeader('X-Label-Count', String(result.count))
+    if (result.batchCount) res.setHeader('X-Label-Batch-Count', String(result.batchCount))
+    if (result.kind === 'carrier_zpl') {
+      res.setHeader('Content-Type', 'application/vnd.zebra.zpl')
+      res.setHeader('Content-Disposition', 'attachment; filename="etiquettes.zpl"')
+      return res.send(result.zpl)
+    }
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader(
       'Content-Disposition',

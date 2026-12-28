@@ -590,7 +590,9 @@ export function ScanBatchModal({
         createManifest: extra?.createManifest,
         returnMode: extra?.returnMode,
       })
-      if (res.printLabels) {
+      if (res.printCarrierBordereau?.length) {
+        await printLabelsFromClick(token, res.printCarrierBordereau)
+      } else if (res.printLabels) {
         // Server-built PDF in a new tab (no hidden-iframe print).
         await printLabelsFromClick(
           token,

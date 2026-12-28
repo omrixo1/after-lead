@@ -14,6 +14,7 @@ export type ScanRejectReason =
   | 'label_stale'
   | 'other_carrier'
   | 'no_carrier_ref'
+  | 'intigo_nid'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 

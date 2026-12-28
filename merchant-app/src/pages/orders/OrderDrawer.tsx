@@ -1410,6 +1410,11 @@ export function OrderDrawer({
                               <dd className="flex items-center gap-1.5 font-semibold">
                                 <Truck className="size-3.5 text-content-secondary" aria-hidden />
                                 {carrierName}
+                                <span className="font-normal text-content-secondary">
+                                  {(order?.assignedCarrier?.carrierKey || order?.carrierKey) === 'intigo'
+                                    ? t('orderDrawer.bordereauIntigo')
+                                    : t('orderDrawer.bordereauAfterLead')}
+                                </span>
                               </dd>
                             </>
                           ) : null}

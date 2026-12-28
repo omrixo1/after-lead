@@ -535,6 +535,21 @@ export const SHIPPING_API_MESSAGES = {
     en: 'No Intigo parcel to print',
     ar: 'لا يوجد طرد Intigo للطباعة',
   },
+  'shipping.intigoBordereauFailed': {
+    fr: 'Bordereau Intigo indisponible : {reason}. Rien n’a été imprimé.',
+    en: 'Intigo bordereau unavailable: {reason}. Nothing was printed.',
+    ar: 'بوليصة Intigo غير متاحة: {reason}. لم يُطبع شيء.',
+  },
+  'shipping.passToIntigoForbidden': {
+    fr: 'Seul le propriétaire ou un administrateur peut passer ces commandes sur Intigo',
+    en: 'Only the owner or an admin can move these orders to Intigo',
+    ar: 'المالك أو المسؤول فقط يمكنه نقل هذه الطلبات إلى Intigo',
+  },
+  'shipping.noIntigoAccount': {
+    fr: 'Aucun compte Intigo actif',
+    en: 'No active Intigo account',
+    ar: 'لا يوجد حساب Intigo نشط',
+  },
   'shipping.paymentOwnerOnly': {
     fr: 'Demande de paiement réservée au propriétaire du compte',
     en: 'Payment request reserved for the account owner',

@@ -47,6 +47,7 @@ import { ShippingSettingsService } from './shipping-settings.service'
 import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
 import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
 import { isLabelStale, isStaleLabelRead } from './label-barcode'
+import { intigoNidScan } from './intigo-label-scan'
 import { carrierRequiresDelegation } from './carrier-accounts.service'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import {
@@ -80,6 +81,7 @@ export type ScanRejectReason =
   | 'label_stale'
   | 'other_carrier'
   | 'no_carrier_ref'
+  | 'intigo_nid'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
@@ -1626,8 +1628,19 @@ export class ScanDispatchService implements OnModuleInit {
         : null
       return reject('sent_carrier', undefined, accountName ?? atCarrierKey)
     }
+    let scanCarrierKey = order.carrier
+    if (scanCarrierKey !== 'intigo' && order.assignedCarrierAccountId) {
+      const assigned = await this.prisma.carrierAccount.findFirst({
+        where: { id: order.assignedCarrierAccountId, tenantId },
+        select: { carrierKey: true },
+      })
+      scanCarrierKey = assigned?.carrierKey ?? scanCarrierKey
+    }
+    const intigoScan = intigoNidScan(scanCarrierKey, order.trackingNumber, typed)
+    // Intigo bordereau: the NID is the label. An After Lead AL code is not accepted, and a NID has no version letter.
+    if (intigoScan === 'need_nid') return reject('intigo_nid')
     // The label in hand is an older version (livreur changed): put it back in « À imprimer » and refuse the scan.
-    if (isStaleLabelRead(order, resolved.read)) {
+    if (intigoScan !== 'accept' && isStaleLabelRead(order, resolved.read)) {
       const scannedVersion = resolved.read?.version
       if (
         scannedVersion != null &&

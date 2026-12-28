@@ -935,6 +935,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Unknown label: {label}',
     ar: 'ملصق غير معروف: {label}',
   },
+  'etiquetage.scanIntigoNid': {
+    fr: '{ref} est chez Intigo : scannez le NID du bordereau Intigo, pas un code After Lead.',
+    en: '{ref} is with Intigo: scan the NID on the Intigo bordereau, not an After Lead code.',
+    ar: '{ref} لدى Intigo: امسح رقم NID على بوليصة Intigo، وليس رمز After Lead.',
+  },
   'etiquetage.alreadyReady': {
     fr: '{ref} est déjà prête à expédier',
     en: '{ref} is already ready to ship',

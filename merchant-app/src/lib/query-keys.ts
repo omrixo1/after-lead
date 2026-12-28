@@ -81,6 +81,8 @@ export const queryKeys = {
       ['orders', ...scopePrefix(scope), 'phoneStats', phone] as const,
     /** « Scanner les colis » draft batch (per user); under `orders` so order SSE events refresh it. */
     scanDispatch: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanDispatch'] as const,
+    ownCouriersBeforeIntigo: (scope: QueryScope) =>
+      ['orders', ...scopePrefix(scope), 'ownCouriersBeforeIntigo'] as const,
     scanIndex: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanIndex'] as const,
     scanMissing: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanMissing'] as const,
     scanToPrint: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanToPrint'] as const,

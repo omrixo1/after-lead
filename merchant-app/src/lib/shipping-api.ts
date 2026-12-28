@@ -543,7 +543,8 @@ export async function downloadLabelsPdf(token: string, orderIds: string[], expec
     const data = (await res.json()) as { printedByCarrier?: boolean; message?: string; skipped?: SkippedOrder[] }
     return { kind: 'json' as const, data, skipped: data.skipped ?? [] }
   }
-  return { kind: 'pdf' as const, blob: await res.blob(), skipped: skippedFromHeader(res) }
+  const blob = await res.blob()
+  return { kind: 'pdf' as const, blob, zpl: ct.includes('zpl'), skipped: skippedFromHeader(res) }
 }
 
 export async function createPickingPrintJob(
@@ -1018,6 +1019,8 @@ export type ScanBatchResult = {
   printLabels?: PrintLabelsPayload | null
   /** PDF carrier — télécharger / viewer. */
   pdfBase64?: string | null
+  /** Intigo reprint: print the signed bordereau through labels-pdf. */
+  printCarrierBordereau?: string[] | null
   manifestId?: string | null
 }
 
@@ -1071,7 +1074,22 @@ export type ChangeCarrierResult = {
   skipped: Array<{ orderId: string; reason: ChangeCarrierSkipReason }>
 }
 
-/** « Changer de transporteur »: one order or many. A printed label becomes out of date and must be reprinted. */
+/** Orders still on « Mes propres livreurs » after Intigo was connected. Owner / admin. */
+export function fetchOwnCouriersBeforeIntigo(token: string) {
+  return apiFetch<{ count: number; orderIds: string[]; intigoAccountId: string | null }>(
+    '/shipping/orders/own-couriers-before-intigo',
+    { token },
+  )
+}
+
+export function passOwnCouriersToIntigo(token: string) {
+  return apiFetch<{ count: number; changed: string[] }>('/shipping/orders/pass-to-intigo', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
 export function changeOrdersCarrier(token: string, orderIds: string[], carrierAccountId: string) {
   return apiFetch<ChangeCarrierResult>('/shipping/orders/carrier', {
     token,

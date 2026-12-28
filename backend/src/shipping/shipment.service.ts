@@ -44,6 +44,7 @@ import { CarrierAccountsService } from './carrier-accounts.service'
 import { orderCod } from './cod-amount'
 import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoService } from './intigo/intigo.service'
+import { IntigoApiError } from './intigo/intigo.types'
 import { NO_SHIPMENT_LABEL_MESSAGE, NO_SHIPMENT_LABEL_PARCEL_MESSAGE } from './label-errors'
 import { LabelPdfService } from './label-pdf.service'
 import type {
@@ -176,6 +177,8 @@ export type ScanBatchResult = {
   printLabels?: PrintLabelsPayload | null
   /** PDF carrier — télécharger / ouvrir viewer (base64). */
   pdfBase64?: string | null
+  /** Intigo reprint: the client prints via labels-pdf (signed bordereau), never an After Lead label. */
+  printCarrierBordereau?: string[] | null
   manifestId?: string | null
 }
 
@@ -1407,17 +1410,14 @@ export class ShipmentService {
         }
       }
       if (result.kind === 'carrier_html' || result.kind === 'carrier_zpl') {
-        // Étiquette transporteur (HTML / ZPL) : impression depuis la liste des
-        // commandes, pas depuis le scan groupé.
+        // Bordereau already fetched by the Intigo print rule. The client reprints through labels-pdf.
         return {
           action: args.action,
-          ok: [],
-          failed: ids.map((orderId) => ({
-            orderId,
-            reason: storedReason('intigoLabelFromList').reason,
-          })),
+          ok: ids.map((orderId) => ({ orderId })),
+          failed: [],
           total: ids.length,
           ignored: 0,
+          printCarrierBordereau: ids,
         }
       }
       return {
@@ -1715,6 +1715,27 @@ export class ShipmentService {
     })
     if (!requested.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
 
+    // Intigo: one rule for every print path. Create the parcel if needed, then the signed bordereau.
+    // Never fall through to an After Lead label.
+    if (this.orderCarriers) {
+      await this.orderCarriers.ensureAssigned(
+        tenantId,
+        requested.map((o) => o.id),
+      )
+      requested = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: ids } },
+        include: LABEL_ORDER_INCLUDE,
+      })
+    }
+    const printKeys = await this.printCarrierKeys(tenantId, requested)
+    const intigoRequested = requested.filter((o) => printKeys.get(o.id) === 'intigo')
+    if (intigoRequested.length) {
+      if (intigoRequested.length !== requested.length) {
+        throw new BadRequestException(apiMessage('shipping.printIntigoSeparately'))
+      }
+      return this.intigoBordereauJob(tenantId, intigoRequested)
+    }
+
     // « À étiqueter »: every parcel has a carrier BEFORE its label is printed (the label shows it); a carrier that
     // needs its own label / tracking barcode creates the parcel now.
     if (this.orderCarriers && (await this.isParcelOnly(tenantId))) {
@@ -1753,30 +1774,6 @@ export class ShipmentService {
           ? NO_SHIPMENT_LABEL_PARCEL_MESSAGE
           : NO_SHIPMENT_LABEL_MESSAGE,
       )
-    }
-
-    // Intigo: always their signed bordereau (never After Lead ALM). Key stays server-side.
-    if (this.intigo && this.intigoActions) {
-      const intigoOrders = orders.filter((o) => o.carrierAccount?.carrierKey === 'intigo')
-      if (intigoOrders.length > 0) {
-        if (intigoOrders.length !== orders.length) {
-          throw new BadRequestException(apiMessage('shipping.printIntigoSeparately'))
-        }
-        const missingNid = intigoOrders.filter(
-          (o) => !o.trackingNumber || !trackingValidForCarrier('intigo', o.trackingNumber),
-        )
-        if (missingNid.length) {
-          throw new BadRequestException(NO_SHIPMENT_LABEL_PARCEL_MESSAGE)
-        }
-        const label = await this.intigoActions.labelHtml(
-          tenantId,
-          intigoOrders.map((o) => o.id),
-        )
-        if (label.kind === 'zpl') {
-          return { kind: 'carrier_zpl', zpl: label.body, count: intigoOrders.length }
-        }
-        return { kind: 'carrier_html', html: label.body, count: intigoOrders.length }
-      }
     }
 
     const anyPrintedByCarrier = orders.some((o) => {
@@ -1947,11 +1944,136 @@ export class ShipmentService {
     }
   }
 
+  /** Assigned livreur wins: that is the carrier printed on the order before the parcel exists. */
+  private async printCarrierKeys(
+    tenantId: string,
+    orders: Array<{
+      id: string
+      carrier?: string | null
+      assignedCarrierAccountId?: string | null
+      carrierAccount?: { carrierKey: string } | null
+    }>,
+  ): Promise<Map<string, string>> {
+    const assignedIds = [
+      ...new Set(orders.map((o) => o.assignedCarrierAccountId).filter((id): id is string => Boolean(id))),
+    ]
+    const assigned = assignedIds.length
+      ? await this.prisma.carrierAccount.findMany({
+          where: { tenantId, id: { in: assignedIds } },
+          select: { id: true, carrierKey: true },
+        })
+      : []
+    const keyByAccount = new Map(assigned.map((a) => [a.id, a.carrierKey]))
+    const out = new Map<string, string>()
+    for (const o of orders) {
+      const key =
+        (o.assignedCarrierAccountId ? keyByAccount.get(o.assignedCarrierAccountId) : undefined) ||
+        o.carrierAccount?.carrierKey ||
+        o.carrier ||
+        ''
+      out.set(o.id, key)
+    }
+    return out
+  }
+
+  /**
+   * Create-at-print, then Intigo's signed bordereau in the workspace format.
+   * Any Intigo error stops the print: no After Lead label is generated.
+   */
+  private async intigoBordereauJob(
+    tenantId: string,
+    orders: LabelOrder[],
+  ): Promise<
+    | { kind: 'carrier_html'; html: string; count: number }
+    | { kind: 'carrier_zpl'; zpl: string; count: number }
+  > {
+    if (!this.intigo || !this.intigoActions) {
+      throw new BadRequestException(apiMessage('shipping.intigoUnavailable'))
+    }
+    if (this.orderCarriers) {
+      await this.orderCarriers.ensureAssigned(
+        tenantId,
+        orders.map((o) => o.id),
+      )
+    }
+    const fresh = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orders.map((o) => o.id) } },
+      include: LABEL_ORDER_INCLUDE,
+    })
+    const byAccount = new Map<string, LabelOrder[]>()
+    for (const order of fresh) {
+      const accountId = order.assignedCarrierAccountId || order.carrierAccountId
+      if (!accountId) {
+        throw new BadRequestException(apiMessage('shipping.printNeedsCarrier'))
+      }
+      const list = byAccount.get(accountId) ?? []
+      list.push(order)
+      byAccount.set(accountId, list)
+    }
+    try {
+      for (const [accountId, group] of byAccount) {
+        const account = await this.prisma.carrierAccount.findFirst({
+          where: { id: accountId, tenantId, carrierKey: 'intigo' },
+        })
+        if (!account) throw new BadRequestException(apiMessage('shipping.carrierInvalid'))
+        const outcomes = await this.intigo.createParcelsForOrders({ account, orders: group })
+        for (const order of group) {
+          const outcome = outcomes.get(order.id)
+          if (!outcome) {
+            throw new BadRequestException(
+              apiMessage('shipping.intigoBordereauFailed', { reason: order.externalNumber || order.id }),
+            )
+          }
+          await this.intigo.persistCreateOutcome(order.id, account.id, outcome)
+          if (!outcome.ok) {
+            throw new BadRequestException(
+              apiMessage('shipping.intigoBordereauFailed', { reason: outcome.error }),
+            )
+          }
+          await this.prisma.order.updateMany({
+            where: { id: order.id, tenantId },
+            data: { labelPrecreatedAt: new Date() },
+          })
+        }
+      }
+      const ready = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: fresh.map((o) => o.id) } },
+        select: { id: true, trackingNumber: true, externalNumber: true },
+      })
+      const missing = ready.filter((o) => !trackingValidForCarrier('intigo', o.trackingNumber))
+      if (missing.length) {
+        throw new BadRequestException(
+          apiMessage('shipping.intigoBordereauFailed', {
+            reason: missing[0]!.externalNumber || missing[0]!.id,
+          }),
+        )
+      }
+      const label = await this.intigoActions.labelHtml(
+        tenantId,
+        ready.map((o) => o.id),
+      )
+      if (label.kind === 'zpl') return { kind: 'carrier_zpl', zpl: label.body, count: ready.length }
+      return { kind: 'carrier_html', html: label.body, count: ready.length }
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err
+      if (err instanceof IntigoApiError) {
+        throw new BadRequestException(
+          err.messageCode
+            ? { message: err.message, messageCode: err.messageCode, ...(err.messageParams ? { messageParams: err.messageParams } : {}) }
+            : apiMessage('shipping.intigoBordereauFailed', { reason: err.message }),
+        )
+      }
+      const reason = err instanceof Error ? err.message : String(err)
+      throw new BadRequestException(apiMessage('shipping.intigoBordereauFailed', { reason }))
+    }
+  }
+
   /** After Lead label (shared template), rendered at print time — not a carrier-provided label. */
   private usesAfterLeadLabel(o: LabelOrder): boolean {
     const key = o.carrierAccount?.carrierKey || o.carrier || ''
+    if (key === 'intigo') return false
     if (!key || key === 'internal' || key === CARRIER_NONE) return true
-    // Intigo (and other label-first carriers) never use the After Lead ALM template.
+    // Other label-first carriers never use the After Lead ALM template.
     return false
   }
 
@@ -2317,10 +2439,37 @@ export class ShipmentService {
     orderIds: string[]
     skipped: string[]
   }> {
-    const orders = await this.prisma.order.findMany({
-      where: { tenantId, id: { in: orderIds }, shipmentSyncedAt: { not: null } },
+    let requested = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds } },
       include: LABEL_ORDER_INCLUDE,
     })
+    if (this.orderCarriers && requested.length) {
+      await this.orderCarriers.ensureAssigned(
+        tenantId,
+        requested.map((o) => o.id),
+      )
+      requested = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: orderIds } },
+        include: LABEL_ORDER_INCLUDE,
+      })
+    }
+    const printKeys = await this.printCarrierKeys(tenantId, requested)
+    if (requested.some((o) => printKeys.get(o.id) === 'intigo')) {
+      if (requested.some((o) => printKeys.get(o.id) !== 'intigo')) {
+        throw new BadRequestException(apiMessage('shipping.printIntigoSeparately'))
+      }
+      const job = await this.intigoBordereauJob(tenantId, requested)
+      if (job.kind === 'carrier_zpl') {
+        throw new BadRequestException(
+          apiMessage('shipping.intigoBordereauFailed', { reason: 'ZPL' }),
+        )
+      }
+      const pdf = await this.labels.renderCarrierHtmlPdf(job.html)
+      const ids = requested.map((o) => o.id)
+      await this.markPrinted(tenantId, ids, actorUserId)
+      return { pdf, printedByCarrier: false, orderIds: ids, skipped: [] }
+    }
+    const orders = requested.filter((o) => o.shipmentSyncedAt != null)
     if (orders.length === 0) {
       throw new BadRequestException(apiMessage('shipping.noSyncedOrder'))
     }
@@ -2485,7 +2634,16 @@ export class ShipmentService {
       OrderStatus.AWAITING_STOCK,
     ]
     const errors: string[] = []
+    const rows = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds } },
+      include: LABEL_ORDER_INCLUDE,
+    })
+    const keys = await this.printCarrierKeys(tenantId, rows)
     for (const orderId of orderIds) {
+      if (keys.get(orderId) === 'intigo') {
+        errors.push(apiMessage('shipping.intigoBordereauFailed', { reason: orderId }).message)
+        continue
+      }
       try {
         // The carrier is only called at send time (scan → Envoyer): this label carries the After Lead number.
         await this.syncOne(tenantId, orderId, {
