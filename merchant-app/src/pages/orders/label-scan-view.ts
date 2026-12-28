@@ -68,6 +68,47 @@ export type ScanBanner = {
   raw?: string
   /** Where to fix it (e.g. the Shipper products table). */
   link?: { to: string; label: string }
+  /** Print / reprint the Intigo bordereau for this order. */
+  printIntigo?: { orderId: string; reprint: boolean }
+  /** Show where the NID sits on the Intigo bordereau. */
+  nidHint?: boolean
+}
+
+/** Same scanned code within this window counts once and groups in « Derniers scans ». */
+export const SCAN_REPEAT_MS = 10_000
+
+export type RecentScanGroup = {
+  tone: ScanTone
+  ref: string
+  carrier: string
+  at: number
+  id: string
+  key: string
+  count: number
+}
+
+/** « #1014 ×5 » when the same code was scanned again inside the window. */
+export function recentScanLabel(entry: { ref: string; count?: number }): string {
+  const n = entry.count ?? 1
+  return n > 1 ? `${entry.ref} ×${n}` : entry.ref
+}
+
+/**
+ * Repeats of the same code inside `SCAN_REPEAT_MS` stay on the first line (count goes up) and do not
+ * add another error / duplicate to the session counters.
+ */
+export function pushRecentScan<T extends RecentScanGroup>(
+  recent: readonly T[],
+  entry: T,
+  ring: number,
+  windowMs = SCAN_REPEAT_MS,
+): { recent: T[]; counted: boolean } {
+  const head = recent[0]
+  if (head && head.key === entry.key && entry.at - head.at <= windowMs) {
+    const merged = { ...head, count: (head.count ?? 1) + 1, at: entry.at, tone: entry.tone, carrier: entry.carrier }
+    return { recent: [merged, ...recent.slice(1)], counted: false }
+  }
+  return { recent: [entry, ...recent].slice(0, ring), counted: true }
 }
 
 /** Settings → Livraison → Shipper → the table of products created on Shipper. */
@@ -105,9 +146,28 @@ export function scanFeedback(t: T, res: ScanResult): { tone: ScanTone; banner: S
         ref: cleanRef(res.ref),
         stage: res.stage ?? '—',
         carrier: res.carrierName ?? '—',
+        nid: res.nid ?? '—',
       })
       // Another carrier's parcel is not an error: it is just set aside (orange).
       const tone: ScanTone = res.reason === 'other_carrier' ? 'warn' : 'err'
+      if (res.reason === 'intigo_bordereau') {
+        return {
+          tone,
+          banner: { tone, title: text, detail: '', printIntigo: { orderId: res.orderId, reprint: false } },
+        }
+      }
+      if (res.reason === 'intigo_nid') {
+        return {
+          tone,
+          banner: {
+            tone,
+            title: text,
+            detail: '',
+            printIntigo: { orderId: res.orderId, reprint: true },
+            nidHint: true,
+          },
+        }
+      }
       return { tone, banner: { tone, title: text, detail: '' } }
     }
     case 'unknown': {

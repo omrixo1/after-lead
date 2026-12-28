@@ -51,6 +51,7 @@ import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
 import { firstEnabledStageId } from './order-stages'
 import { dayOf, NOT_SCHEDULE_HELD } from './scheduled-delivery'
 import { ActivityLogService } from '../activity/activity-log.service'
+import { afterLeadLabelPrintedOnIntigo } from '../shipping/carrier-tracking'
 import { OrderTransitionService } from './order-transition.service'
 import type { ReturnLineDecision, TransitionSource } from './order-transition.types'
 import {
@@ -468,6 +469,12 @@ export class OrdersService {
         scanLock: scanLocks.get(row.id) ?? null,
         assignedCarrier: assigned,
         labelStale: row.labelPrintedAt != null && (row.labelPrintedVersion ?? 1) !== row.labelVersion,
+        afterLeadLabelOnIntigo: afterLeadLabelPrintedOnIntigo({
+          carrierKey: assigned?.carrierKey ?? row.carrier ?? row.carrierAccount?.carrierKey,
+          trackingNumber: row.trackingNumber,
+          labelPrintedAt: row.labelPrintedAt,
+          shipmentSyncedAt: row.shipmentSyncedAt,
+        }),
         unreleasedReason: unreleasedReasonOf(row, assigned),
       }
     })
@@ -2573,6 +2580,16 @@ export class OrdersService {
         row.labelPrintedAt instanceof Date
           ? row.labelPrintedAt.toISOString()
           : (row.labelPrintedAt as string | null | undefined) ?? null,
+      afterLeadLabelOnIntigo: afterLeadLabelPrintedOnIntigo({
+        carrierKey:
+          (row as { carrierAccount?: { carrierKey?: string | null } | null }).carrierAccount?.carrierKey ??
+          (row.carrier as string | null | undefined),
+        trackingNumber: (row.trackingNumber as string | null | undefined) ?? null,
+        labelPrintedAt:
+          row.labelPrintedAt instanceof Date || typeof row.labelPrintedAt === 'string' ? row.labelPrintedAt : null,
+        shipmentSyncedAt:
+          row.shipmentSyncedAt instanceof Date || typeof row.shipmentSyncedAt === 'string' ? row.shipmentSyncedAt : null,
+      }),
       printCount: Number(row.printCount ?? 0),
       statusEnteredAt:
         (row as { statusHistory?: Array<{ enteredAt: Date }> }).statusHistory?.[0]?.enteredAt?.toISOString() ?? null,

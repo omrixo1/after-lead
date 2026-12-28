@@ -112,6 +112,7 @@ export type OrderDrawerRow = {
   warehouseName?: string | null
   printCount?: number
   labelPrintedAt?: string | null
+  afterLeadLabelOnIntigo?: boolean
   carrier?: string
   carrierKey?: string | null
   carrierStatusRaw?: string | null
@@ -1010,6 +1011,9 @@ export function OrderDrawer({
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
                 {noCarrierBanner ? (
                   <Banner tone="warning" icon={Truck} className="!rounded-xl" title={t('livreur.noActive')} />
+                ) : null}
+                {order?.afterLeadLabelOnIntigo || detail?.afterLeadLabelOnIntigo ? (
+                  <Banner tone="warning" icon={Truck} className="!rounded-xl" title={t('orderDrawer.afterLeadOnIntigo')} />
                 ) : null}
                 {showBlockedBanner ? (
                   <Banner

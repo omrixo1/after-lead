@@ -15,6 +15,7 @@ export type ScanRejectReason =
   | 'other_carrier'
   | 'no_carrier_ref'
   | 'intigo_nid'
+  | 'intigo_bordereau'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
@@ -119,7 +120,15 @@ type Counts = { printedCount: number; scannedCount: number }
 export type ScanResult =
   | ({ result: 'ok'; item: ScanItem; titles: string[] } & Counts)
   | ({ result: 'duplicate'; orderId: string; ref: string } & Counts)
-  | ({ result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string } & Counts)
+  | ({
+      result: 'rejected'
+      orderId: string
+      ref: string
+      reason: ScanRejectReason
+      stage?: string
+      carrierName?: string
+      nid?: string
+    } & Counts)
   /** `reason`: a well-formed QR of another workspace. `barcode` is the scan as received (a link stays a link). */
   | ({ result: 'unknown'; barcode: string; reason?: 'other_workspace' } & Counts)
 

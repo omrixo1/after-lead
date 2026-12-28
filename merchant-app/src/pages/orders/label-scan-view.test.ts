@@ -17,6 +17,8 @@ import {
   removeScanItem,
   resultHeadline,
   ScannerGuard,
+  pushRecentScan,
+  recentScanLabel,
   scanFeedback,
   SHIPPER_PRODUCTS_PATH,
   sendProgress,
@@ -130,6 +132,29 @@ describe('label-scan-view', () => {
     const r = scanFeedback(t, rej)
     expect(r.tone).toBe('err')
     expect(r.banner.title).toContain('scanDispatch.reject.not_printed')
+
+    const missing: ScanResult = {
+      result: 'rejected',
+      orderId: 'o-intigo',
+      ref: '#1014',
+      reason: 'intigo_bordereau',
+      printedCount: 3,
+      scannedCount: 1,
+    }
+    expect(scanFeedback(t, missing).banner.printIntigo).toEqual({ orderId: 'o-intigo', reprint: false })
+    const nid: ScanResult = {
+      result: 'rejected',
+      orderId: 'o-intigo',
+      ref: '#1014',
+      reason: 'intigo_nid',
+      nid: '12345S7',
+      printedCount: 3,
+      scannedCount: 1,
+    }
+    const nidFb = scanFeedback(t, nid)
+    expect(nidFb.banner.nidHint).toBe(true)
+    expect(nidFb.banner.printIntigo).toEqual({ orderId: 'o-intigo', reprint: true })
+    expect(nidFb.banner.title).toContain('nid=12345S7')
 
     // Unknown: a plain sentence as the message, the scanned value small and grey underneath (never the title).
     const unk: ScanResult = { result: 'unknown', barcode: 'XYZ', printedCount: 3, scannedCount: 1 }
@@ -367,6 +392,26 @@ describe('instant local scan (answered on the screen, confirmed by the server af
     expect(sameScanOutcome(local, same)).toBe(true)
     expect(sameScanOutcome(local, redIssue)).toBe(false)
     expect(sameScanOutcome(local, { result: 'duplicate', orderId: 'o1', ref: '#1055', printedCount: 3, scannedCount: 1 })).toBe(false)
+  })
+
+  it('groups the same code scanned again within 10 s and counts it once', () => {
+    const first = {
+      tone: 'err' as const,
+      ref: '#1014',
+      carrier: '',
+      at: 1_000,
+      id: 'a',
+      key: 'rejected:#1014',
+      count: 1,
+    }
+    const again = { ...first, at: 4_000, id: 'b' }
+    const grouped = pushRecentScan([first], again, 6)
+    expect(grouped.counted).toBe(false)
+    expect(grouped.recent).toHaveLength(1)
+    expect(recentScanLabel(grouped.recent[0]!)).toBe('#1014 ×2')
+    const later = pushRecentScan(grouped.recent, { ...first, at: 20_000, id: 'c' }, 6)
+    expect(later.counted).toBe(true)
+    expect(later.recent).toHaveLength(2)
   })
 })
 

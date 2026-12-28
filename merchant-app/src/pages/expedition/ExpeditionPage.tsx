@@ -88,12 +88,15 @@ import {
   cleanRef,
   groupByCarrier,
   isActivatable,
+  pushRecentScan,
+  recentScanLabel,
   removeScanItem,
   replaceScanItem,
   ScannerGuard,
   scanFeedback,
   sendProgress,
   summarizeItems,
+  type RecentScanGroup,
   type ScanBanner,
   type ScanTone,
 } from '@/pages/orders/label-scan-view'
@@ -110,13 +113,7 @@ const STATION_PREVIEW = 10
 const SCAN_RING = 6
 const EXP_EASE = [0.2, 0.8, 0, 1] as const
 
-type RecentScanEntry = {
-  tone: ScanTone
-  ref: string
-  carrier: string
-  at: number
-  id: string
-}
+type RecentScanEntry = RecentScanGroup
 type SessionPersist = { scanned: number; dup: number; err: number; recent: RecentScanEntry[] }
 
 /** Local calendar day (YYYY-MM-DD) so counters + Derniers scans reset at midnight. */
@@ -140,12 +137,15 @@ function readExpeditionSession(scope: QueryScope | null, day = localDayKey()): S
       ? p.recent
           .map((r, i) => {
             const raw = r as RecentScanEntry & { label?: string }
+            const ref = String(raw.ref ?? raw.label ?? '').slice(0, 48)
             return {
               tone: (raw.tone === 'ok' || raw.tone === 'warn' || raw.tone === 'err' ? raw.tone : 'ok') as ScanTone,
-              ref: String(raw.ref ?? raw.label ?? '').slice(0, 48),
+              ref,
               carrier: String(raw.carrier ?? ''),
               at: Number(raw.at) || Date.now() - i,
               id: String(raw.id ?? `${raw.at ?? i}-${i}`),
+              key: String(raw.key ?? ref),
+              count: Math.max(1, Number(raw.count) || 1),
             }
           })
           .slice(0, SCAN_RING)
@@ -611,14 +611,15 @@ export function ExpeditionPage() {
       fire(fb.tone)
       setBanner(fb.banner)
       const prev = sessionRef.current
+      const ref =
+        res.result === 'ok'
+          ? `#${cleanRef(res.item.ref)}`
+          : res.result === 'duplicate' || res.result === 'rejected'
+            ? `#${cleanRef(res.ref)}`
+            : String(res.result === 'unknown' ? res.barcode : fb.banner.title).slice(0, 32)
       const entry: RecentScanEntry = {
         tone: fb.tone,
-        ref:
-          res.result === 'ok'
-            ? `#${cleanRef(res.item.ref)}`
-            : res.result === 'duplicate' || res.result === 'rejected'
-              ? `#${cleanRef(res.ref)}`
-              : String(res.result === 'unknown' ? res.barcode : fb.banner.title).slice(0, 32),
+        ref,
         carrier:
           res.result === 'ok'
             ? (res.item.carrier?.name ?? '')
@@ -627,20 +628,23 @@ export function ExpeditionPage() {
               : '',
         at: Date.now(),
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        key: `${res.result}:${ref}`,
+        count: 1,
       }
-      const recent = [entry, ...prev.recent].slice(0, SCAN_RING)
+      const grouped = pushRecentScan(prev.recent, entry, SCAN_RING)
+      const recent = grouped.recent
       if (res.result === 'ok') {
         markRecent(res.item.orderId)
-        persistSession({ scanned: prev.scanned + 1, dup: prev.dup, err: prev.err, recent })
+        persistSession({ scanned: prev.scanned + (grouped.counted ? 1 : 0), dup: prev.dup, err: prev.err, recent })
         setAddedCarrier(res.item.issue?.severity === 'error' ? null : (res.item.carrier?.name ?? ''))
         if (res.item.status === 'SENT') setRightTab('livreurs')
         else setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
       } else if (res.result === 'duplicate') {
-        persistSession({ scanned: prev.scanned, dup: prev.dup + 1, err: prev.err, recent })
-        setTintDupId(entry.id)
-        window.setTimeout(() => setTintDupId((cur) => (cur === entry.id ? null : cur)), DUP_TINT_MS)
+        persistSession({ scanned: prev.scanned, dup: prev.dup + (grouped.counted ? 1 : 0), err: prev.err, recent })
+        setTintDupId(recent[0]?.id ?? entry.id)
+        window.setTimeout(() => setTintDupId((cur) => (cur === (recent[0]?.id ?? entry.id) ? null : cur)), DUP_TINT_MS)
       } else {
-        persistSession({ scanned: prev.scanned, dup: prev.dup, err: prev.err + 1, recent })
+        persistSession({ scanned: prev.scanned, dup: prev.dup, err: prev.err + (grouped.counted ? 1 : 0), recent })
         setAddedCarrier(null)
         if (res.result === 'rejected' && res.reason === 'label_stale' && pageKey) {
           seededPage.current = null
@@ -680,12 +684,15 @@ export function ExpeditionPage() {
             carrier: '',
             at: Date.now(),
             id: `${Date.now()}-err`,
+            key: `err:${title.slice(0, 32)}`,
+            count: 1,
           }
+          const grouped = pushRecentScan(prev.recent, entry, SCAN_RING)
           persistSession({
             scanned: prev.scanned,
             dup: prev.dup,
-            err: prev.err + 1,
-            recent: [entry, ...prev.recent].slice(0, SCAN_RING),
+            err: prev.err + (grouped.counted ? 1 : 0),
+            recent: grouped.recent,
           })
         }
       })
@@ -1562,6 +1569,20 @@ export function ExpeditionPage() {
                         {banner.link.label}
                       </Link>
                     ) : null}
+                    {banner.nidHint ? <IntigoNidHint caption={t('scanDispatch.intigo.nidWhere')} /> : null}
+                    {banner.printIntigo ? (
+                      <div className="mt-2">
+                        <Button
+                          size="sm"
+                          loading={busy === 'print'}
+                          disabled={busy !== null}
+                          onClick={() => onPrint([banner.printIntigo!.orderId])}
+                        >
+                          <Printer />
+                          {t(banner.printIntigo.reprint ? 'scanDispatch.intigo.reprint' : 'scanDispatch.intigo.printBordereau')}
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
                 {sessionStarted ? (
@@ -1729,7 +1750,7 @@ export function ExpeditionPage() {
                             recentId && entry.ref.includes(recentId) && 'bg-[var(--dt-selected)]',
                           )}
                         >
-                          <span className="min-w-0 truncate font-mono font-medium">{entry.ref}</span>
+                          <span className="min-w-0 truncate font-mono font-medium">{recentScanLabel(entry)}</span>
                           <span className="max-w-[7rem] truncate text-content-secondary">{entry.carrier || '—'}</span>
                           <span className="tabular-nums text-content-secondary">
                             {formatAppTime(new Date(entry.at).toISOString())}
@@ -1895,5 +1916,48 @@ export function ExpeditionPage() {
         </SheetContent>
       </Sheet>
     </div>
+  )
+}
+
+/** Small picture: the NID barcode sits at the top of the Intigo bordereau. */
+function IntigoNidHint({ caption }: { caption: string }) {
+  return (
+    <figure className="mx-auto mt-2 w-[9.5rem]">
+      <svg viewBox="0 0 120 150" className="h-auto w-full rounded-md border border-surface-border bg-white" aria-hidden>
+        <rect x="6" y="6" width="108" height="138" rx="4" fill="#fff" stroke="#d4d4d4" />
+        <rect x="14" y="14" width="40" height="8" rx="1" fill="#e5e5e5" />
+        <rect x="14" y="28" width="92" height="28" rx="2" fill="#fef3c7" stroke="#d97706" strokeWidth="1.5" />
+        <g fill="#171717">
+          <rect x="20" y="34" width="2" height="16" />
+          <rect x="24" y="34" width="1" height="16" />
+          <rect x="27" y="34" width="3" height="16" />
+          <rect x="32" y="34" width="1" height="16" />
+          <rect x="35" y="34" width="2" height="16" />
+          <rect x="39" y="34" width="1" height="16" />
+          <rect x="42" y="34" width="3" height="16" />
+          <rect x="47" y="34" width="1" height="16" />
+          <rect x="50" y="34" width="2" height="16" />
+          <rect x="54" y="34" width="1" height="16" />
+          <rect x="57" y="34" width="3" height="16" />
+          <rect x="62" y="34" width="2" height="16" />
+          <rect x="66" y="34" width="1" height="16" />
+          <rect x="69" y="34" width="2" height="16" />
+          <rect x="73" y="34" width="1" height="16" />
+          <rect x="76" y="34" width="3" height="16" />
+          <rect x="81" y="34" width="1" height="16" />
+          <rect x="84" y="34" width="2" height="16" />
+          <rect x="88" y="34" width="1" height="16" />
+          <rect x="91" y="34" width="3" height="16" />
+          <rect x="96" y="34" width="2" height="16" />
+        </g>
+        <rect x="14" y="64" width="70" height="5" rx="1" fill="#e5e5e5" />
+        <rect x="14" y="74" width="92" height="4" rx="1" fill="#f5f5f5" />
+        <rect x="14" y="82" width="80" height="4" rx="1" fill="#f5f5f5" />
+        <rect x="14" y="90" width="86" height="4" rx="1" fill="#f5f5f5" />
+        <rect x="14" y="104" width="44" height="28" rx="2" fill="#f5f5f5" />
+        <rect x="64" y="104" width="42" height="28" rx="2" fill="#f5f5f5" />
+      </svg>
+      <figcaption className="mt-1 text-body-xs text-content-secondary">{caption}</figcaption>
+    </figure>
   )
 }

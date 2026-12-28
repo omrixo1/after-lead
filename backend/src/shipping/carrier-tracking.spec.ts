@@ -1,4 +1,5 @@
 import {
+  afterLeadLabelPrintedOnIntigo,
   isAfterLeadTracking,
   isApiCarrierKey,
   trackingValidForCarrier,
@@ -34,6 +35,39 @@ describe('carrier-tracking', () => {
     expect(trackingValidForCarrier('intigo', 'NID-100')).toBe(true)
     expect(trackingValidForCarrier('shipper', '')).toBe(false)
     expect(trackingValidForCarrier('shipper', null)).toBe(false)
+  })
+
+  it('flags an After Lead label printed for an Intigo order', () => {
+    expect(
+      afterLeadLabelPrintedOnIntigo({
+        carrierKey: 'intigo',
+        trackingNumber: 'AL20261209M7F15815',
+        labelPrintedAt: '2026-12-28T10:00:00.000Z',
+      }),
+    ).toBe(true)
+    expect(
+      afterLeadLabelPrintedOnIntigo({
+        carrierKey: 'intigo',
+        trackingNumber: '12345S7',
+        labelPrintedAt: '2026-12-28T10:00:00.000Z',
+        shipmentSyncedAt: '2026-12-28T10:05:00.000Z',
+      }),
+    ).toBe(true)
+    expect(
+      afterLeadLabelPrintedOnIntigo({
+        carrierKey: 'intigo',
+        trackingNumber: '12345S7',
+        labelPrintedAt: '2026-12-28T10:05:00.000Z',
+        shipmentSyncedAt: '2026-12-28T10:04:00.000Z',
+      }),
+    ).toBe(false)
+    expect(
+      afterLeadLabelPrintedOnIntigo({
+        carrierKey: 'internal',
+        trackingNumber: 'AL20261209M7F15815',
+        labelPrintedAt: '2026-12-28T10:00:00.000Z',
+      }),
+    ).toBe(false)
   })
 
   it('credentials status helpers round-trip', () => {

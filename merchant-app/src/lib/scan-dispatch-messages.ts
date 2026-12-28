@@ -156,11 +156,18 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.no_carrier_ref':
       '#{ref} : pas de référence transporteur (NID) — réimprimez après une création réussie chez le livreur.',
     'scanDispatch.reject.intigo_nid':
-      '#{ref} : commande Intigo — scannez le NID du bordereau Intigo, pas un code After Lead.',
+      '#{ref} : scannez le code-barres du bordereau Intigo (NID {nid})',
+    'scanDispatch.reject.intigo_bordereau': '#{ref} : bordereau Intigo pas encore imprimé',
+    'scanDispatch.intigo.printBordereau': 'Imprimer le bordereau Intigo',
+    'scanDispatch.intigo.reprint': 'Réimprimer',
+    'scanDispatch.intigo.nidWhere': 'Le NID est le code-barres en haut du bordereau Intigo.',
     'activity.action.shipping.scan.rejected.no_carrier_ref':
       'scan de {ref} refusé : pas de référence transporteur',
     'activity.action.shipping.scan.rejected.intigo_nid':
       'scan de {ref} refusé : NID Intigo attendu',
+    'activity.action.shipping.scan.rejected.intigo_bordereau':
+      'scan de {ref} refusé : bordereau Intigo pas encore imprimé',
+    'orderCarrier.afterLeadOnIntigo': 'Étiquette After Lead imprimée par erreur — utilisez le bordereau Intigo',
     'scanDispatch.issue.sent_carrier': 'Déjà envoyé à {carrier} : ne sera pas renvoyé.',
     'scanDispatch.issue.no_carrier': 'Aucun livreur actif — configurez un livreur',
     'scanDispatch.issue.label_stale': 'Étiquette périmée : réimprimez-la.',
@@ -347,11 +354,18 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.no_carrier_ref':
       '#{ref}: no carrier reference (NID) — reprint after a successful create at the courier.',
     'scanDispatch.reject.intigo_nid':
-      '#{ref}: Intigo order — scan the NID on the Intigo bordereau, not an After Lead code.',
+      '#{ref}: scan the barcode on the Intigo bordereau (NID {nid})',
+    'scanDispatch.reject.intigo_bordereau': '#{ref}: Intigo bordereau not printed yet',
+    'scanDispatch.intigo.printBordereau': 'Print the Intigo bordereau',
+    'scanDispatch.intigo.reprint': 'Reprint',
+    'scanDispatch.intigo.nidWhere': 'The NID is the barcode at the top of the Intigo bordereau.',
     'activity.action.shipping.scan.rejected.no_carrier_ref':
       'scan of {ref} refused: no carrier reference',
     'activity.action.shipping.scan.rejected.intigo_nid':
       'scan of {ref} refused: Intigo NID expected',
+    'activity.action.shipping.scan.rejected.intigo_bordereau':
+      'scan of {ref} refused: Intigo bordereau not printed yet',
+    'orderCarrier.afterLeadOnIntigo': 'After Lead label printed by mistake — use the Intigo bordereau',
     'scanDispatch.issue.sent_carrier': 'Already sent to {carrier}: will not be sent again.',
     'scanDispatch.issue.no_carrier': 'No active courier — set up a courier',
     'scanDispatch.issue.label_stale': 'Label out of date: reprint it.',
@@ -536,9 +550,15 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.reject.no_carrier_ref':
       '#{ref}: لا توجد مرجعية ناقل (NID) — أعد الطباعة بعد إنشاء ناجح لدى الموصّل.',
     'scanDispatch.reject.intigo_nid':
-      '#{ref}: طلب Intigo — امسح رقم NID على بوليصة Intigo، وليس رمز After Lead.',
+      '#{ref}: امسح الرمز الشريطي على بوليصة Intigo (NID {nid})',
+    'scanDispatch.reject.intigo_bordereau': '#{ref}: بوليصة Intigo لم تُطبع بعد',
+    'scanDispatch.intigo.printBordereau': 'طباعة بوليصة Intigo',
+    'scanDispatch.intigo.reprint': 'إعادة الطباعة',
+    'scanDispatch.intigo.nidWhere': 'رقم NID هو الرمز الشريطي أعلى بوليصة Intigo.',
     'activity.action.shipping.scan.rejected.no_carrier_ref': 'رُفض مسح {ref}: لا توجد مرجعية ناقل',
     'activity.action.shipping.scan.rejected.intigo_nid': 'رُفض مسح {ref}: رقم NID الخاص بـ Intigo مطلوب',
+    'activity.action.shipping.scan.rejected.intigo_bordereau': 'رُفض مسح {ref}: بوليصة Intigo لم تُطبع بعد',
+    'orderCarrier.afterLeadOnIntigo': 'طُبع ملصق After Lead بالخطأ — استخدم بوليصة Intigo',
     'scanDispatch.issue.sent_carrier': 'أُرسل مسبقًا إلى {carrier}: لن يُرسل مرة أخرى.',
     'scanDispatch.issue.no_carrier': 'لا يوجد موصّل نشط — أعدّ موصّلًا',
     'scanDispatch.issue.label_stale': 'ملصق قديم: أعد طباعته.',

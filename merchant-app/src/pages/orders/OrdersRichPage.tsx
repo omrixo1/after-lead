@@ -469,6 +469,7 @@ type OrderRow = {
   scanLock?: { by: string | null; status: string } | null
   assignedCarrier?: { id: string; name: string; carrierKey: string } | null
   labelStale?: boolean
+  afterLeadLabelOnIntigo?: boolean
   parcelWait?: Array<{
     templateId: string | null
     name: string
@@ -1059,6 +1060,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     scanLock: item.scanLock ?? null,
     assignedCarrier: item.assignedCarrier ?? null,
     labelStale: Boolean(item.labelStale),
+    afterLeadLabelOnIntigo: Boolean(item.afterLeadLabelOnIntigo),
     parcelWait: item.parcelWait ?? null,
     shortages: item.shortages ?? null,
     stageId: item.stageId ?? null,
@@ -1487,6 +1489,7 @@ const OrderListRow = memo(function OrderListRow({
                 </span>
               ) : null}
               {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
+              {order.afterLeadLabelOnIntigo ? <StaleLabelBadge label={t('orderCarrier.afterLeadOnIntigo')} /> : null}
             </div>
           ) : col.id === 'label' ? (
             <span
@@ -1552,6 +1555,7 @@ const OrderListRow = memo(function OrderListRow({
                       : t('orderDrawer.bordereauAfterLead')}
                   </span>
                   {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
+                  {order.afterLeadLabelOnIntigo ? <StaleLabelBadge label={t('orderCarrier.afterLeadOnIntigo')} /> : null}
                 </div>
               )
             })()
@@ -7331,6 +7335,7 @@ export function OrdersRichPage() {
                 warehouseName: openOrder.warehouseName,
                 printCount: openOrder.printCount,
                 labelPrintedAt: openOrder.labelPrintedAt,
+                afterLeadLabelOnIntigo: openOrder.afterLeadLabelOnIntigo,
                 carrier: openOrder.carrier,
                 carrierKey: openOrder.carrierKey,
                 trackingNumber: openOrder.trackingNumber,

@@ -25,6 +25,31 @@ export function isApiCarrierKey(carrierKey: string | null | undefined): boolean 
   return true
 }
 
+function timeOf(value: Date | string | null | undefined): number | null {
+  if (value == null || value === '') return null
+  const t = value instanceof Date ? value.getTime() : Date.parse(value)
+  return Number.isFinite(t) ? t : null
+}
+
+/**
+ * An Intigo order that once got an After Lead label (AL tracking, a print before the Intigo parcel
+ * existed, or a print with no Intigo NID). The packer must use the Intigo bordereau instead.
+ */
+export function afterLeadLabelPrintedOnIntigo(args: {
+  carrierKey?: string | null
+  trackingNumber?: string | null
+  labelPrintedAt?: Date | string | null
+  shipmentSyncedAt?: Date | string | null
+}): boolean {
+  if (args.carrierKey !== 'intigo') return false
+  if (isAfterLeadTracking(args.trackingNumber)) return true
+  const printed = timeOf(args.labelPrintedAt)
+  if (printed == null) return false
+  if (!trackingValidForCarrier('intigo', args.trackingNumber)) return true
+  const synced = timeOf(args.shipmentSyncedAt)
+  return synced != null && printed < synced
+}
+
 /** True when this tracking is acceptable for the given carrier key. */
 export function trackingValidForCarrier(
   carrierKey: string | null | undefined,

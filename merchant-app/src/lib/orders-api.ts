@@ -159,6 +159,8 @@ export type OrderListItem = {
   assignedCarrier?: { id: string; name: string; carrierKey: string } | null
   /** Printed label is out of date (carrier changed since): reprint it. */
   labelStale?: boolean
+  /** An After Lead label was printed for this Intigo order: use the Intigo bordereau. */
+  afterLeadLabelOnIntigo?: boolean
   /** Manques de colis prêts (Attente colis). */
   parcelWait?: Array<{
     templateId: string | null

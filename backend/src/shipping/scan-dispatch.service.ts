@@ -82,6 +82,7 @@ export type ScanRejectReason =
   | 'other_carrier'
   | 'no_carrier_ref'
   | 'intigo_nid'
+  | 'intigo_bordereau'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
@@ -113,7 +114,16 @@ export type ScanDispatchItem = {
 export type ScanResult =
   | { result: 'ok'; item: ScanDispatchItem; titles: string[] }
   | { result: 'duplicate'; orderId: string; ref: string }
-  | { result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string }
+  | {
+      result: 'rejected'
+      orderId: string
+      ref: string
+      reason: ScanRejectReason
+      stage?: string
+      carrierName?: string
+      /** Expected Intigo NID when the bordereau already exists. */
+      nid?: string
+    }
   | { result: 'unknown'; barcode: string; reason?: 'other_workspace' }
 
 const TO_PRINT_LIMIT = 1000
@@ -1589,7 +1599,7 @@ export class ScanDispatchService implements OnModuleInit {
     }
     const order = resolved.order as ScanOrder
     const ref = orderRef(order)
-    const reject = (reason: ScanRejectReason, stage?: string, carrierName?: string) => {
+    const reject = (reason: ScanRejectReason, stage?: string, carrierName?: string, nid?: string) => {
       this.audit({
         tenantId,
         userId,
@@ -1606,6 +1616,7 @@ export class ScanDispatchService implements OnModuleInit {
           reason,
           ...(stage ? { stage } : {}),
           ...(carrierName ? { carrierName } : {}),
+          ...(nid ? { nid } : {}),
         },
         current?.id ?? null,
       )
@@ -1638,7 +1649,11 @@ export class ScanDispatchService implements OnModuleInit {
     }
     const intigoScan = intigoNidScan(scanCarrierKey, order.trackingNumber, typed)
     // Intigo bordereau: the NID is the label. An After Lead AL code is not accepted, and a NID has no version letter.
-    if (intigoScan === 'need_nid') return reject('intigo_nid')
+    if (intigoScan === 'need_nid') {
+      const nid = order.trackingNumber?.trim() ?? ''
+      if (nid && trackingValidForCarrier('intigo', nid)) return reject('intigo_nid', undefined, undefined, nid)
+      return reject('intigo_bordereau')
+    }
     // The label in hand is an older version (livreur changed): put it back in « À imprimer » and refuse the scan.
     if (intigoScan !== 'accept' && isStaleLabelRead(order, resolved.read)) {
       const scannedVersion = resolved.read?.version
