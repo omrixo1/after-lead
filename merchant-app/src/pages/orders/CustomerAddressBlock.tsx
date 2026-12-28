@@ -15,6 +15,7 @@ import { useI18n } from '@/lib/i18n'
 import { statusMuted, statusProgress, statusTone as lifecycleTone } from '@/pages/orders/order-status-visuals'
 import { cn } from '@/lib/utils'
 import { CustomerHistoryLine } from '@/pages/orders/CustomerHistoryLine'
+import { ConfirmationAddressCardSkeleton } from '@/components/skeletons/page-skeletons'
 import type { ConfirmationOrderCard } from '@/lib/confirmation-api'
 
 /** Patch sent to the API (same keys as the card). */
@@ -38,6 +39,7 @@ export function CustomerAddressBlock({
   parcelBadge,
   carrierAccountId,
   focusAddressSearch,
+  addressPending,
 }: {
   order: {
     customerName: string
@@ -102,6 +104,8 @@ export function CustomerAddressBlock({
   carrierAccountId?: string | null
   /** Confirmation layout: bump to open the address card on its search (shortcut D). */
   focusAddressSearch?: number
+  /** Search open: keep the customer header, skeleton the address card until the full card arrives. */
+  addressPending?: boolean
 }) {
   const { t } = useI18n()
   const history = order.history
@@ -127,16 +131,20 @@ export function CustomerAddressBlock({
           historyText={historyText}
           parcelBadge={parcelBadge}
         />
-        <ConfirmationAddressCard
-          value={toAddressValue(order)}
-          onSave={onSave}
-          onDraftChange={onDraftChange ? (draft) => onDraftChange(order.id, draft) : undefined}
-          onUnsavedChange={onUnsavedChange ? (unsaved) => onUnsavedChange(order.id, unsaved) : undefined}
-          customerRaw={order.customerAddressRaw}
-          carrierAccountId={carrierAccountId}
-          focusSearchRequest={focusAddressSearch}
-          className="rounded-[12px] px-[14px] py-[12px]"
-        />
+        {addressPending ? (
+          <ConfirmationAddressCardSkeleton />
+        ) : (
+          <ConfirmationAddressCard
+            value={toAddressValue(order)}
+            onSave={onSave}
+            onDraftChange={onDraftChange ? (draft) => onDraftChange(order.id, draft) : undefined}
+            onUnsavedChange={onUnsavedChange ? (unsaved) => onUnsavedChange(order.id, unsaved) : undefined}
+            customerRaw={order.customerAddressRaw}
+            carrierAccountId={carrierAccountId}
+            focusSearchRequest={focusAddressSearch}
+            className="rounded-[12px] px-[14px] py-[12px]"
+          />
+        )}
       </div>
     )
   }

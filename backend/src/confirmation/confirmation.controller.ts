@@ -230,6 +230,23 @@ export class ConfirmationController {
   }
 
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
+  @Get('search/card')
+  async searchCard(@Req() req: AuthedRequest, @Query('orderId') orderId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const id = orderId?.trim()
+    if (!id) throw new BadRequestException(apiMessage('inventory.orderNotFound'))
+    const scope = await this.stores.scopeForRequest(req.user, tenantId)
+    await this.stores.assertOrder(scope, tenantId, id)
+    return this.confirmation.searchOrderCard(
+      tenantId,
+      req.user.sub,
+      req.user.membershipRole ?? MembershipRole.AGENT,
+      id,
+      this.stores.resolve(scope),
+    )
+  }
+
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('search')
   async search(@Req() req: AuthedRequest, @Query('q') q?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

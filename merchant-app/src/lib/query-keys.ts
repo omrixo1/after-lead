@@ -146,6 +146,9 @@ export const queryKeys = {
     session: (scope: QueryScope) =>
       ['confirmation', ...scopePrefix(scope), 'session'] as const,
     next: (scope: QueryScope) => ['confirmation', ...scopePrefix(scope), 'next'] as const,
+    /** Full call-screen card for a searched order. Live claim data: never persisted. */
+    searchCard: (scope: QueryScope, orderId: string) =>
+      ['confirmation', ...scopePrefix(scope), 'searchCard', orderId] as const,
     /** Free units + ready bag sizes of variants (« + Ajouter » offer chips). Live stock: never persisted. */
     offerStock: (scope: QueryScope, variantIds: string) =>
       ['confirmation', ...scopePrefix(scope), 'offerStock', variantIds] as const,

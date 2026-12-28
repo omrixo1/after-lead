@@ -897,6 +897,34 @@ export class ConfirmationService {
   }
 
   /**
+   * Full confirmation card for a searched order. Same payload as the call screen.
+   * Does not claim a lock — used to prefetch the highlighted search result.
+   */
+  async searchOrderCard(
+    tenantId: string,
+    agentUserId: string,
+    role: MembershipRole,
+    orderId: string,
+    boutiqueIds?: string[],
+  ) {
+    const t0 = Date.now()
+    const [session, assignedOnly, settings] = await Promise.all([
+      this.requireActiveSession(tenantId, agentUserId),
+      this.confirmationAssignedOnly(tenantId, agentUserId, role),
+      this.getSettingsCached(tenantId),
+    ])
+    if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPausedBeforeCall'))
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, ...this.searchScope(assignedOnly, agentUserId, boutiqueIds) },
+      select: { id: true },
+    })
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    const card = await this.orderCard(tenantId, order.id, agentUserId, settings, { allowAnyStatus: true })
+    const elapsedMs = this.logSearchOpenBudget('card', t0)
+    return { order: card.order, elapsedMs }
+  }
+
+  /**
    * Open a searched order as an inbound call.
    * Does not release the agent's queued CURRENT lock: it is parked as PREFETCH and restored by returnFromSearch.
    * Another agent's live lock → read-only card, queue lock untouched.
@@ -908,66 +936,80 @@ export class ConfirmationService {
     orderId: string,
     opts?: { boutiqueIds?: string[]; parkedOrderId?: string },
   ) {
-    const session = await this.requireActiveSession(tenantId, agentUserId)
+    const t0 = Date.now()
+    const now = new Date()
+    const parkedOrderId = opts?.parkedOrderId?.trim() || ''
+    const [session, assignedOnly, settings, held, parkedLock, current] = await Promise.all([
+      this.requireActiveSession(tenantId, agentUserId),
+      this.confirmationAssignedOnly(tenantId, agentUserId, role),
+      this.getSettingsCached(tenantId),
+      this.prisma.confirmationLock.findUnique({ where: { orderId } }),
+      parkedOrderId
+        ? this.prisma.confirmationLock.findFirst({
+            where: { tenantId, agentUserId, orderId: parkedOrderId, expiresAt: { gt: now } },
+            select: { orderId: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.confirmationLock.findFirst({
+        where: { tenantId, agentUserId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: now } },
+        select: { orderId: true },
+      }),
+    ])
     if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPausedBeforeCall'))
-    const assignedOnly = await this.confirmationAssignedOnly(tenantId, agentUserId, role)
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId, ...this.searchScope(assignedOnly, agentUserId, opts?.boutiqueIds) },
-      select: { id: true, customerPhone: true, status: true, callbackAt: true, needsReviewAt: true, deliveryNotBefore: true, scheduleReleasedAt: true, recallBeforeShip: true },
+      select: {
+        id: true,
+        customerPhone: true,
+        status: true,
+        callbackAt: true,
+        needsReviewAt: true,
+        deliveryNotBefore: true,
+        scheduleReleasedAt: true,
+        recallBeforeShip: true,
+      },
     })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
-    const now = new Date()
-    const held = await this.prisma.confirmationLock.findUnique({ where: { orderId: order.id } })
     const lockedByOther = Boolean(held && held.expiresAt > now && held.agentUserId !== agentUserId)
     const eligible = this.isStillQueueEligible(order)
-    const settings = await this.getSettingsCached(tenantId)
-    const parkedOrderId = opts?.parkedOrderId?.trim() || ''
-    const parkedLock = parkedOrderId
-      ? await this.prisma.confirmationLock.findFirst({
-          where: { tenantId, agentUserId, orderId: parkedOrderId, expiresAt: { gt: now } },
-          select: { orderId: true },
-        })
-      : null
-    if (lockedByOther || !eligible) {
-      // A later read-only hit must not leave the previous inbound order locked.
-      if (parkedLock) {
-        const current = await this.prisma.confirmationLock.findFirst({
-          where: { tenantId, agentUserId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: now } },
-          select: { orderId: true },
-        })
-        if (current && current.orderId !== parkedLock.orderId && current.orderId !== order.id) {
-          await this.prisma.confirmationLock.deleteMany({
-            where: { tenantId, agentUserId, orderId: current.orderId },
+    const readOnly = lockedByOther || !eligible
+    const cardP = this.orderCard(tenantId, order.id, agentUserId, settings, {
+      allowAnyStatus: readOnly,
+    })
+    const heldByP =
+      lockedByOther && held
+        ? this.prisma.user.findUnique({
+            where: { id: held.agentUserId },
+            select: { fullName: true, email: true },
           })
-        }
-      }
-      const card = await this.orderCard(tenantId, order.id, agentUserId, settings, { allowAnyStatus: true })
-      let heldBy: string | null = null
-      if (lockedByOther && held) {
-        const user = await this.prisma.user.findUnique({
-          where: { id: held.agentUserId },
-          select: { fullName: true, email: true },
+        : Promise.resolve(null)
+
+    if (readOnly) {
+      // A later read-only hit must not leave the previous inbound order locked.
+      if (parkedLock && current && current.orderId !== parkedLock.orderId && current.orderId !== order.id) {
+        await this.prisma.confirmationLock.deleteMany({
+          where: { tenantId, agentUserId, orderId: current.orderId },
         })
-        heldBy = user?.fullName?.trim() || user?.email?.split('@')[0] || 'Agent'
       }
-      return { order: card.order, readOnly: true as const, heldBy, parked: Boolean(parkedLock) }
+      const [card, user] = await Promise.all([cardP, heldByP])
+      const heldBy = user?.fullName?.trim() || user?.email?.split('@')[0] || (lockedByOther ? 'Agent' : null)
+      const elapsedMs = this.logSearchOpenBudget('open', t0)
+      return { order: card.order, readOnly: true as const, heldBy, parked: Boolean(parkedLock), elapsedMs }
     }
 
-    const current = await this.prisma.confirmationLock.findFirst({
-      where: { tenantId, agentUserId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: now } },
-      select: { orderId: true },
-    })
     if (parkedLock && order.id === parkedLock.orderId) {
       const back = await this.returnFromSearch(tenantId, agentUserId)
       if (!back.empty && back.order) {
-        return { order: back.order, readOnly: false as const, heldBy: null, parked: false as const }
+        const elapsedMs = this.logSearchOpenBudget('open', t0)
+        return { order: back.order, readOnly: false as const, heldBy: null, parked: false as const, elapsedMs }
       }
     }
     if (current?.orderId === order.id) {
-      const card = await this.orderCard(tenantId, order.id, agentUserId, settings)
-      return { order: card.order, readOnly: false as const, heldBy: null, parked: Boolean(parkedLock) }
+      const card = await cardP
+      const elapsedMs = this.logSearchOpenBudget('open', t0)
+      return { order: card.order, readOnly: false as const, heldBy: null, parked: Boolean(parkedLock), elapsedMs }
     }
-    await this.prisma.$transaction(async (tx) => {
+    const claimP = this.prisma.$transaction(async (tx) => {
       if (parkedLock) {
         // Already on an inbound call: keep the queued order parked, drop the previous inbound lock.
         if (current && current.orderId !== parkedLock.orderId) {
@@ -1010,8 +1052,9 @@ export class ConfirmationService {
         },
       })
     })
-    const card = await this.orderCard(tenantId, order.id, agentUserId, settings)
-    return { order: card.order, readOnly: false as const, heldBy: null, parked: Boolean(parkedLock || current) }
+    const [card] = await Promise.all([cardP, claimP])
+    const elapsedMs = this.logSearchOpenBudget('open', t0)
+    return { order: card.order, readOnly: false as const, heldBy: null, parked: Boolean(parkedLock || current), elapsedMs }
   }
 
   /** Leave the inbound call and give the agent back the queued order that was parked. */
@@ -3805,6 +3848,15 @@ export class ConfirmationService {
     else this.logger.log(line)
   }
 
+  /** Search open / card must stay under 300 ms p95. */
+  private logSearchOpenBudget(kind: string, startedAt: number) {
+    const ms = Date.now() - startedAt
+    const line = `confirmation.search-open ${kind} total=${ms}ms budget=300ms`
+    if (ms >= 300) this.logger.warn(`SLOW ${line}`)
+    else this.logger.log(line)
+    return ms
+  }
+
   private async sameNumberHistory(tenantId: string, orderId: string, phone: string | null | undefined) {
     const where = { tenantId, ...this.samePhoneWhere(phone), id: { not: orderId } }
     const [items, count, delivered, returned, refused, lastAttempt] = await Promise.all([
@@ -3992,7 +4044,7 @@ export class ConfirmationService {
     const samePhoneWhere = samePhoneLookupWhere(order.customerPhone)
 
     const cardT0 = Date.now()
-    const [variants, history, attempts, siblingLocks, recentSamePhone, settings] =
+    const [variants, history, attempts, siblingLocks, recentSamePhone, settings, undefinedKit] =
       await Promise.all([
         variantIds.length
           ? this.prisma.variant.findMany({
@@ -4047,6 +4099,7 @@ export class ConfirmationService {
         }),
         this.recentSamePhone(tenantId, order.id, order.customerPhone),
         settingsIn ? Promise.resolve(settingsIn) : this.getSettings(tenantId),
+        this.hasUndefinedKit(tenantId, lines),
       ])
 
     const slaBreach =
@@ -4153,7 +4206,6 @@ export class ConfirmationService {
       ]),
     )
 
-    const undefinedKit = await this.hasUndefinedKit(tenantId, lines)
     const cardResult = {
       empty: false as const,
       order: {

@@ -656,17 +656,65 @@ export function searchConfirmationOrders(token: string, q: string) {
   return apiFetch<{ items: ConfirmationSearchHit[] }>(`/confirmation/search?q=${encodeURIComponent(q)}`, { token })
 }
 
+export function fetchConfirmationSearchCard(token: string, orderId: string) {
+  return apiFetch<{ order: ConfirmationOrderCard; elapsedMs: number }>(
+    `/confirmation/search/card?orderId=${encodeURIComponent(orderId)}`,
+    { token },
+  )
+}
+
 export function openConfirmationSearchOrder(token: string, orderId: string, parkedOrderId?: string | null) {
   return apiFetch<{
     order: ConfirmationOrderCard
     readOnly: boolean
     heldBy: string | null
     parked: boolean
+    elapsedMs?: number
   }>('/confirmation/search/open', {
     method: 'POST',
     token,
     body: JSON.stringify({ orderId, ...(parkedOrderId ? { parkedOrderId } : {}) }),
   })
+}
+
+/** Call-screen stub from a search hit: known header fields, empty address / lines until the card arrives. */
+export function confirmationCardFromSearchHit(hit: ConfirmationSearchHit): ConfirmationOrderCard {
+  return {
+    id: hit.id,
+    externalNumber: hit.externalNumber,
+    status: hit.status,
+    source: 'manual',
+    connection: null,
+    boutique: null,
+    createdAt: hit.createdAt,
+    updatedAt: hit.createdAt,
+    attemptCount: 0,
+    callbackAt: null,
+    slaBreach: false,
+    customerName: hit.customerName || '',
+    phone: hit.customerPhone,
+    phoneE164: hit.customerPhone,
+    shippingAddress: '',
+    shippingGov: null,
+    shippingCity: '',
+    shippingNotes: null,
+    promoCode: null,
+    currency: hit.currency,
+    isCod: true,
+    lines: [],
+    subtotal: hit.total,
+    shippingFee: 0,
+    total: hit.total,
+    history: {
+      ready: true,
+      count: Math.max(0, hit.history.orders - 1),
+      delivered: hit.history.delivered,
+      refused: hit.history.refused,
+      returnRate: 0,
+      highRisk: false,
+      items: [],
+    },
+  }
 }
 
 export function returnFromConfirmationSearch(token: string) {

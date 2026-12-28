@@ -413,6 +413,84 @@ export function KpiBoardSkeleton({
   )
 }
 
+/** Address card on the confirmation call screen. */
+export function ConfirmationAddressCardSkeleton() {
+  return (
+    <Card className="space-y-2.5 rounded-[12px] px-[14px] py-[12px]">
+      <div className="mb-3 flex items-center justify-between">
+        <SkeletonBar width={144} />
+        <SkeletonBar width={96} />
+      </div>
+      <div className="rounded-xl bg-surface-2 px-3 py-2.5">
+        <SkeletonBar width={260} className="max-w-full" />
+      </div>
+      <Field className="h-11 rounded-xl" />
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid gap-1">
+          <SkeletonBar width={88} />
+          <Field className="h-10" />
+        </div>
+        <div className="grid gap-1">
+          <SkeletonBar width={80} />
+          <Field className="h-10" />
+        </div>
+      </div>
+      <div className="min-h-5">
+        <SkeletonBar width={180} />
+      </div>
+      <SkeletonBar width={96} />
+      <Field className="h-16" />
+    </Card>
+  )
+}
+
+/** Products / cart card on the confirmation call screen. */
+export function ConfirmationProductsCardSkeleton() {
+  return (
+    <Card className="space-y-4 rounded-[12px] px-[14px] py-[12px]">
+      <SkeletonBar width={96} />
+      {Array.from({ length: 2 }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3">
+          <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[260px]" />
+          <SkeletonBar width={80} className="ms-auto" />
+        </div>
+      ))}
+      <div className="flex justify-between border-t border-surface-border pt-4">
+        <SkeletonBar width={112} />
+        <SkeletonBar value width={112} />
+      </div>
+    </Card>
+  )
+}
+
+/** Outcome picker column on the confirmation call screen. */
+export function ConfirmationPickerSkeleton() {
+  return (
+    <div className="flex min-h-0 flex-col gap-[10px]">
+      <Card className="space-y-3 rounded-[12px] px-[14px] py-[12px]">
+        <SkeletonBar width={64} />
+        <SkeletonBar value width={176} />
+        <div className="grid grid-cols-2 gap-2">
+          <div className="h-9 rounded-full border border-input" />
+          <div className="h-9 rounded-full border border-input" />
+        </div>
+      </Card>
+      <Card className="space-y-3 rounded-[12px] px-[14px] py-[12px]">
+        <SkeletonBar width={128} />
+        <div className="h-12 rounded-full border border-input" />
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-[9px]">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="flex h-[50px] items-center rounded-[12px] px-[10px]">
+              <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
+            </div>
+          ))}
+        </div>
+        <div className="h-11 rounded-full border border-input" />
+      </Card>
+    </div>
+  )
+}
+
 /** File de confirmation : barre de session, colonne commande | colonne appel / résultat. */
 export function ConfirmationQueueSkeleton() {
   return (
@@ -436,66 +514,11 @@ export function ConfirmationQueueSkeleton() {
             </div>
           </Card>
           {/* Address: « Le client a écrit », the 44px place search, gouvernorat + délégation, exact address. */}
-          <Card className="space-y-2.5 rounded-[12px] px-[14px] py-[12px]">
-            <div className="mb-3 flex items-center justify-between">
-              <SkeletonBar width={144} />
-              <SkeletonBar width={96} />
-            </div>
-            <div className="rounded-xl bg-surface-2 px-3 py-2.5">
-              <SkeletonBar width={260} className="max-w-full" />
-            </div>
-            <Field className="h-11 rounded-xl" />
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="grid gap-1">
-                <SkeletonBar width={88} />
-                <Field className="h-10" />
-              </div>
-              <div className="grid gap-1">
-                <SkeletonBar width={80} />
-                <Field className="h-10" />
-              </div>
-            </div>
-            <div className="min-h-5">
-              <SkeletonBar width={180} />
-            </div>
-            <SkeletonBar width={96} />
-            <Field className="h-16" />
-          </Card>
-          <Card className="space-y-4 rounded-[12px] px-[14px] py-[12px]">
-            <SkeletonBar width={96} />
-            {Array.from({ length: 2 }).map((_, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[260px]" />
-                <SkeletonBar width={80} className="ms-auto" />
-              </div>
-            ))}
-            <div className="flex justify-between border-t border-surface-border pt-4">
-              <SkeletonBar width={112} />
-              <SkeletonBar value width={112} />
-            </div>
-          </Card>
+          <ConfirmationAddressCardSkeleton />
+          <ConfirmationProductsCardSkeleton />
         </div>
         <div className="flex min-h-0 flex-col gap-[10px] overflow-y-auto">
-          <Card className="space-y-3 rounded-[12px] px-[14px] py-[12px]">
-            <SkeletonBar width={64} />
-            <SkeletonBar value width={176} />
-            <div className="grid grid-cols-2 gap-2">
-              <div className="h-9 rounded-full border border-input" />
-              <div className="h-9 rounded-full border border-input" />
-            </div>
-          </Card>
-          <Card className="space-y-3 rounded-[12px] px-[14px] py-[12px]">
-            <SkeletonBar width={128} />
-            <div className="h-12 rounded-full border border-input" />
-            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-[9px]">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="flex h-[50px] items-center rounded-[12px] px-[10px]">
-                  <SkeletonBar width={skeletonBarWidth(i)} className="max-w-[140px]" />
-                </div>
-              ))}
-            </div>
-            <div className="h-11 rounded-full border border-input" />
-          </Card>
+          <ConfirmationPickerSkeleton />
         </div>
       </div>
     </Root>

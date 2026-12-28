@@ -93,8 +93,11 @@ import {
   endConfirmationSession,
   fetchConfirmationBoot,
   fetchConfirmationNext,
+  fetchConfirmationSearchCard,
+  confirmationCardFromSearchHit,
   openConfirmationSearchOrder,
   returnFromConfirmationSearch,
+  type ConfirmationSearchHit,
   fetchConfirmationPrefetch,
   fetchConfirmationSession,
   newOutcomeMutationId,
@@ -188,7 +191,11 @@ import {
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
-import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
+import {
+  ConfirmationPickerSkeleton,
+  ConfirmationProductsCardSkeleton,
+  ConfirmationQueueSkeleton,
+} from '@/components/skeletons/page-skeletons'
 import { dt, dtFont } from '@/components/data-table'
 
 function tr(key: MessageKey, vars?: Record<string, string | number>): string {
@@ -1101,7 +1108,11 @@ export function ConfirmationQueuePage() {
     heldBy: string | null
     parked: boolean
     parkedCard: ConfirmationOrderCard | null
+    locking?: boolean
   } | null>(null)
+  /** Search open: address / products / picker stay on the call-screen skeleton until the card arrives. */
+  const [searchCardPending, setSearchCardPending] = useState(false)
+  const searchOpenSeq = useRef(0)
   const inboundRef = useRef(inbound)
   inboundRef.current = inbound
   /** Server-reserved N+1 card — shown instantly on outcome click. */
@@ -2705,7 +2716,7 @@ export function ConfirmationQueuePage() {
         setHelpOpen((v) => !v)
         return
       }
-      if (inField || !order || state?.state !== 'ACTIVE' || busy) return
+      if (inField || !order || state?.state !== 'ACTIVE' || busy || searchCardPending || inboundRef.current?.locking) return
       // « Livrer plus tard » panel: its own keys (1–5, Entrée).
       if (chipPanel === 'schedule' && (/^[0-9]$/.test(e.key) || e.key === 'Enter')) return
       // « Rappel avant envoi »: only its three actions (on the card) and the phone copy.
@@ -2818,7 +2829,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, addressUnsaved, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow, confirmAwaitsStockNow, stockShortNow])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing, addressUnsaved, outOfZoneCarrier, parcelBlock, parcelChecking, parcelModeNow, confirmAwaitsStockNow, stockShortNow, searchCardPending])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -2895,31 +2906,79 @@ export function ConfirmationQueuePage() {
         {token && state.state === 'ACTIVE' ? (
           <ConfirmationSearch
             token={token}
-            onPick={(orderId) => {
-              void (async () => {
-                try {
-                  const previous = inboundRef.current
-                  const parkedCard = previous ? previous.parkedCard : orderRef.current
-                  const opened = await openConfirmationSearchOrder(token, orderId, previous?.parkedCard?.id)
+            onPick={(hit: ConfirmationSearchHit) => {
+              const seq = ++searchOpenSeq.current
+              const started = performance.now()
+              const previous = inboundRef.current
+              const parkedCard = previous ? previous.parkedCard : orderRef.current
+              const cached = queryScope
+                ? queryClient.getQueryData<{ order: ConfirmationOrderCard }>(
+                    queryKeys.confirmation.searchCard(queryScope, hit.id),
+                  )
+                : undefined
+              setPrefetch(null)
+              setSearchCardPending(!cached?.order)
+              setInbound({
+                readOnly: false,
+                heldBy: null,
+                parked: Boolean(previous?.parked || parkedCard),
+                parkedCard,
+                locking: true,
+              })
+              setOrder(cached?.order ?? confirmationCardFromSearchHit(hit))
+              setError(null)
+              const logOpen = () => {
+                const ms = Math.round(performance.now() - started)
+                const line = `confirmation.search-open ui total=${ms}ms budget=300ms`
+                if (ms >= 300) console.warn(`SLOW ${line}`)
+                else console.info(line)
+              }
+              if (cached?.order) logOpen()
+              const cardP = cached?.order
+                ? Promise.resolve(cached)
+                : queryScope
+                  ? queryClient.fetchQuery({
+                      queryKey: queryKeys.confirmation.searchCard(queryScope, hit.id),
+                      queryFn: () => fetchConfirmationSearchCard(token, hit.id),
+                      staleTime: 15_000,
+                    })
+                  : fetchConfirmationSearchCard(token, hit.id)
+              void cardP
+                .then((card) => {
+                  if (searchOpenSeq.current !== seq) return
+                  setOrder(card.order)
+                  setSearchCardPending(false)
+                  if (!cached?.order) logOpen()
+                })
+                .catch(() => undefined)
+              void openConfirmationSearchOrder(token, hit.id, previous?.parkedCard?.id)
+                .then((opened) => {
+                  if (searchOpenSeq.current !== seq) return
                   if (!opened.readOnly && !opened.parked) {
                     setInbound(null)
                     setOrder(opened.order)
+                    setSearchCardPending(false)
                     setError(null)
                     return
                   }
-                  setPrefetch(null)
                   setInbound({
                     readOnly: opened.readOnly,
                     heldBy: opened.heldBy,
                     parked: opened.parked,
                     parkedCard,
+                    locking: false,
                   })
                   setOrder(opened.order)
+                  setSearchCardPending(false)
                   setError(null)
-                } catch (err) {
+                })
+                .catch((err) => {
+                  if (searchOpenSeq.current !== seq) return
+                  setSearchCardPending(false)
+                  setInbound(previous)
+                  setOrder(parkedCard)
                   setError(err instanceof Error ? err.message : t('confirmationQueue.claimError'))
-                }
-              })()
+                })
             }}
           />
         ) : null}
@@ -3218,7 +3277,7 @@ export function ConfirmationQueuePage() {
           className="flex h-8 shrink-0 items-center justify-between gap-3 bg-info-soft px-4 text-body-sm text-info-strong"
         >
           <span className="min-w-0 truncate">
-            {t('confirmationQueue.search.inbound')}
+            {inbound.locking ? t('confirmationQueue.search.locking') : t('confirmationQueue.search.inbound')}
             {inbound.heldBy ? ` · ${t('confirmationQueue.search.heldBy', { agent: inbound.heldBy })}` : ''}
             {inbound.readOnly && !inbound.heldBy ? ` · ${t('confirmationQueue.search.readOnly')}` : ''}
           </span>
@@ -3418,6 +3477,7 @@ export function ConfirmationQueuePage() {
                 createdAgo={timeAgo(order.createdAt)}
                 attemptLine={`${order.attemptCount}/${order.maxAttempts ?? 5} ${t('confirmationQueue.meta.noAnswer')}`}
                 parcelBadge={parcelBadge}
+                addressPending={searchCardPending}
               />
 
               {(order.relatedOrders?.length ?? 0) > 0 ? (
@@ -3457,7 +3517,10 @@ export function ConfirmationQueuePage() {
               ) : null}
 
               {/* Panier */}
-              {(() => {
+              {searchCardPending ? (
+                <ConfirmationProductsCardSkeleton />
+              ) : (
+              (() => {
                 // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
                 const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
                 const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
@@ -3546,8 +3609,10 @@ export function ConfirmationQueuePage() {
                   </span>
                   </>
                 )
-              })()}
+              })()
+              )}
 
+              {searchCardPending ? null : (
               <div className={cn(confirmShellCard, 'space-y-3')}>
                 <div className="flex items-center gap-2">
                   <span className="text-call-title text-foreground">{t('confirmationQueue.totals.delivery')}</span>
@@ -3614,6 +3679,7 @@ export function ConfirmationQueuePage() {
                   />
                 </label>
               </div>
+              )}
 
             </div>
             </motion.div>
@@ -3621,11 +3687,14 @@ export function ConfirmationQueuePage() {
 
           {/* Panneau décision — colonne droite 400px */}
           <aside className={cn(confirmRightScroll, 'hidden h-full flex-col gap-[10px] lg:flex lg:w-[400px] lg:shrink-0')}>
+            {searchCardPending ? (
+              <ConfirmationPickerSkeleton />
+            ) : (
             <DecisionPanel
               okFlash={okFlash}
               order={order}
-              busy={busy || orderTabForeign || Boolean(inbound?.readOnly)}
-              active={active && !orderTabForeign && !inbound?.readOnly}
+              busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking)}
+              active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking}
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               confirmAwaitsStock={confirmAwaitsStockNow}
@@ -3665,6 +3734,7 @@ export function ConfirmationQueuePage() {
                 confSettingsQ.data?.callOutcomeRules ?? confSettingsQ.data?.callOutcomeDefaults ?? []
               }
             />
+            )}
           </aside>
 
           {/* Barre décision mobile / tablette : 4 issues + Plus */}
@@ -3782,8 +3852,8 @@ export function ConfirmationQueuePage() {
               <DecisionPanel
                 okFlash={okFlash}
                 order={order}
-                busy={busy || orderTabForeign || Boolean(inbound?.readOnly)}
-                active={active && !orderTabForeign && !inbound?.readOnly}
+                busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || searchCardPending}
+                active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !searchCardPending}
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 confirmAwaitsStock={confirmAwaitsStockNow}
