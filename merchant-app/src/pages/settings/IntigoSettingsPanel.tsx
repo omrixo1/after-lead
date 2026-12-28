@@ -175,7 +175,10 @@ export function IntigoSettingsPanel() {
   const hasKey = Boolean(account?.hasCredentials)
   const primaryPickup =
     pickupSync.find((r) => r.isDefault) ?? pickupSync[0] ?? null
-  const pickupDone = primaryPickup?.status === 'synced'
+  const pickupIndexSet = (warehouseId: string | undefined) =>
+    Boolean(warehouseId && settings?.pickupByWarehouse?.[warehouseId] != null)
+  const pickupDone =
+    pickupSync.length > 0 && pickupSync.every((row) => pickupIndexSet(row.warehouseId))
   const setupDoneCount = (hasKey ? 1 : 0) + (pickupDone ? 1 : 0) + (webhook?.hasSecret ? 1 : 0)
 
   const loadAll = useCallback(() => {
@@ -296,6 +299,17 @@ export function IntigoSettingsPanel() {
     })
   }
 
+  function onResyncPickups() {
+    if (!token || !account) return
+    void run(async () => {
+      const res = await syncIntigoPickups(token, account.accountId)
+      setPickupSync(res.items)
+      setSettings(res.settings)
+      setSavedSettings(res.settings)
+      showSuccess(t('settings.integrations.intigo.pickupSynced'))
+    })
+  }
+
   function onTestWebhook() {
     if (!token || !account) return
     void run(async () => {
@@ -395,12 +409,14 @@ export function IntigoSettingsPanel() {
 
   const pickupLabel = useMemo(() => {
     if (!primaryPickup) return null
-    if (primaryPickup.status === 'synced' && primaryPickup.summary) {
-      return `${primaryPickup.warehouseName} · ${primaryPickup.summary}`
-    }
+    const intigo =
+      primaryPickup.intigoLabel ||
+      settings?.pickupLabelByWarehouse?.[primaryPickup.warehouseId] ||
+      null
+    if (intigo) return `${primaryPickup.warehouseName} · ${intigo}`
     if (primaryPickup.summary) return `${primaryPickup.warehouseName} · ${primaryPickup.summary}`
     return primaryPickup.warehouseName
-  }, [primaryPickup])
+  }, [primaryPickup, settings])
 
   const keySummary =
     hasKey && settings
@@ -492,6 +508,13 @@ export function IntigoSettingsPanel() {
     </div>
   )
 
+  function pickupRowLabel(row: IntigoPickupSyncRow): string {
+    const intigo = row.intigoLabel || settings?.pickupLabelByWarehouse?.[row.warehouseId] || null
+    if (intigo) return `${row.warehouseName} · ${intigo}`
+    if (row.summary) return `${row.warehouseName} · ${row.summary}`
+    return row.warehouseName
+  }
+
   function renderPickupStatus(row: IntigoPickupSyncRow | null, compact = false) {
     if (!row) {
       return (
@@ -500,10 +523,10 @@ export function IntigoSettingsPanel() {
         </p>
       )
     }
-    if (row.status === 'synced') {
+    if (pickupIndexSet(row.warehouseId)) {
       return (
         <p className="mt-0.5 text-[12.5px] text-neutral-500">
-          {row.warehouseName} · {row.summary}{' '}
+          {pickupRowLabel(row)}{' '}
           <span className="font-medium text-emerald-700 dark:text-emerald-400">✓</span>
         </p>
       )
@@ -557,8 +580,29 @@ export function IntigoSettingsPanel() {
     }
     return (
       <p className="mt-0.5 text-[12.5px] text-red-600 dark:text-red-400">
-        {row.error || t('common.error')}
+        {row.error || t('settings.integrations.intigo.pickupNotSynced')}
       </p>
+    )
+  }
+
+  function renderPickupRows() {
+    const rows = pickupSync.length ? pickupSync : primaryPickup ? [primaryPickup] : []
+    return (
+      <div className="grid gap-2">
+        {rows.length ? rows.map((row) => <div key={row.warehouseId}>{renderPickupStatus(row)}</div>) : renderPickupStatus(null)}
+        <div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={busy || !canManage}
+            loading={busy}
+            onClick={onResyncPickups}
+          >
+            {t('settings.integrations.intigo.pickupResync')}
+          </Button>
+        </div>
+      </div>
     )
   }
 
@@ -746,7 +790,7 @@ export function IntigoSettingsPanel() {
               {!hasKey ? (
                 <p className="mt-0.5 text-[12.5px] text-neutral-400">{t('settings.integrations.intigo.afterKey')}</p>
               ) : (
-                renderPickupStatus(primaryPickup)
+                renderPickupRows()
               )}
             </div>
           </div>
@@ -793,7 +837,7 @@ export function IntigoSettingsPanel() {
             <div className="border-b border-neutral-100 px-4 py-3 sm:border-b-0 sm:border-e dark:border-neutral-800">
               <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.pickupShort')}</small>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-                {primaryPickup?.status === 'synced' ? (
+                {pickupIndexSet(primaryPickup?.warehouseId) ? (
                   <>
                     <b className="text-label">
                       {pickupLabel}{' '}
@@ -818,6 +862,13 @@ export function IntigoSettingsPanel() {
                 ) : (
                   <b className="text-body-md text-neutral-400">—</b>
                 )}
+                <button
+                  type="button"
+                  className="text-button text-neutral-500 underline-offset-2 hover:underline"
+                  onClick={() => setEditSection(editSection === 'pickup' ? null : 'pickup')}
+                >
+                  {t('settings.integrations.intigo.view')}
+                </button>
               </div>
             </div>
             <div className="px-4 py-3">
@@ -851,7 +902,7 @@ export function IntigoSettingsPanel() {
           {editSection === 'pickup' ? (
             <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
               <h3 className="text-body-md">{t('settings.integrations.intigo.pickupStep')}</h3>
-              {renderPickupStatus(primaryPickup)}
+              {renderPickupRows()}
             </section>
           ) : null}
 

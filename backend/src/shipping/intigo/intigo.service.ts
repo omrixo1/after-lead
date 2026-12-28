@@ -17,7 +17,9 @@ import { ShippingTariffService } from '../shipping-tariff.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
 import {
   intigoBaseUrl,
+  mergeIntigoSettingsJson,
   parseIntigoSettings,
+  pickupIndexForWarehouse,
   type IntigoEnvironment,
   type IntigoSettings,
 } from './intigo-settings'
@@ -31,6 +33,7 @@ import {
 } from './intigo-pickup-sync'
 import {
   IntigoApiError,
+  intigoPickupAddressLabel,
   normalizeTnPhone8,
   type IntigoParcelByName,
   type IntigoPickupAddress,
@@ -57,6 +60,8 @@ export type IntigoPickupSyncRow = {
   intigoPickupIndex: number | null
   intigoPickupId: number | null
   intigoCityId: number | null
+  /** Intigo pickup address label (street / city), shown next to the warehouse. */
+  intigoLabel: string | null
   error?: string
 }
 
@@ -240,7 +245,7 @@ export class IntigoService {
           credentialsEnc,
           active: true,
           settingsJson: withCredentialsStatus(
-            { ...prev, environment, apiKeyLast4 },
+            mergeIntigoSettingsJson(existing.settingsJson, { ...prev, environment, apiKeyLast4 }),
             { status: 'ok' },
           ) as object,
         },
@@ -337,30 +342,35 @@ export class IntigoService {
     ])
 
     const client = this.clientFor(account, opts?.fetchImpl)
-    const existing: IntigoPickupAddress[] = await client
-      .listPickupAddresses()
-      .catch(() => [] as IntigoPickupAddress[])
+    let existing: IntigoPickupAddress[] = await client.listPickupAddresses()
     const pickupByWarehouse = { ...settings.pickupByWarehouse }
     const pickupIdByWarehouse = { ...settings.pickupIdByWarehouse }
+    const pickupLabelByWarehouse = { ...settings.pickupLabelByWarehouse }
     const items: IntigoPickupSyncRow[] = []
+
+    const rowBase = (
+      wh: (typeof warehouses)[number],
+      extra: Partial<IntigoPickupSyncRow> & Pick<IntigoPickupSyncRow, 'status'>,
+    ): IntigoPickupSyncRow => ({
+      warehouseId: wh.id,
+      warehouseName: wh.name,
+      isDefault: wh.isDefault,
+      source: 'none',
+      street: null,
+      city: null,
+      governorate: null,
+      summary: null,
+      intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
+      intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
+      intigoCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
+      intigoLabel: pickupLabelByWarehouse[wh.id] ?? null,
+      ...extra,
+    })
 
     for (const wh of warehouses) {
       const resolved = resolvePickupAddressSource({ warehouse: wh, company })
       if (!resolved) {
-        items.push({
-          warehouseId: wh.id,
-          warehouseName: wh.name,
-          isDefault: wh.isDefault,
-          source: 'none',
-          street: null,
-          city: null,
-          governorate: null,
-          summary: null,
-          status: 'needs_address',
-          intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
-          intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
-          intigoCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
-        })
+        items.push(rowBase(wh, { status: 'needs_address' }))
         continue
       }
 
@@ -371,31 +381,26 @@ export class IntigoService {
         cityRegions,
       })
       if (mapped.cityId == null) {
-        items.push({
-          warehouseId: wh.id,
-          warehouseName: wh.name,
-          isDefault: wh.isDefault,
-          source: resolved.source,
-          street: resolved.street,
-          city: resolved.city,
-          governorate: resolved.governorate,
-          summary: pickupSummaryLine(resolved),
-          status: 'needs_city',
-          intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
-          intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
-          intigoCityId: null,
-        })
+        items.push(
+          rowBase(wh, {
+            source: resolved.source,
+            street: resolved.street,
+            city: resolved.city,
+            governorate: resolved.governorate,
+            summary: pickupSummaryLine(resolved),
+            status: 'needs_city',
+            intigoCityId: null,
+          }),
+        )
         continue
       }
 
-      const alreadyId = pickupIdByWarehouse[wh.id]
-      const already = alreadyId != null ? existing.find((p) => p.id === alreadyId) : null
-      const sameStreet =
-        already &&
-        (already.street_address ?? '').trim().toLowerCase() === resolved.street.trim().toLowerCase()
-
       try {
-        let pickup = already && sameStreet ? already : null
+        let pickup = this.matchPickupAddress(existing, {
+          savedId: pickupIdByWarehouse[wh.id],
+          savedIndex: pickupByWarehouse[wh.id],
+          street: resolved.street,
+        })
         if (!pickup) {
           pickup = await client.createPickupAddress({
             street_address: resolved.street,
@@ -403,56 +408,98 @@ export class IntigoService {
             is_primary: wh.isDefault,
           })
         }
-        const index = pickup.index != null && Number.isFinite(pickup.index) ? pickup.index : pickup.id
+        if (pickup.index == null) {
+          existing = await client.listPickupAddresses()
+          pickup = existing.find((p) => p.id === pickup!.id) ?? pickup
+        }
+        const index = pickup.index
+        if (index == null || !Number.isFinite(index)) {
+          throw new Error(apiMessage('shipping.intigoPickupNotConfigured', { warehouse: wh.name }).message)
+        }
+        const label = intigoPickupAddressLabel(pickup)
         pickupByWarehouse[wh.id] = index
         pickupIdByWarehouse[wh.id] = pickup.id
-        items.push({
-          warehouseId: wh.id,
-          warehouseName: wh.name,
-          isDefault: wh.isDefault,
-          source: resolved.source,
-          street: resolved.street,
-          city: resolved.city,
-          governorate: resolved.governorate,
-          summary: pickupSummaryLine(resolved),
-          status: 'synced',
-          intigoPickupIndex: index,
-          intigoPickupId: pickup.id,
-          intigoCityId: mapped.cityId,
-        })
+        if (label) pickupLabelByWarehouse[wh.id] = label
+        else delete pickupLabelByWarehouse[wh.id]
+        items.push(
+          rowBase(wh, {
+            source: resolved.source,
+            street: resolved.street,
+            city: resolved.city,
+            governorate: resolved.governorate,
+            summary: pickupSummaryLine(resolved),
+            status: 'synced',
+            intigoPickupIndex: index,
+            intigoPickupId: pickup.id,
+            intigoCityId: mapped.cityId,
+            intigoLabel: label,
+          }),
+        )
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         this.logger.warn(`Intigo pickup sync ${wh.id}: ${msg}`)
-        items.push({
-          warehouseId: wh.id,
-          warehouseName: wh.name,
-          isDefault: wh.isDefault,
-          source: resolved.source,
-          street: resolved.street,
-          city: resolved.city,
-          governorate: resolved.governorate,
-          summary: pickupSummaryLine(resolved),
-          status: 'error',
-          intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
-          intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
-          intigoCityId: mapped.cityId,
-          error: msg,
-        })
+        items.push(
+          rowBase(wh, {
+            source: resolved.source,
+            street: resolved.street,
+            city: resolved.city,
+            governorate: resolved.governorate,
+            summary: pickupSummaryLine(resolved),
+            status: pickupByWarehouse[wh.id] != null ? 'synced' : 'error',
+            intigoCityId: mapped.cityId,
+            error: pickupByWarehouse[wh.id] != null ? undefined : msg,
+          }),
+        )
       }
     }
 
-    const next: IntigoSettings = {
-      ...settings,
+    const parsed = await this.writeAccountSettings(account.id, (current) => ({
+      ...current,
       pickupByWarehouse,
       pickupIdByWarehouse,
-      pickupCityOverrideByWarehouse: settings.pickupCityOverrideByWarehouse,
-    }
-    const parsed = parseIntigoSettings(next)
-    await this.prisma.carrierAccount.update({
-      where: { id: account.id },
-      data: { settingsJson: parsed as unknown as object },
-    })
+      pickupLabelByWarehouse,
+      pickupCityOverrideByWarehouse: {
+        ...current.pickupCityOverrideByWarehouse,
+        ...settings.pickupCityOverrideByWarehouse,
+      },
+    }))
     return { items, settings: parsed }
+  }
+
+  /** Match a warehouse to an Intigo pickup row from GET /v3/pickup-addresses/. */
+  private matchPickupAddress(
+    existing: IntigoPickupAddress[],
+    args: { savedId?: number; savedIndex?: number; street: string },
+  ): IntigoPickupAddress | null {
+    const street = args.street.trim().toLowerCase()
+    if (args.savedId != null) {
+      const byId = existing.find((p) => p.id === args.savedId)
+      if (byId && (byId.street_address ?? '').trim().toLowerCase() === street) return byId
+    }
+    const byStreet = existing.find((p) => (p.street_address ?? '').trim().toLowerCase() === street)
+    if (byStreet) return byStreet
+    if (args.savedIndex != null) {
+      const byIndex = existing.find((p) => p.index === args.savedIndex)
+      if (byIndex) return byIndex
+    }
+    if (args.savedId != null) {
+      return existing.find((p) => p.id === args.savedId) ?? null
+    }
+    return null
+  }
+
+  private async writeAccountSettings(
+    accountId: string,
+    patch: (current: IntigoSettings) => IntigoSettings,
+  ): Promise<IntigoSettings> {
+    const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+    if (!account) throw new NotFoundException(apiMessage('shipping.intigoAccountNotFound'))
+    const parsed = parseIntigoSettings(patch(this.settingsOf(account)))
+    await this.prisma.carrierAccount.update({
+      where: { id: accountId },
+      data: { settingsJson: mergeIntigoSettingsJson(account.settingsJson, parsed) as object },
+    })
+    return parsed
   }
 
   /** Status-only (no Intigo writes) — for the settings UI. */
@@ -490,6 +537,8 @@ export class IntigoService {
 
     return warehouses.map((wh) => {
       const resolved = resolvePickupAddressSource({ warehouse: wh, company })
+      const index = pickupIndexForWarehouse(settings, wh.id)
+      const label = settings.pickupLabelByWarehouse[wh.id] ?? null
       if (!resolved) {
         return {
           warehouseId: wh.id,
@@ -500,10 +549,11 @@ export class IntigoService {
           city: null,
           governorate: null,
           summary: null,
-          status: 'needs_address' as const,
-          intigoPickupIndex: settings.pickupByWarehouse[wh.id] ?? null,
+          status: index != null ? ('synced' as const) : ('needs_address' as const),
+          intigoPickupIndex: index,
           intigoPickupId: settings.pickupIdByWarehouse[wh.id] ?? null,
           intigoCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
+          intigoLabel: label,
         }
       }
       const mapped = resolveIntigoCityId({
@@ -512,7 +562,7 @@ export class IntigoService {
         overrideCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
         cityRegions,
       })
-      const synced = mapped.cityId != null && settings.pickupIdByWarehouse[wh.id] != null
+      const synced = index != null
       return {
         warehouseId: wh.id,
         warehouseName: wh.name,
@@ -522,16 +572,15 @@ export class IntigoService {
         city: resolved.city,
         governorate: resolved.governorate,
         summary: pickupSummaryLine(resolved),
-        status:
-          mapped.cityId == null
+        status: synced
+          ? ('synced' as const)
+          : mapped.cityId == null
             ? ('needs_city' as const)
-            : synced
-              ? ('synced' as const)
-              : ('error' as const),
-        intigoPickupIndex: settings.pickupByWarehouse[wh.id] ?? null,
+            : ('error' as const),
+        intigoPickupIndex: index,
         intigoPickupId: settings.pickupIdByWarehouse[wh.id] ?? null,
         intigoCityId: mapped.cityId,
-        ...(mapped.cityId != null && !synced ? { error: 'not_synced' } : {}),
+        intigoLabel: label,
       }
     })
   }
@@ -553,14 +602,15 @@ export class IntigoService {
     accountId: string,
     patch: Partial<IntigoSettings>,
   ): Promise<IntigoSettings> {
-    const account = await this.requireAccount(tenantId, accountId)
-    const next: IntigoSettings = { ...this.settingsOf(account), ...patch }
-    const parsed = parseIntigoSettings(next)
-    await this.prisma.carrierAccount.update({
-      where: { id: account.id },
-      data: { settingsJson: parsed as unknown as object },
-    })
-    return parsed
+    await this.requireAccount(tenantId, accountId)
+    return this.writeAccountSettings(accountId, (current) => ({
+      ...current,
+      ...patch,
+      // Ramassage owns these maps — a settings PATCH must not wipe the pickup index.
+      pickupByWarehouse: current.pickupByWarehouse,
+      pickupIdByWarehouse: current.pickupIdByWarehouse,
+      pickupLabelByWarehouse: current.pickupLabelByWarehouse,
+    }))
   }
 
   // ————————————————— Régions —————————————————
@@ -627,26 +677,20 @@ export class IntigoService {
     const unmatched = await this.prisma.carrierRegion.count({
       where: { carrierKey: INTIGO_KEY, matchKind: { in: ['unmatched', 'fuzzy'] } },
     })
-    const prev = this.settingsOf(account)
-    await this.prisma.carrierAccount.update({
-      where: { id: account.id },
-      data: {
-        settingsJson: { ...prev, regionsSyncedAt: new Date().toISOString() } as unknown as object,
-      },
-    })
+    await this.writeAccountSettings(account.id, (prev) => ({
+      ...prev,
+      regionsSyncedAt: new Date().toISOString(),
+    }))
     return { cities: cities.length, districts: districtCount, neighborhoods: neighborhoodCount, unmatched }
   }
 
   /** Clear the API key (keep the CarrierAccount row) so the settings wizard restarts. */
   async disconnect(tenantId: string, accountId: string): Promise<void> {
     const account = await this.requireAccount(tenantId, accountId)
-    const prev = this.settingsOf(account)
+    await this.writeAccountSettings(account.id, (prev) => ({ ...prev, apiKeyLast4: null }))
     await this.prisma.carrierAccount.update({
       where: { id: account.id },
-      data: {
-        credentialsEnc: '',
-        settingsJson: { ...prev, apiKeyLast4: null } as unknown as object,
-      },
+      data: { credentialsEnc: '' },
     })
   }
 
@@ -761,7 +805,7 @@ export class IntigoService {
     const description = (shopRef ? `Cmd ${shopRef} — ${products}` : products).slice(0, 500)
     // Same COD as labels/manifests (default fee when shippingFee is 0) — never raw order.total alone.
     const cod = order.isCod ? orderCod(order).total : 0
-    const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+    const pickupIndex = pickupIndexForWarehouse(settings, order.warehouseId)
     const remark = courierRemark(order.deliveryNote, order.deliveryNotBefore)
     const additional = [shopRef ? `Commande ${shopRef}` : '', remark].filter(Boolean).join(' — ')
     return {
@@ -843,7 +887,7 @@ export class IntigoService {
         })
         continue
       }
-      const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+      const pickupIndex = pickupIndexForWarehouse(settings, order.warehouseId)
       if (pickupIndex == null) {
         const name = (order.warehouseId && warehouseName.get(order.warehouseId)) || order.warehouseId || '—'
         const msg = apiMessage('shipping.intigoPickupNotConfigured', { warehouse: name })
@@ -995,7 +1039,7 @@ export class IntigoService {
     client: IntigoClient,
     settings: IntigoSettings,
   ): Promise<IntigoCreateOutcome> {
-    const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
+    const pickupIndex = pickupIndexForWarehouse(settings, order.warehouseId)
     if (pickupIndex == null) {
       const msg = apiMessage('shipping.intigoPickupNotConfigured', {
         warehouse: order.warehouseId ?? '—',
@@ -1243,13 +1287,10 @@ export class IntigoService {
         await this.applyPolledStatus(account, order, item.status, item.status_label, client)
       }
     }
-    const settings = this.settingsOf(account)
-    await this.prisma.carrierAccount.update({
-      where: { id: account.id },
-      data: {
-        settingsJson: { ...settings, lastPolledAt: new Date().toISOString() } as unknown as object,
-      },
-    })
+    await this.writeAccountSettings(account.id, (settings) => ({
+      ...settings,
+      lastPolledAt: new Date().toISOString(),
+    }))
     return { checked: due.length, changed }
   }
 

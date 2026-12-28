@@ -934,3 +934,136 @@ describe('Intigo polling cadence', () => {
     expect(polled).toBe(1)
   })
 })
+
+describe('Intigo pickup index (Ramassage → print)', () => {
+  const warehouse = {
+    id: 'wh-1',
+    name: 'Entrepôt principal',
+    isDefault: true,
+    address: 'Rue Des Coings',
+    city: "Jardins de l'Aouina",
+    governorate: 'Tunis',
+  }
+
+  function pickupPrisma(account: { id: string; settingsJson: unknown }) {
+    const stub = prismaStub([orderRow()])
+    const prisma = stub.prisma as Record<string, unknown>
+    prisma.carrierAccount = {
+      ...(stub.prisma.carrierAccount as object),
+      findFirst: async () => account,
+      findUnique: async ({ where }: { where: { id: string } }) => (where.id === account.id ? account : null),
+      update: async (args: { data?: { settingsJson?: unknown } }) => {
+        if (args.data?.settingsJson) account.settingsJson = args.data.settingsJson
+        return account
+      },
+    }
+    prisma.warehouse = {
+      ...(stub.prisma.warehouse as object),
+      findMany: async () => [warehouse],
+    }
+    prisma.tenantCompany = { findUnique: async () => null }
+    prisma.carrierRegion = {
+      findMany: async () => [
+        {
+          externalId: 11,
+          name: 'Tunis',
+          matchedGov: 'Tunis',
+          matchKind: 'matched',
+          parentExternalId: null,
+        },
+      ],
+    }
+    return stub
+  }
+
+  it('maps the warehouse to the Intigo pickup index, then print creates with that pickup_index', async () => {
+    const account = {
+      ...ACCOUNT,
+      settingsJson: { pickupByWarehouse: {}, pickupIdByWarehouse: {} },
+    }
+    const stub = pickupPrisma(account)
+    const bodies: Array<{ pickup_index?: number }> = []
+    const { impl, calls } = fetchReturning((url, method) => {
+      if (method === 'GET' && url.includes('/pickup-addresses')) {
+        return jsonResponse(200, {
+          addresses: [
+            {
+              id: 21,
+              index: 7,
+              street_address: 'Rue Des Coings',
+              city_name: 'Tunis',
+              district_name: "Jardins de l'Aouina",
+              has_gps: false,
+            },
+          ],
+        })
+      }
+      if (url.includes('/parcels/?search=')) {
+        return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total: 0 } })
+      }
+      if (method === 'POST' && url.includes('batch-by-name')) {
+        return jsonResponse(201, {
+          success: true,
+          total: 1,
+          created: 1,
+          failed: 0,
+          results: [{ index: 0, success: true, nid: 'NID-PICKUP', error: null, district_fallback: null }],
+        })
+      }
+      throw new Error(`URL inattendue ${method} ${url}`)
+    })
+    const svc = service(stub.prisma)
+    const synced = await svc.syncWarehousePickups('t1', 'acc-1', { fetchImpl: impl })
+    expect(synced.settings.pickupByWarehouse['wh-1']).toBe(7)
+    expect(synced.items[0]).toMatchObject({
+      status: 'synced',
+      intigoPickupIndex: 7,
+      intigoLabel: "Rue Des Coings, Jardins de l'Aouina, Tunis",
+    })
+    expect(calls.some((c) => c.method === 'POST' && c.url.includes('/pickup-addresses'))).toBe(false)
+
+    const described = await svc.describePickupSync('t1', 'acc-1')
+    expect(described[0]?.status).toBe('synced')
+    expect(described[0]?.intigoPickupIndex).toBe(7)
+
+    const printed = await svc.createParcelsForOrders({
+      account: account as never,
+      orders: [orderRow()] as never,
+      fetchImpl: async (input) => {
+        if (input.method === 'POST' && input.url.includes('batch-by-name') && input.body) {
+          const payload = JSON.parse(input.body) as { parcels?: Array<{ pickup_index?: number }> }
+          bodies.push(...(payload.parcels ?? []))
+        }
+        return impl(input)
+      },
+    })
+    expect(printed.get('ord-1')).toMatchObject({ ok: true, trackingNumber: 'NID-PICKUP' })
+    expect(bodies[0]?.pickup_index).toBe(7)
+  })
+
+  it('does not treat a pickup id without an index as configured', async () => {
+    const account = {
+      ...ACCOUNT,
+      settingsJson: { pickupByWarehouse: {}, pickupIdByWarehouse: { 'wh-1': 21 } },
+    }
+    const stub = pickupPrisma(account)
+    const svc = service(stub.prisma)
+    const described = await svc.describePickupSync('t1', 'acc-1')
+    expect(described[0]?.status).not.toBe('synced')
+    expect(described[0]?.intigoPickupIndex).toBeNull()
+
+    const { impl, calls } = fetchReturning(() => {
+      throw new Error('no network expected')
+    })
+    const outcomes = await svc.createParcelsForOrders({
+      account: account as never,
+      orders: [orderRow()] as never,
+      fetchImpl: impl,
+    })
+    expect(calls).toHaveLength(0)
+    expect(outcomes.get('ord-1')).toMatchObject({
+      ok: false,
+      messageCode: 'shipping.intigoPickupNotConfigured',
+    })
+  })
+})

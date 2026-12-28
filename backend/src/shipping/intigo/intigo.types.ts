@@ -14,11 +14,45 @@ export type IntigoSource = {
 
 export type IntigoPickupAddress = {
   id: number
+  /** Intigo `pickup_index` used at parcel create. */
   index: number | null
   street_address: string | null
   city_name: string | null
   district_name: string | null
   has_gps: boolean
+}
+
+function finiteInt(raw: unknown): number | null {
+  if (typeof raw === 'number' && Number.isFinite(raw)) return Math.trunc(raw)
+  if (typeof raw === 'string' && raw.trim()) {
+    const n = Number(raw)
+    if (Number.isFinite(n)) return Math.trunc(n)
+  }
+  return null
+}
+
+/** Accept Intigo list/create payloads (`index` or `pickup_index`). */
+export function normalizePickupAddress(raw: unknown): IntigoPickupAddress | null {
+  if (!raw || typeof raw !== 'object') return null
+  const o = raw as Record<string, unknown>
+  const id = finiteInt(o.id)
+  if (id == null) return null
+  return {
+    id,
+    index: finiteInt(o.index ?? o.pickup_index),
+    street_address: typeof o.street_address === 'string' ? o.street_address : null,
+    city_name: typeof o.city_name === 'string' ? o.city_name : null,
+    district_name: typeof o.district_name === 'string' ? o.district_name : null,
+    has_gps: o.has_gps === true,
+  }
+}
+
+export function intigoPickupAddressLabel(pickup: Pick<IntigoPickupAddress, 'street_address' | 'city_name' | 'district_name'>): string | null {
+  const line = [pickup.street_address, pickup.district_name, pickup.city_name]
+    .map((part) => (part ?? '').trim())
+    .filter(Boolean)
+    .join(', ')
+  return line || null
 }
 
 export type IntigoRegionItem = {

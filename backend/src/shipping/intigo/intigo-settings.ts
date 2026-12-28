@@ -18,10 +18,12 @@ export type IntigoSettings = {
   packageSize: number
   /** Autoriser les COD > 1000 TND à la création. */
   allowHighCod: boolean
-  /** Entrepôt (id) → pickup_index Intigo (parcel create). */
+  /** Entrepôt (id) → pickup_index Intigo (parcel create). Source of truth for Ramassage and print. */
   pickupByWarehouse: Record<string, number>
-  /** Entrepôt (id) → Intigo pickup address id (API row id). */
+  /** Entrepôt (id) → Intigo pickup address id (API row id). Display / rematch only. */
   pickupIdByWarehouse: Record<string, number>
+  /** Entrepôt (id) → Intigo pickup address label shown next to the warehouse. */
+  pickupLabelByWarehouse: Record<string, string>
   /** Manual Intigo city_id when auto gouvernorat→city map fails. */
   pickupCityOverrideByWarehouse: Record<string, number>
   /**
@@ -69,6 +71,7 @@ export const INTIGO_DEFAULT_SETTINGS: IntigoSettings = {
   allowHighCod: false,
   pickupByWarehouse: {},
   pickupIdByWarehouse: {},
+  pickupLabelByWarehouse: {},
   pickupCityOverrideByWarehouse: {},
   pollingMinutes: INTIGO_DEFAULT_POLL_MINUTES,
 }
@@ -81,6 +84,31 @@ function parseNumberMap(raw: unknown): Record<string, number> {
     if (Number.isFinite(n)) out[k] = Math.trunc(n)
   }
   return out
+}
+
+function parseStringMap(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim()
+  }
+  return out
+}
+
+/** Saved Intigo pickup_index for a warehouse, or null when Ramassage has not stored one. */
+export function pickupIndexForWarehouse(
+  settings: Pick<IntigoSettings, 'pickupByWarehouse'>,
+  warehouseId: string | null | undefined,
+): number | null {
+  if (!warehouseId) return null
+  const n = settings.pickupByWarehouse[warehouseId]
+  return n != null && Number.isFinite(n) ? n : null
+}
+
+/** Keep credentials / balance flags that `parseIntigoSettings` does not round-trip. */
+export function mergeIntigoSettingsJson(raw: unknown, parsed: IntigoSettings): Record<string, unknown> {
+  const base = raw && typeof raw === 'object' ? { ...(raw as Record<string, unknown>) } : {}
+  return { ...base, ...parsed }
 }
 
 export function parseIntigoSettings(raw: unknown): IntigoSettings {
@@ -101,6 +129,7 @@ export function parseIntigoSettings(raw: unknown): IntigoSettings {
     allowHighCod: obj.allowHighCod === true,
     pickupByWarehouse: parseNumberMap(obj.pickupByWarehouse),
     pickupIdByWarehouse: parseNumberMap(obj.pickupIdByWarehouse),
+    pickupLabelByWarehouse: parseStringMap(obj.pickupLabelByWarehouse),
     pickupCityOverrideByWarehouse: parseNumberMap(obj.pickupCityOverrideByWarehouse),
     pollingMinutes,
     lastPolledAt: typeof obj.lastPolledAt === 'string' ? obj.lastPolledAt : null,

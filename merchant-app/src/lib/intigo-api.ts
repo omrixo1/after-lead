@@ -18,6 +18,7 @@ export type IntigoSettings = {
   allowHighCod: boolean
   pickupByWarehouse: Record<string, number>
   pickupIdByWarehouse?: Record<string, number>
+  pickupLabelByWarehouse?: Record<string, string>
   pickupCityOverrideByWarehouse?: Record<string, number>
   pollingMinutes: number
   lastPolledAt?: string | null
@@ -39,6 +40,7 @@ export type IntigoPickupSyncRow = {
   intigoPickupIndex: number | null
   intigoPickupId: number | null
   intigoCityId: number | null
+  intigoLabel?: string | null
   error?: string
 }
 

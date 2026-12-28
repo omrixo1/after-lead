@@ -13,6 +13,7 @@ import {
   type IntigoCancelKind,
   parseIntigoStatusCode,
 } from './intigo-cancel-policy'
+import { pickupIndexForWarehouse } from './intigo-settings'
 import { IntigoService } from './intigo.service'
 import { IntigoApiError, normalizeTnPhone8 } from './intigo.types'
 
@@ -404,9 +405,7 @@ export class IntigoActionsService {
   ) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     const settings = this.intigo.settingsOf(loaded.account)
-    const pickupIndex =
-      input.pickup_index ??
-      (loaded.order.warehouseId ? settings.pickupByWarehouse[loaded.order.warehouseId] : undefined)
+    const pickupIndex = input.pickup_index ?? pickupIndexForWarehouse(settings, loaded.order.warehouseId)
     if (pickupIndex == null) {
       throw new BadRequestException(
         apiMessage('shipping.intigoPickupNotConfigured', {
