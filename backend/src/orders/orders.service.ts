@@ -21,7 +21,6 @@ import {
   orderDiscountLabel,
   resolveOrderDiscount,
   sanitizeStageNameI18n,
-  canEditCustomerShippingFee,
 } from '@afterlead/shared'
 import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, OrderCancelReason, OrderStatus, Prisma } from '@prisma/client'
@@ -38,9 +37,14 @@ import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
 import { effectiveStatusSlaHours, parseStatusSlaHours } from '../confirmation/status-sla'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
 import { storedReason, reasonWithCode } from '../common/stored-reason'
-import { moneyAmountText } from '../common/money-text'
-import { assertCanEditCustomerShippingFee } from './order-edit-access'
 import { SHIPPING_EDITED_TAG } from './shipping-tag'
+import {
+  attachShippingFeeWaiveReason,
+  isShippingFeeLowered,
+  parseCustomerShippingFee,
+  parseShippingFeeWaiveReason,
+  shippingFeeHistoryFields,
+} from './customer-shipping-fee'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
@@ -122,6 +126,7 @@ const LIST_SELECT = {
   currency: true,
   total: true,
   shippingFee: true,
+  tags: true,
   isCod: true,
   paymentMethod: true,
   attemptCount: true,
@@ -2157,14 +2162,12 @@ export class OrdersService {
       const shippingFee = new Prisma.Decimal(
         shippingWaived
           ? 0
-          : (!canEditCustomerShippingFee(body.actorRole)
-            ? (body.shippingGov?.trim()
-              ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
-              : 0)
-            : (body.shippingFee ??
-              (body.shippingGov?.trim()
-                ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
-                : 0))),
+          : parseCustomerShippingFee(
+              body.shippingFee ??
+                (body.shippingGov?.trim()
+                  ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
+                  : 0),
+            ),
       )
       const total = isFree
         ? 0
@@ -2526,6 +2529,7 @@ export class OrdersService {
       total: Number(row.total),
       currency: row.currency,
       shippingFee: Number(row.shippingFee),
+      shippingFeeEdited: Array.isArray(row.tags) ? (row.tags as string[]).includes(SHIPPING_EDITED_TAG) : false,
       // Channel discount: lines are at the pre-discount price, the total is net → discount = lines + fee − total.
       linesSubtotal: linesSubtotal,
       discount: resolveOrderDiscount({
@@ -2947,15 +2951,16 @@ export class OrdersService {
     return this.getById(tenantId, orderId)
   }
 
-  /** Owner / admin: customer delivery fee from the order page. Agents cannot. Locked once the parcel left. */
+  /** Customer delivery fee from the order page. Any member. Locked once the parcel left. */
   async patchShippingFee(
     tenantId: string,
     orderId: string,
-    shippingFee: number,
+    shippingFee: number | undefined,
     actorUserId: string | undefined,
-    actorRole: MembershipRole | string | null | undefined,
+    _actorRole: MembershipRole | string | null | undefined,
+    waiveReasonRaw?: unknown,
   ) {
-    assertCanEditCustomerShippingFee(actorRole)
+    const waiveReason = parseShippingFeeWaiveReason(waiveReasonRaw)
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: {
@@ -2981,23 +2986,31 @@ export class OrdersService {
     if (lockedStatuses.includes(order.status) || order.trackingNumber) {
       throw new BadRequestException(apiMessage('orders.addressLocked'))
     }
-    const nextFee = Math.max(0, Math.round(Number(shippingFee) * 1000) / 1000)
-    if (!Number.isFinite(nextFee)) {
-      throw new BadRequestException(apiMessage('common.invalid', { field: 'shippingFee' }))
+    if (shippingFee == null) {
+      if (!waiveReason) throw new BadRequestException(apiMessage('common.invalid', { field: 'shippingFee' }))
+      await attachShippingFeeWaiveReason(this.prisma, orderId, actorUserId, waiveReason, order.currency)
+      return this.getById(tenantId, orderId)
     }
+    const nextFee = parseCustomerShippingFee(shippingFee)
     const prevFee = Number(order.shippingFee)
-    if (Math.abs(prevFee - nextFee) <= 0.0005) return this.getById(tenantId, orderId)
+    if (Math.abs(prevFee - nextFee) <= 0.0005) {
+      if (waiveReason) await attachShippingFeeWaiveReason(this.prisma, orderId, actorUserId, waiveReason, order.currency)
+      return this.getById(tenantId, orderId)
+    }
     const nextTotal = Math.round((Number(order.total) - prevFee + nextFee) * 1000) / 1000
-    const reason =
-      nextFee <= 0.0005
-        ? `Frais de livraison retirés (−${moneyAmountText(prevFee)} ${order.currency || 'TND'})`
-        : `Frais de livraison : ${moneyAmountText(prevFee)} → ${moneyAmountText(nextFee)} ${order.currency || 'TND'}`
+    const history = shippingFeeHistoryFields(
+      prevFee,
+      nextFee,
+      order.currency,
+      isShippingFeeLowered(prevFee, nextFee) ? waiveReason : null,
+    )
     await this.prisma.$transaction(async (tx) => {
       await tx.order.update({
         where: { id: orderId },
         data: {
           shippingFee: new Prisma.Decimal(nextFee),
           total: new Prisma.Decimal(nextTotal),
+          customerShippingWaived: nextFee <= 0.0005,
           ...(!order.tags.includes(SHIPPING_EDITED_TAG) ? { tags: { push: SHIPPING_EDITED_TAG } } : {}),
           ...(order.labelPrintedAt ? { labelVersion: { increment: 1 } } : {}),
         },
@@ -3009,7 +3022,9 @@ export class OrdersService {
           fromStatus: order.status,
           toStatus: order.status,
           actorUserId: actorUserId ?? null,
-          ...reasonWithCode(reason),
+          reason: history.reason,
+          reasonCode: history.reasonCode,
+          reasonParams: history.reasonParams ?? undefined,
           enteredAt: at,
           exitedAt: at,
         },

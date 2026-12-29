@@ -73,6 +73,7 @@ export type OrderListItem = {
   } | null
   freeReason?: string | null
   customerShippingWaived?: boolean
+  shippingFeeEdited?: boolean
   confirmedAtCreation?: boolean
   recallBeforeShip?: boolean
   /** Même téléphone sur une autre commande des dernières 48 h. */
@@ -661,11 +662,16 @@ export function patchOrderLabel(
   })
 }
 
-export function patchOrderShippingFee(token: string, id: string, shippingFee: number) {
+export function patchOrderShippingFee(
+  token: string,
+  id: string,
+  shippingFee: number,
+  shippingFeeWaiveReason?: string,
+) {
   return apiFetch<OrderDetail>(`/orders/${id}/shipping-fee`, {
     method: 'PATCH',
     token,
-    body: JSON.stringify({ shippingFee }),
+    body: JSON.stringify({ shippingFee, ...(shippingFeeWaiveReason ? { shippingFeeWaiveReason } : {}) }),
   })
 }
 

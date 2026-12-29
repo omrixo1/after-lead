@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { canChangeCarrier, canEditCustomerShippingFee, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
+import { canChangeCarrier, CUSTOMER_SHIPPING_FEE_MAX, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import {
@@ -75,6 +75,8 @@ import {
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
 import { OrderHistoryTimeline } from '@/pages/orders/OrderHistoryTimeline'
+import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
+import { integrationLabel } from '@/lib/sales-channels-api'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
@@ -203,7 +205,7 @@ type Props = {
   onAction: (action: OrderAction, orderId: string) => void
   onCarrierActionDone?: () => void
   onAddressSave?: (patch: Partial<AddressValue>) => Promise<unknown>
-  onFeeSave?: (fee: number) => Promise<unknown>
+  onFeeSave?: (fee: number, waiveReason?: string) => Promise<unknown>
   onDeliveryDateChange?: (date: string | null) => Promise<unknown>
   onNavigatePrev?: () => void
   onNavigateNext?: () => void
@@ -542,6 +544,8 @@ export function OrderDrawer({
   const [tab, setTab] = useState<TabId>('summary')
   const [addressEditNonce, setAddressEditNonce] = useState(0)
   const [feeEdit, setFeeEdit] = useState<string | null>(null)
+  const [feeWaiveOpen, setFeeWaiveOpen] = useState(false)
+  const [feeAfterSave, setFeeAfterSave] = useState<number | null>(null)
   const [feeBusy, setFeeBusy] = useState(false)
 
   // Embedded by GET /orders/:id — no /orders/phone-stats on drawer open.
@@ -639,7 +643,6 @@ export function OrderDrawer({
   const canEditFee = Boolean(
     onFeeSave &&
       order &&
-      canEditCustomerShippingFee(role) &&
       canEditNotes &&
       !order.trackingNumber &&
       detail?.shippingFee != null,
@@ -648,16 +651,21 @@ export function OrderDrawer({
 
   useEffect(() => {
     setFeeEdit(null)
+    setFeeWaiveOpen(false)
+    setFeeAfterSave(null)
   }, [order?.internalId])
 
   async function saveFee(next?: number) {
     if (!onFeeSave || feeBusy) return
     const raw = next != null ? next : Number(String(feeEdit ?? '').replace(',', '.'))
-    if (!Number.isFinite(raw) || raw < 0) return
+    if (!Number.isFinite(raw) || raw < 0 || raw > CUSTOMER_SHIPPING_FEE_MAX) return
+    const rounded = Math.round(raw * 1000) / 1000
     setFeeBusy(true)
     try {
-      await onFeeSave(Math.round(raw * 1000) / 1000)
+      await onFeeSave(rounded)
       setFeeEdit(null)
+      setFeeAfterSave(rounded)
+      setFeeWaiveOpen(rounded + 0.0005 < feeAmount)
     } finally {
       setFeeBusy(false)
     }
@@ -1283,6 +1291,7 @@ export function OrderDrawer({
                               autoFocus
                               type="number"
                               min={0}
+                              max={CUSTOMER_SHIPPING_FEE_MAX}
                               step="0.001"
                               inputMode="decimal"
                               aria-label={t('confirmationQueue.delivery.feeInput')}
@@ -1326,6 +1335,16 @@ export function OrderDrawer({
                           </>
                         ) : (
                           <>
+                            {detail?.source && detail.source !== 'manual' ? (
+                              <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                                {integrationLabel(detail.source, t)}
+                              </span>
+                            ) : null}
+                            {detail?.shippingFeeEdited ? (
+                              <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                                {t('confirmationQueue.delivery.badgeEdited')}
+                              </span>
+                            ) : null}
                             {feeIsFree ? t('orderDrawer.shippingOffered') : order.fee}
                             {canEditFee ? (
                               <>
@@ -1360,6 +1379,17 @@ export function OrderDrawer({
                           </>
                         )}
                       </span>
+                      {feeWaiveOpen && onFeeSave ? (
+                        <>
+                          <span />
+                          <ShippingFeeWaiveChips
+                            disabled={feeBusy}
+                            onPick={(reason) => {
+                              void onFeeSave(feeAfterSave ?? feeAmount, reason).then(() => setFeeWaiveOpen(false))
+                            }}
+                          />
+                        </>
+                      ) : null}
                       <span className="border-t border-dashed border-surface-border-subtle pt-1.5 text-body-md font-semibold text-content">
                         {t('orderDrawer.totalDue')}
                       </span>

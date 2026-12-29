@@ -257,6 +257,16 @@ export const STORED_REASONS = {
     en: 'Shopify pack lowered: {from} → 1 unit ({before} → {after} {currency}) · {product} — {note}',
     ar: 'تخفيض حزمة Shopify: {from} → وحدة واحدة ({before} → {after} {currency}) · {product} — {note}',
   },
+  shippingFeeChanged: {
+    fr: 'Frais de livraison {from} → {to} {currency}',
+    en: 'Delivery fee {from} → {to} {currency}',
+    ar: 'رسوم التوصيل {from} → {to} {currency}',
+  },
+  shippingFeeChangedNote: {
+    fr: 'Frais de livraison {from} → {to} {currency} · {note}',
+    en: 'Delivery fee {from} → {to} {currency} · {note}',
+    ar: 'رسوم التوصيل {from} → {to} {currency} · {note}',
+  },
 
   // --- order sync errors (Order.shipmentLastError) ---
   credentialsReconnect: {

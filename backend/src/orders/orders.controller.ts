@@ -602,25 +602,29 @@ export class OrdersController {
     return this.unblock.retryCarrier(tenantId, id, req.user.sub)
   }
 
-  /** Customer delivery fee from the order page (owner / admin). */
-@RequirePermission('orders.manage')
+  /** Customer delivery fee from the order page. Any member who can open the order. */
+@RequirePermission('orders.manage', 'orders.view', 'orders.view_assigned', 'confirmation.act')
   @Patch(':id/shipping-fee')
   async patchShippingFee(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { shippingFee?: number },
+    @Body() body: { shippingFee?: number; shippingFeeWaiveReason?: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertOrderStore(req, tenantId, id)
-    if (body?.shippingFee == null || !Number.isFinite(Number(body.shippingFee))) {
+    if (body?.shippingFee != null && !Number.isFinite(Number(body.shippingFee))) {
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'shippingFee' }))
+    }
+    if (body?.shippingFee == null && !body?.shippingFeeWaiveReason) {
       throw new BadRequestException(apiMessage('common.invalid', { field: 'shippingFee' }))
     }
     return this.orders.patchShippingFee(
       tenantId,
       id,
-      Number(body.shippingFee),
+      body.shippingFee == null ? undefined : Number(body.shippingFee),
       req.user.sub,
       req.user.membershipRole ?? null,
+      body.shippingFeeWaiveReason,
     )
   }
 

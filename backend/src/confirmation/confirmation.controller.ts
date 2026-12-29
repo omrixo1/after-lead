@@ -570,6 +570,7 @@ export class ConfirmationController {
       shippingLandmark?: string | null
       shippingZip?: string | null
       shippingFee?: number
+      shippingFeeWaiveReason?: string
       shippingNotes?: string
       deliveryNote?: string | null
       internalNote?: string | null

@@ -224,7 +224,7 @@ export const ORDERS_UI_I18N = {
     'orderDrawer.totalDue': 'Total à encaisser',
     'orderDrawer.cancelledAmount': '{amount} (annulée)',
     'orderDrawer.packDiscount': 'Remise pack',
-    'orderDrawer.shippingOffered': 'Offerte',
+    'orderDrawer.shippingOffered': 'Gratuit',
     'orderDrawer.parcelReadyLine': '{ready} / {need} colis prêt · {units} unités en stock',
     'orderDrawer.unitsInStock': '{count} unités disponibles en stock',
     'orderDrawer.parcelStockShort': '{ready} / {need} colis',

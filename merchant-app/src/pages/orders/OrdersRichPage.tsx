@@ -7641,11 +7641,11 @@ export function OrdersRichPage() {
           )
           void loadOrders({ silent: true })
         }}
-        onFeeSave={async (fee) => {
+        onFeeSave={async (fee, waiveReason) => {
           if (!token || !openOrder) return
           const id = openOrder.internalId
           try {
-            const saved = await patchOrderShippingFee(token, id, fee)
+            const saved = await patchOrderShippingFee(token, id, fee, waiveReason)
             setDetail((cur) => (cur && cur.id === saved?.id ? { ...cur, ...saved } : cur))
           } catch (err) {
             toast.error(err instanceof Error && err.message ? err.message : t('common.error'))

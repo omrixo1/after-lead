@@ -141,6 +141,7 @@ import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
 import { canChangeCarrier, dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
+import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -1192,10 +1193,14 @@ export function ConfirmationQueuePage() {
   const [internalNoteFocus, setInternalNoteFocus] = useState(false)
   /** « + Ajouter » popover. Lifted here only to pause background refreshes while it is open. */
   const [addOpen, setAddOpen] = useState(false)
+  const [feeWaiveOpen, setFeeWaiveOpen] = useState(false)
   const addOpenRef = useRef(false)
   useEffect(() => {
     addOpenRef.current = addOpen
   }, [addOpen])
+  useEffect(() => {
+    setFeeWaiveOpen(false)
+  }, [order?.id])
   const [upsellPreview, setUpsellPreview] = useState<UpsellPreview | null>(null)
   const [upsellSummary, setUpsellSummary] = useState<UpsellSummary | null>(null)
   const [endSummary, setEndSummary] = useState<SessionEndSummary | null>(null)
@@ -2315,6 +2320,13 @@ export function ConfirmationQueuePage() {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
     })
+  }
+
+  async function changeFee(next: number) {
+    if (!order) return
+    const prev = order.shippingFee
+    await patchCurrent({ shippingFee: next })
+    setFeeWaiveOpen(next + 0.0005 < prev)
   }
 
   /** Optimistic card: lines at the same % per unit, so the COD total moves immediately (the server card then wins). */
@@ -3547,6 +3559,9 @@ export function ConfirmationQueuePage() {
                     canDefinePacks={canDefinePacks}
                     onRemove={removeLine}
                     onAdd={addProduct}
+                    onFeeChange={
+                      orderTabForeign || inboundRef.current?.readOnly ? undefined : (fee) => void changeFee(fee)
+                    }
                     carrierFee={carrierFee}
                     addOpen={addOpen}
                     onAddOpenChange={setAddOpen}
@@ -3586,10 +3601,17 @@ export function ConfirmationQueuePage() {
                     }}
                     feeBadge={
                       order.source !== 'manual' || order.shippingFeeEdited ? (
-                        <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
-                          {order.shippingFeeEdited
-                            ? t('confirmationQueue.delivery.badgeEdited')
-                            : integrationLabel(order.source ?? '', t)}
+                        <span className="inline-flex items-center gap-1">
+                          {order.source !== 'manual' ? (
+                            <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                              {integrationLabel(order.source ?? '', t)}
+                            </span>
+                          ) : null}
+                          {order.shippingFeeEdited ? (
+                            <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                              {t('confirmationQueue.delivery.badgeEdited')}
+                            </span>
+                          ) : null}
                         </span>
                       ) : null
                     }
@@ -3605,6 +3627,14 @@ export function ConfirmationQueuePage() {
                     }
                   />
                   </span>
+                  {feeWaiveOpen ? (
+                    <ShippingFeeWaiveChips
+                      disabled={busy}
+                      onPick={(reason) => {
+                        void patchCurrent({ shippingFeeWaiveReason: reason }).then(() => setFeeWaiveOpen(false))
+                      }}
+                    />
+                  ) : null}
                   </>
                 )
               })()
@@ -4079,16 +4109,34 @@ export function ConfirmationQueuePage() {
                 canDefinePacks={canDefinePacks}
                 onRemove={removeLine}
                 onAdd={addProduct}
+                onFeeChange={
+                  orderTabForeign || inboundRef.current?.readOnly ? undefined : (fee) => void changeFee(fee)
+                }
                 feeBadge={
                   order.source !== 'manual' || order.shippingFeeEdited ? (
-                    <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
-                      {order.shippingFeeEdited
-                        ? t('confirmationQueue.delivery.badgeEdited')
-                        : integrationLabel(order.source ?? '', t)}
+                    <span className="inline-flex items-center gap-1">
+                      {order.source !== 'manual' ? (
+                        <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                          {integrationLabel(order.source ?? '', t)}
+                        </span>
+                      ) : null}
+                      {order.shippingFeeEdited ? (
+                        <span className="inline-flex items-center rounded-md bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
+                          {t('confirmationQueue.delivery.badgeEdited')}
+                        </span>
+                      ) : null}
                     </span>
                   ) : null
                 }
                 busy={busy}
+              />
+            ) : null}
+            {order && feeWaiveOpen ? (
+              <ShippingFeeWaiveChips
+                disabled={busy}
+                onPick={(reason) => {
+                  void patchCurrent({ shippingFeeWaiveReason: reason }).then(() => setFeeWaiveOpen(false))
+                }}
               />
             ) : null}
             </ModalBody>

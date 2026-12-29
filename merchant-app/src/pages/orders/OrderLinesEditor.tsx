@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Check, Package, Pencil, Plus, Trash2, X } from 'lucide-react'
-import type { ComputedOffer } from '@afterlead/shared'
+import { CUSTOMER_SHIPPING_FEE_MAX, type ComputedOffer } from '@afterlead/shared'
 
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@afterlead/ui'
@@ -121,7 +121,7 @@ export function OrderLinesEditor({
   function saveFee() {
     if (feeEdit === null || !onFeeChange) return
     const value = Number(feeEdit.replace(',', '.'))
-    if (!Number.isFinite(value) || value < 0) return
+    if (!Number.isFinite(value) || value < 0 || value > CUSTOMER_SHIPPING_FEE_MAX) return
     setFeeEdit(null)
     onFeeChange(Math.round(value * 1000) / 1000)
   }
@@ -352,6 +352,7 @@ export function OrderLinesEditor({
                   autoFocus
                   type="number"
                   min={0}
+                  max={CUSTOMER_SHIPPING_FEE_MAX}
                   step="0.001"
                   inputMode="decimal"
                   aria-label={t('confirmationQueue.delivery.feeInput')}

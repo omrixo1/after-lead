@@ -26,8 +26,14 @@ import {
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
-import { assertConfirmationCannotEditShippingFee } from '../orders/order-edit-access'
 import { addressDetailsPatch } from '../orders/address-details'
+import {
+  attachShippingFeeWaiveReason,
+  isShippingFeeLowered,
+  parseCustomerShippingFee,
+  parseShippingFeeWaiveReason,
+  shippingFeeHistoryFields,
+} from '../orders/customer-shipping-fee'
 import { phoneNormalizedOf, samePhoneLookupWhere } from '../orders/phone-normalized'
 import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from '../orders/delegation-guard'
 import { StepTimer } from '../common/step-timer'
@@ -3233,6 +3239,7 @@ export class ConfirmationService {
       shippingZip?: string | null
       fulfillmentDivision2?: string | null
       shippingFee?: number
+      shippingFeeWaiveReason?: string
       lines?: NormalizedOrderLine[]
       shippingNotes?: string
       deliveryNote?: string | null
@@ -3249,7 +3256,6 @@ export class ConfirmationService {
     },
     actorRole?: MembershipRole | string | null,
   ) {
-    if (body.shippingFee != null) assertConfirmationCannotEditShippingFee()
     const session = await this.requireActiveSession(tenantId, agentUserId)
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
@@ -3344,26 +3350,37 @@ export class ConfirmationService {
       data.packageOpen = body.packageOpen
       historyReasons.push(`Ouverture du colis : ${body.packageOpen ? 'oui' : 'non'}`)
     }
+    let feeHistory: ReturnType<typeof shippingFeeHistoryFields> | null = null
+    const waiveReason = parseShippingFeeWaiveReason(body.shippingFeeWaiveReason)
     if (body.shippingFee != null) {
-      const nextFee = Math.max(0, Math.round(Number(body.shippingFee) * 1000) / 1000)
-      data.shippingFee = new Prisma.Decimal(Number.isFinite(nextFee) ? nextFee : 0)
+      const nextFee = parseCustomerShippingFee(body.shippingFee)
+      data.shippingFee = new Prisma.Decimal(nextFee)
+      data.customerShippingWaived = nextFee <= 0.0005
       const cur = await this.prisma.order.findUnique({
         where: { id: orderId },
         select: { shippingFee: true, total: true, currency: true, tags: true },
       })
-      if (cur && Number.isFinite(nextFee) && Math.abs(Number(cur.shippingFee) - nextFee) > 0.0005) {
-        const fmt = moneyAmountText
-        historyReasons.push(
-          nextFee <= 0.0005
-            ? `Frais de livraison retirés (−${fmt(Number(cur.shippingFee))} ${cur.currency || 'TND'})`
-            : `Frais de livraison : ${fmt(Number(cur.shippingFee))} → ${fmt(nextFee)} ${cur.currency || 'TND'}`,
+      if (cur && Math.abs(Number(cur.shippingFee) - nextFee) > 0.0005) {
+        feeHistory = shippingFeeHistoryFields(
+          Number(cur.shippingFee),
+          nextFee,
+          cur.currency,
+          isShippingFeeLowered(Number(cur.shippingFee), nextFee) ? waiveReason : null,
         )
         if (!cur.tags.includes(SHIPPING_EDITED_TAG)) data.tags = { push: SHIPPING_EDITED_TAG }
         // Fee-only edit: the amount to collect follows the delivery line (the lines branch below recomputes it itself).
         if (!body.lines) {
           data.total = new Prisma.Decimal(Math.round((Number(cur.total) - Number(cur.shippingFee) + nextFee) * 1000) / 1000)
         }
+      } else if (waiveReason) {
+        await attachShippingFeeWaiveReason(this.prisma, orderId, agentUserId, waiveReason, cur?.currency)
       }
+    } else if (waiveReason) {
+      const cur = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { currency: true },
+      })
+      await attachShippingFeeWaiveReason(this.prisma, orderId, agentUserId, waiveReason, cur?.currency)
     }
     // Quantities are packs (1 / 2 / 3 units at their prices): nobody types a quantity or a price, whatever the role.
     let nextLines: NormalizedOrderLine[] | undefined = body.lines
@@ -3464,6 +3481,22 @@ export class ConfirmationService {
               toStatus: existing.status,
               actorUserId: agentUserId,
               ...reasonWithCode(reason),
+              enteredAt: at,
+              exitedAt: at,
+            },
+          })
+        }
+        if (feeHistory) {
+          const at = new Date()
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId,
+              fromStatus: existing.status,
+              toStatus: existing.status,
+              actorUserId: agentUserId,
+              reason: feeHistory.reason,
+              reasonCode: feeHistory.reasonCode,
+              reasonParams: feeHistory.reasonParams ?? undefined,
               enteredAt: at,
               exitedAt: at,
             },

@@ -624,6 +624,8 @@ export type SupervisorAgentRow = {
   deliveryRate?: number | null
   deliveredCount?: number
   upsellPoints?: number
+  waivedOrderCount?: number
+  waivedAmount?: number
   scoreTrend?: number | null
   scoreWindowDays?: number | null
 }

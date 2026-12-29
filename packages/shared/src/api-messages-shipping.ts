@@ -735,6 +735,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Delivery fees are changed from the order page',
     ar: 'تُعدَّل رسوم التوصيل من بطاقة الطلب',
   },
+  'orders.shippingFeeInvalid': {
+    fr: 'Les frais de livraison doivent être entre 0 et 100 TND',
+    en: 'The delivery fee must be between 0 and 100 TND',
+    ar: 'يجب أن تكون رسوم التوصيل بين 0 و 100 دينار',
+  },
   'orders.carrierChangeForbidden': {
     fr: 'Vous ne pouvez pas changer le livreur',
     en: 'You cannot change the courier',

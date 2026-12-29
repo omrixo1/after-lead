@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { canEditCustomerShippingFee, type ComputedOffer } from '@afterlead/shared'
+import { type ComputedOffer } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 import { ClipboardList } from 'lucide-react'
 
@@ -70,7 +70,6 @@ export function CreateOrderDialog({
   const { can } = useMyAccess(token)
   const canInternalRelease = can('internal_release.create')
   const canSpecial = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
-  const canEditCustomerFee = canEditCustomerShippingFee(user?.membershipRole)
   const scope = useQueryScope()
   const [storeId, setStoreId] = useState('')
   const [name, setName] = useState('')
@@ -322,7 +321,7 @@ export function CreateOrderDialog({
             onChangeOffer={changeOffer}
             onRemove={remove}
             onAdd={add}
-            onFeeChange={!canEditCustomerFee || isFree || waiveShipping ? undefined : setFee}
+            onFeeChange={isFree || waiveShipping ? undefined : setFee}
           />
 
           <div className="space-y-2.5">

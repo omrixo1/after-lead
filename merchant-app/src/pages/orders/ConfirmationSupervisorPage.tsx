@@ -312,6 +312,23 @@ export function ConfirmationSupervisorPage() {
         cell: (a) => (a.deliveryRate != null ? `${a.deliveryRate}%` : '—'),
       },
       {
+        id: 'waived',
+        header: t('supervision.col.waived'),
+        align: 'end',
+        sortValue: (a) => a.waivedAmount ?? 0,
+        cell: (a) =>
+          (a.waivedOrderCount ?? 0) > 0 ? (
+            <span className="tabular-nums">
+              {t('supervision.waivedStat', {
+                count: a.waivedOrderCount ?? 0,
+                amount: formatMoney(a.waivedAmount ?? 0),
+              })}
+            </span>
+          ) : (
+            <span className={dt.tertiary}>—</span>
+          ),
+      },
+      {
         id: 'actions',
         header: t('supervision.col.actions'),
         cell: (a) => (
@@ -721,6 +738,13 @@ function AgentDrawerBody({
           value={agent.deliveryRate != null ? `${agent.deliveryRate}%` : '—'}
         />
         <KpiMini label={t('supervision.kpi.upsell')} value={`${Math.round(agent.upsellPoints ?? 0)}`} />
+        <KpiMini
+          label={t('supervision.col.waived')}
+          value={t('supervision.waivedStat', {
+            count: agent.waivedOrderCount ?? 0,
+            amount: formatMoney(agent.waivedAmount ?? 0),
+          })}
+        />
         {(agent.handled ?? 0) >= 10 && agent.agentScore != null ? (
           <KpiMini label={t('supervision.col.score')} value={String(Math.round(agent.agentScore))} />
         ) : null}

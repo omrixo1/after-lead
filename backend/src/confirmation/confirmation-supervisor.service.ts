@@ -168,6 +168,30 @@ export class ConfirmationSupervisorService {
     const lockByAgent = new Map(locks.map((l) => [l.agentUserId, l]))
     const scoreByUser = new Map(scoreRows.map((s) => [s.userId, s]))
     const upsellByUser = new Map(upsellRows.map((r) => [r.agentUserId, Number(r._sum.points ?? 0)]))
+    const feeRows = await this.prisma.orderStatusHistory.findMany({
+      where: {
+        enteredAt: { gte: period.from, lt: period.to },
+        reasonCode: { in: ['shippingFeeChanged', 'shippingFeeChangedNote'] },
+        actorUserId: { not: null },
+        order: { tenantId, ...boutiqueFilter },
+      },
+      select: { actorUserId: true, orderId: true, reasonParams: true },
+    })
+    const waivedByUser = new Map<string, { orders: Set<string>; amount: number }>()
+    for (const row of feeRows) {
+      if (!row.actorUserId) continue
+      const params = (row.reasonParams ?? {}) as { from?: string; to?: string }
+      const from = Number(String(params.from ?? '').replace(/\s/g, '').replace(',', '.'))
+      const to = Number(String(params.to ?? '').replace(/\s/g, '').replace(',', '.'))
+      if (!Number.isFinite(from) || !Number.isFinite(to) || to + 0.0005 >= from) continue
+      let bucket = waivedByUser.get(row.actorUserId)
+      if (!bucket) {
+        bucket = { orders: new Set(), amount: 0 }
+        waivedByUser.set(row.actorUserId, bucket)
+      }
+      bucket.orders.add(row.orderId)
+      bucket.amount = Math.round((bucket.amount + (from - to)) * 1000) / 1000
+    }
 
     const attemptsByAgent = groupAttempts(attempts)
     const logsByUser = groupLogs(statusLogs)
@@ -254,6 +278,8 @@ export class ConfirmationSupervisorService {
         deliveryRate: deliveryRatePct(delivered, metrics.confirmed),
         deliveredCount: delivered,
         upsellPoints: upsellByUser.get(m.userId) ?? 0,
+        waivedOrderCount: waivedByUser.get(m.userId)?.orders.size ?? 0,
+        waivedAmount: waivedByUser.get(m.userId)?.amount ?? 0,
         agentTier: score?.effectiveTier ?? 'N',
         tierPinned: score?.pinnedTier != null,
         agentScore: metrics.handled >= 10 ? (score?.score ?? null) : null,

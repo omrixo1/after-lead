@@ -432,7 +432,67 @@ describe('Confirmation quantity offers and line edits', () => {
     expect(Number(stored.total)).toBe(39.92)
   })
 
-  it('admin removes the delivery line before confirming (agents cannot edit the fee): fee 0, total follows, history entry', async () => {
+  it('an agent lowers the delivery fee from the call queue: saved, history with actor, counted in Suivi des agents', async () => {
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        source: 'shopify',
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 46.92,
+        shippingFee: 7,
+        isCod: true,
+        customerName: 'Frais Agent',
+        customerPhone: `+2169${String(77000000 + orderIds.length).padStart(8, '0')}`,
+        shippingCity: 'La Marsa',
+        shippingAddress: '1 rue frais',
+        shippingGov: 'Tunis',
+        lines: [
+          { title: 'Cire', quantity: 2, unitPrice: 24.95, channelDiscountPct: 20, mappingStatus: 'CUSTOM', lineType: 'CUSTOM' },
+        ],
+      },
+    })
+    orderIds.push(order.id)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await prisma.confirmationLock.create({
+      data: {
+        orderId: order.id,
+        tenantId,
+        agentUserId: agentAId,
+        sessionId: sess.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    })
+    const tooHigh = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 101 }, agentAToken)
+    expect(tooHigh.status).toBe(400)
+    const res = await call(
+      'PATCH',
+      `/confirmation/order/${order.id}`,
+      { shippingFee: 0, shippingFeeWaiveReason: 'commercial' },
+      agentAToken,
+    )
+    expect(res.status).toBe(200)
+    const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+    expect([Number(stored.shippingFee), Number(stored.total)]).toEqual([0, 39.92])
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId: order.id, reasonCode: { in: ['shippingFeeChanged', 'shippingFeeChangedNote'] } },
+    })
+    expect(history).toHaveLength(1)
+    expect(history[0]?.actorUserId).toBe(agentAId)
+    expect(history[0]?.reason).toContain('7,000 → 0,000')
+    expect(history[0]?.reason).toContain('Geste commercial')
+    const board = await call('GET', '/confirmation/supervisor/board', undefined, ownerToken)
+    expect(board.status).toBe(200)
+    const agentRow = ((board.body.agents as Array<{ userId: string; waivedOrderCount: number; waivedAmount: number }>) ?? []).find(
+      (a) => a.userId === agentAId,
+    )
+    expect(agentRow).toMatchObject({ waivedOrderCount: 1, waivedAmount: 7 })
+  })
+
+  it('admin removes the delivery line before confirming: fee 0, total follows, history entry', async () => {
     const order = await prisma.order.create({
       data: {
         tenantId,
@@ -466,9 +526,8 @@ describe('Confirmation quantity offers and line edits', () => {
         expiresAt: new Date(Date.now() + 10 * 60_000),
       },
     })
-    const blocked = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, ownerToken)
-    expect(blocked.status).toBe(403)
-    expect(blocked.body).toMatchObject({ messageCode: 'confirmation.shippingFeeFromOrderPage' })
+    const fromQueue = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, ownerToken)
+    expect(fromQueue.status).toBe(200)
     const res = await call('PATCH', `/orders/${order.id}/shipping-fee`, { shippingFee: 0 }, ownerToken)
     expect(res.status).toBe(200)
     const card = res.body as { shippingFee: number; total: number; linesSubtotal?: number }
@@ -534,6 +593,7 @@ describe('Confirmation quantity offers and line edits', () => {
       expect.stringContaining('0,000 → 7,000'),
       expect.stringContaining('7,000 → 3,000'),
     ])
+    expect(history.every((h) => h.actorUserId === ownerId)).toBe(true)
   })
 
   describe('quantity offers: agents pick an offer, never type a quantity', () => {
