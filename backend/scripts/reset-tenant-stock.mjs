@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Reset one tenant's stock and ready bags to 0.
+ * Reset one tenant's stock, ready bags, and Expédition pipeline.
  *
  *   node scripts/reset-tenant-stock.mjs --tenant dolera
  *   node scripts/reset-tenant-stock.mjs --tenant dolera --apply
@@ -280,6 +280,104 @@ async function snapshot(client, tenantId) {
     )
   ).rows
 
+  const expeditionOrders = (
+    await client.query(
+      `
+      SELECT o.id, o."externalNumber", o.status, o.carrier, o."trackingNumber",
+             o."shipmentLastError", o."labelPrintedAt", o."labelPrecreatedAt",
+             o."labelPrintedVersion", o."labelVersion", o."printCount",
+             o."shipmentSyncedAt", o."lotId", o."warehouseId",
+             EXISTS (
+               SELECT 1 FROM "LabelPrintBatchOrder" p WHERE p."orderId" = o.id AND p."scannedAt" IS NOT NULL
+             ) AS scanned,
+             EXISTS (
+               SELECT 1 FROM "ShipmentScanBatchItem" i
+               JOIN "ShipmentScanBatch" b ON b.id = i."batchId"
+               WHERE i."orderId" = o.id AND b."tenantId" = $1
+             ) AS "inScanBatch"
+      FROM "Order" o
+      WHERE o."tenantId" = $1
+        AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY[$2]::text[])
+        AND (
+          o.status::text IN ('CONFIRMED', 'PACKING', 'READY_TO_SHIP')
+          OR o."lotId" IN (
+            SELECT l.id FROM "ShipmentLot" l
+            WHERE l."tenantId" = $1
+              AND to_char((l."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+                = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+          )
+          OR EXISTS (
+            SELECT 1 FROM "ShipmentScanBatchItem" i
+            JOIN "ShipmentScanBatch" b ON b.id = i."batchId"
+            WHERE i."orderId" = o.id AND b."tenantId" = $1 AND b."closedAt" IS NULL
+          )
+        )
+      ORDER BY o."externalNumber"
+      `,
+      [tenantId, IMPORT_CANCELLED_TAG],
+    )
+  ).rows
+
+  const todayLots = (
+    await client.query(
+      `
+      SELECT id, ref, status, "createdAt"
+      FROM "ShipmentLot"
+      WHERE "tenantId" = $1
+        AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+          = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      ORDER BY ref
+      `,
+      [tenantId],
+    )
+  ).rows
+
+  const todayManifests = (
+    await client.query(
+      `
+      SELECT id, code, status, "createdAt"
+      FROM "ShippingManifest"
+      WHERE "tenantId" = $1
+        AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+          = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      ORDER BY code
+      `,
+      [tenantId],
+    )
+  ).rows
+
+  const scanBatches = (
+    await client.query(
+      `
+      SELECT b.id, b."closedAt", b."createdAt",
+             COUNT(i."orderId")::int AS items,
+             COUNT(*) FILTER (WHERE i.status = 'FAILED' OR i."lastError" IS NOT NULL)::int AS errors
+      FROM "ShipmentScanBatch" b
+      LEFT JOIN "ShipmentScanBatchItem" i ON i."batchId" = b.id
+      WHERE b."tenantId" = $1
+      GROUP BY b.id
+      ORDER BY b."createdAt"
+      `,
+      [tenantId],
+    )
+  ).rows
+
+  const printBatches = (
+    await client.query(
+      `
+      SELECT b.id, b.number, b."createdAt",
+             COUNT(o."orderId")::int AS orders,
+             COUNT(o."scannedAt")::int AS scanned
+      FROM "LabelPrintBatch" b
+      LEFT JOIN "LabelPrintBatchOrder" o ON o."batchId" = b.id
+      WHERE b."tenantId" = $1
+      GROUP BY b.id
+      ORDER BY b.number
+      `,
+      [tenantId],
+    )
+  ).rows
+
   const stage = (
     await client.query(
       `
@@ -313,6 +411,11 @@ async function snapshot(client, tenantId) {
     kits,
     mappings,
     stage,
+    expeditionOrders,
+    todayLots,
+    todayManifests,
+    scanBatches,
+    printBatches,
   }
 }
 
@@ -388,6 +491,14 @@ function backupTables(date) {
     'PickTaskLine',
     'Order',
     'OrderStatusHistory',
+    'LabelPrintBatch',
+    'LabelPrintBatchOrder',
+    'ShipmentScanBatch',
+    'ShipmentScanBatchItem',
+    'ShipmentLot',
+    'ShipmentLotScanToken',
+    'ShippingManifest',
+    'ShippingManifestItem',
   ].map((table) => backupName(table, date))
 }
 
@@ -397,6 +508,14 @@ function printDryRun(tenant, snap, date) {
   const nidIds = new Set(snap.nidOrders.map((o) => o.id))
   const reservedMove = snap.reservedOrders.filter((o) => !nidIds.has(o.id) && !hasIntigoNid(o.trackingNumber))
   const reservedSkip = snap.reservedOrders.filter((o) => nidIds.has(o.id) || hasIntigoNid(o.trackingNumber))
+  const expeditionClear = (snap.expeditionOrders ?? []).filter((o) => !nidIds.has(o.id) && !hasIntigoNid(o.trackingNumber))
+  const expeditionSkip = (snap.expeditionOrders ?? []).filter((o) => nidIds.has(o.id) || hasIntigoNid(o.trackingNumber))
+  const moveById = new Map()
+  for (const o of reservedMove) moveById.set(o.id, o)
+  for (const o of expeditionClear) {
+    if (!moveById.has(o.id)) moveById.set(o.id, o)
+  }
+  const ordersToMove = [...moveById.values()]
 
   console.log('')
   console.log(`Tenant ${tenant.name} (${tenant.slug})  mode=${snap.settings.reservationMode}  source=${snap.settings.stockSourceMode}`)
@@ -486,7 +605,45 @@ function printDryRun(tenant, snap, date) {
     )
   }
   console.log(`  reserved orders to move: ${reservedMove.length}`)
-  return { reservedMove, reservedSkip, positions, kits }
+
+  console.log('')
+  console.log('Expédition clear')
+  console.log(`  pipeline orders: ${(snap.expeditionOrders ?? []).length}`)
+  for (const o of snap.expeditionOrders ?? []) {
+    const nid = hasIntigoNid(o.trackingNumber) ? 'yes' : 'no'
+    if (nid === 'yes') {
+      console.log(`  ${o.externalNumber ?? o.id}  ${o.status}  NID yes  SKIP`)
+      continue
+    }
+    const clears = []
+    if (o.shipmentLastError) clears.push(`shipmentLastError="${o.shipmentLastError}"`)
+    if (o.labelPrecreatedAt) clears.push('labelPrecreatedAt')
+    if (o.labelPrintedAt) clears.push(`printed (printCount ${o.printCount ?? 0})`)
+    if (o.scanned) clears.push('scanned flag')
+    if (isAfterLeadTracking(o.trackingNumber)) clears.push(`AL tracking ${o.trackingNumber}`)
+    if (o.shipmentSyncedAt) clears.push('shipmentSyncedAt')
+    if (o.lotId) clears.push('lot link')
+    if (o.inScanBatch) clears.push('scan batch line')
+    console.log(
+      `  ${o.externalNumber ?? o.id}  ${o.status}  NID no  clear: ${clears.length ? clears.join(', ') : '(nothing stored)'}  then Attente colis`,
+    )
+  }
+  console.log(`  today's lots: ${(snap.todayLots ?? []).length}`)
+  for (const lot of snap.todayLots ?? []) console.log(`    ${lot.ref}  ${lot.status}`)
+  console.log(`  today's manifests: ${(snap.todayManifests ?? []).length}`)
+  for (const m of snap.todayManifests ?? []) console.log(`    ${m.code}  ${m.status}`)
+  console.log(`  scan batches: ${(snap.scanBatches ?? []).length}`)
+  for (const b of snap.scanBatches ?? []) {
+    console.log(`    ${b.id}  items=${b.items}  errors=${b.errors}  closed=${b.closedAt ? 'yes' : 'no'}`)
+  }
+  console.log(`  print batches: ${(snap.printBatches ?? []).length}`)
+  for (const b of snap.printBatches ?? []) {
+    console.log(`    #${b.number}  orders=${b.orders}  scanned=${b.scanned}`)
+  }
+  if (expeditionSkip.length) console.log(`  expedition orders skipped because of NID: ${expeditionSkip.length}`)
+  console.log(`  orders moved to Attente colis after clear: ${ordersToMove.length}`)
+
+  return { reservedMove, reservedSkip, ordersToMove, expeditionClear, expeditionSkip, positions, kits }
 }
 
 async function tableExists(client, name) {
@@ -556,17 +713,136 @@ async function backup(client, tenantId, date, orderIds) {
     await q(`CREATE TABLE "${backupName('Order', date)}" AS SELECT * FROM "Order" WHERE false`)
     await q(`CREATE TABLE "${backupName('OrderStatusHistory', date)}" AS SELECT * FROM "OrderStatusHistory" WHERE false`)
   }
+  await q(`CREATE TABLE "${backupName('LabelPrintBatch', date)}" AS SELECT * FROM "LabelPrintBatch" WHERE "tenantId" = $1`, [tenantId])
+  await q(
+    `CREATE TABLE "${backupName('LabelPrintBatchOrder', date)}" AS
+     SELECT o.* FROM "LabelPrintBatchOrder" o JOIN "LabelPrintBatch" b ON b.id = o."batchId" WHERE b."tenantId" = $1`,
+    [tenantId],
+  )
+  await q(`CREATE TABLE "${backupName('ShipmentScanBatch', date)}" AS SELECT * FROM "ShipmentScanBatch" WHERE "tenantId" = $1`, [tenantId])
+  await q(
+    `CREATE TABLE "${backupName('ShipmentScanBatchItem', date)}" AS
+     SELECT i.* FROM "ShipmentScanBatchItem" i JOIN "ShipmentScanBatch" b ON b.id = i."batchId" WHERE b."tenantId" = $1`,
+    [tenantId],
+  )
+  await q(`CREATE TABLE "${backupName('ShipmentLot', date)}" AS SELECT * FROM "ShipmentLot" WHERE "tenantId" = $1`, [tenantId])
+  await q(
+    `CREATE TABLE "${backupName('ShipmentLotScanToken', date)}" AS SELECT * FROM "ShipmentLotScanToken" WHERE "tenantId" = $1`,
+    [tenantId],
+  )
+  await q(`CREATE TABLE "${backupName('ShippingManifest', date)}" AS SELECT * FROM "ShippingManifest" WHERE "tenantId" = $1`, [tenantId])
+  await q(
+    `CREATE TABLE "${backupName('ShippingManifestItem', date)}" AS
+     SELECT i.* FROM "ShippingManifestItem" i JOIN "ShippingManifest" m ON m.id = i."manifestId" WHERE m."tenantId" = $1`,
+    [tenantId],
+  )
   console.log('Backup tables created:')
   for (const name of names) console.log(`  ${name}`)
 }
 
-async function applyReset(client, tenant, snap, reservedMove) {
+async function applyReset(client, tenant, snap, ordersToMove, expeditionClear) {
   const tenantId = tenant.id
-  const orderIds = reservedMove.map((o) => o.id)
+  const orderIds = ordersToMove.map((o) => o.id)
+  const clearIds = expeditionClear.map((o) => o.id)
   const stageId = snap.stage?.id ?? null
 
   await client.query('BEGIN')
   try {
+    if (clearIds.length) {
+      await client.query(
+        `
+        UPDATE "Order"
+        SET "shipmentLastError" = NULL,
+            "labelPrecreatedAt" = NULL,
+            "labelPrintedAt" = NULL,
+            "labelPrintedVersion" = NULL,
+            "printCount" = 0,
+            "labelUrl" = NULL,
+            "labelPdf" = NULL,
+            "shipmentSyncedAt" = NULL,
+            "lotId" = NULL,
+            "lotBoxIndex" = NULL,
+            "lotRemovalRequiredAt" = NULL,
+            "lotRemovalReason" = NULL,
+            "trackingNumber" = CASE
+              WHEN "trackingNumber" ILIKE 'AL%' THEN NULL
+              ELSE "trackingNumber"
+            END,
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "tenantId" = $1 AND id = ANY($2::text[])
+        `,
+        [tenantId, clearIds],
+      )
+      await client.query(
+        `UPDATE "LabelPrintBatchOrder" SET "scannedAt" = NULL, "scannedByUserId" = NULL WHERE "orderId" = ANY($1::text[])`,
+        [clearIds],
+      )
+    }
+    await client.query(
+      `DELETE FROM "ShipmentScanBatchItem" WHERE "batchId" IN (SELECT id FROM "ShipmentScanBatch" WHERE "tenantId" = $1)`,
+      [tenantId],
+    )
+    await client.query(`DELETE FROM "ShipmentScanBatch" WHERE "tenantId" = $1`, [tenantId])
+    await client.query(
+      `DELETE FROM "LabelPrintBatchOrder" WHERE "batchId" IN (SELECT id FROM "LabelPrintBatch" WHERE "tenantId" = $1)`,
+      [tenantId],
+    )
+    await client.query(`DELETE FROM "LabelPrintBatch" WHERE "tenantId" = $1`, [tenantId])
+    await client.query(
+      `
+      UPDATE "Order" SET "lotId" = NULL, "lotBoxIndex" = NULL, "updatedAt" = CURRENT_TIMESTAMP
+      WHERE "tenantId" = $1 AND "lotId" IN (
+        SELECT id FROM "ShipmentLot"
+        WHERE "tenantId" = $1
+          AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+            = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      )
+      `,
+      [tenantId],
+    )
+    await client.query(
+      `
+      DELETE FROM "ShippingManifestItem"
+      WHERE "manifestId" IN (
+        SELECT id FROM "ShippingManifest"
+        WHERE "tenantId" = $1
+          AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+            = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      )
+      `,
+      [tenantId],
+    )
+    await client.query(
+      `
+      DELETE FROM "ShippingManifest"
+      WHERE "tenantId" = $1
+        AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+          = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      `,
+      [tenantId],
+    )
+    await client.query(
+      `
+      DELETE FROM "ShipmentLotScanToken"
+      WHERE "lotId" IN (
+        SELECT id FROM "ShipmentLot"
+        WHERE "tenantId" = $1
+          AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+            = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      )
+      `,
+      [tenantId],
+    )
+    await client.query(
+      `
+      DELETE FROM "ShipmentLot"
+      WHERE "tenantId" = $1
+        AND to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+          = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')
+      `,
+      [tenantId],
+    )
+
     if (orderIds.length) {
       await client.query(
         `
@@ -631,7 +907,7 @@ async function applyReset(client, tenant, snap, reservedMove) {
     )
     await client.query(`DELETE FROM "WmsHandout" WHERE "tenantId" = $1`, [tenantId])
 
-    for (const order of reservedMove) {
+    for (const order of ordersToMove) {
       await client.query(
         `
         UPDATE "Order"
@@ -757,6 +1033,41 @@ async function invariant(client, tenantId) {
   if (bagUnits !== prepackOnHand) issues.push(`bagUnits ${bagUnits} vs COLIS-PRETS ${prepackOnHand}`)
   if (confirmedNoBag !== 0) issues.push(`CONFIRMED/PACKING/READY_TO_SHIP without bag: ${confirmedNoBag}`)
 
+  const expedition = (
+    await client.query(
+      `
+      SELECT
+        (SELECT COUNT(*)::int FROM "Order" o
+          WHERE o."tenantId" = $1 AND o.status = 'CONFIRMED' AND o.cancelled = false
+            AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY[$2]::text[])) AS "toPrintOrScan",
+        (SELECT COUNT(*)::int FROM "ShipmentScanBatchItem" i
+          JOIN "ShipmentScanBatch" b ON b.id = i."batchId"
+          WHERE b."tenantId" = $1) AS "scanItems",
+        (SELECT COUNT(*)::int FROM "ShipmentScanBatchItem" i
+          JOIN "ShipmentScanBatch" b ON b.id = i."batchId"
+          WHERE b."tenantId" = $1 AND (i.status = 'FAILED' OR i."lastError" IS NOT NULL)) AS "scanErrors",
+        (SELECT COUNT(*)::int FROM "ShipmentLot" l
+          WHERE l."tenantId" = $1
+            AND to_char((l."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+              = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')) AS "todayLots",
+        (SELECT COUNT(*)::int FROM "ShippingManifest" m
+          WHERE m."tenantId" = $1
+            AND to_char((m."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Africa/Tunis', 'YYYY-MM-DD')
+              = to_char((NOW() AT TIME ZONE 'Africa/Tunis'), 'YYYY-MM-DD')) AS "todayManifests",
+        (SELECT COUNT(*)::int FROM "Order" o
+          WHERE o."tenantId" = $1 AND o."shipmentLastError" IS NOT NULL
+            AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY[$2]::text[])) AS "orderErrors"
+      `,
+      [tenantId, IMPORT_CANCELLED_TAG],
+    )
+  ).rows[0]
+  if (expedition.toPrintOrScan !== 0) issues.push(`Expédition CONFIRMED ${expedition.toPrintOrScan}`)
+  if (expedition.scanItems !== 0) issues.push(`scan items ${expedition.scanItems}`)
+  if (expedition.scanErrors !== 0) issues.push(`scan errors ${expedition.scanErrors}`)
+  if (expedition.todayLots !== 0) issues.push(`today lots ${expedition.todayLots}`)
+  if (expedition.todayManifests !== 0) issues.push(`today manifests ${expedition.todayManifests}`)
+  if (expedition.orderErrors !== 0) issues.push(`shipmentLastError ${expedition.orderErrors}`)
+
   console.log('')
   console.log('Invariant')
   console.log(`  layer drift rows: ${drifts.length}`)
@@ -765,6 +1076,9 @@ async function invariant(client, tenantId) {
   console.log(`  COLIS-PRETS units=${prepackOnHand} bagUnits=${bagUnits}`)
   console.log(`  confirmed without bag=${confirmedNoBag}`)
   console.log(`  handouts=${leftover.handouts} movements=${leftover.movements}`)
+  console.log(
+    `  expedition confirmed=${expedition.toPrintOrScan} scanItems=${expedition.scanItems} scanErrors=${expedition.scanErrors} todayLots=${expedition.todayLots} todayManifests=${expedition.todayManifests} orderErrors=${expedition.orderErrors}`,
+  )
   if (issues.length) {
     console.log(`  FAIL ${issues.join('; ')}`)
     return false
@@ -936,8 +1250,8 @@ async function main() {
       return
     }
 
-    if (printed.reservedSkip.length) {
-      abort('reserved orders with an Intigo NID are present — refusing to apply')
+    if (printed.reservedSkip.length || printed.expeditionSkip.length) {
+      abort('orders with an Intigo NID are present — refusing to apply')
     }
 
     console.log('')
@@ -946,9 +1260,9 @@ async function main() {
       client,
       tenant.id,
       date,
-      printed.reservedMove.map((o) => o.id),
+      printed.ordersToMove.map((o) => o.id),
     )
-    await applyReset(client, tenant, snap, printed.reservedMove)
+    await applyReset(client, tenant, snap, printed.ordersToMove, printed.expeditionClear)
     const after = await snapshot(client, tenant.id)
     printDryRun(tenant, after, date)
     const ok = await invariant(client, tenant.id)
