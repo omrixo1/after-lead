@@ -47,7 +47,77 @@ function isManual(order: OriginOrder): boolean {
   return source === 'manual' || source === 'manual_cod' || source === 'test'
 }
 
-export async function originsForOrders(prisma: PrismaService, orders: OriginOrder[]): Promise<Map<string, OrderOrigin>> {
+export async function memberNamesByIds(
+  prisma: PrismaService,
+  tenantId: string,
+  userIds: string[],
+): Promise<Map<string, string | null>> {
+  const nameById = new Map<string, string | null>()
+  if (!userIds.length) return nameById
+  const members = await prisma.membership.findMany({
+    where: { tenantId, userId: { in: userIds } },
+    select: { userId: true, user: { select: { fullName: true, email: true } } },
+  })
+  for (const member of members) {
+    nameById.set(member.userId, memberDisplayName(member.user))
+  }
+  return nameById
+}
+
+export function originFromLoaded(
+  order: OriginOrder,
+  created: { actorUserId: string | null; createdAt: Date | string } | null,
+  nameById: Map<string, string | null>,
+): OrderOrigin {
+  const shopName = order.boutique?.name?.trim() || order.connection?.name?.trim() || null
+  if (order.leadImportBatchId) {
+    const batch = order.leadImportBatch
+    const actorId = batch?.createdBy ?? null
+    return {
+      kind: 'lead',
+      actorName: actorId ? (nameById.get(actorId) ?? null) : null,
+      campaignId: batch?.id ?? order.leadImportBatchId,
+      campaignLabel: batch?.label ?? null,
+      at: iso(batch?.createdAt ?? order.createdAt),
+      shopName,
+    }
+  }
+  if (isShopify(order)) {
+    return {
+      kind: 'shopify',
+      actorName: null,
+      campaignId: null,
+      campaignLabel: null,
+      at: iso(order.createdAt),
+      shopName,
+    }
+  }
+  if (isManual(order)) {
+    const actorId = created?.actorUserId ?? null
+    return {
+      kind: 'manual',
+      actorName: actorId ? (nameById.get(actorId) ?? null) : null,
+      campaignId: null,
+      campaignLabel: null,
+      at: iso(created?.createdAt ?? order.createdAt),
+      shopName,
+    }
+  }
+  return {
+    kind: 'channel',
+    actorName: null,
+    campaignId: null,
+    campaignLabel: null,
+    at: iso(order.createdAt),
+    shopName,
+  }
+}
+
+export async function originsForOrders(
+  prisma: PrismaService,
+  tenantId: string,
+  orders: OriginOrder[],
+): Promise<Map<string, OrderOrigin>> {
   const out = new Map<string, OrderOrigin>()
   if (!orders.length) return out
 
@@ -72,61 +142,10 @@ export async function originsForOrders(prisma: PrismaService, orders: OriginOrde
       ],
     ),
   ]
-  const users = userIds.length
-    ? await prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: { id: true, fullName: true, email: true },
-      })
-    : []
-  const nameById = new Map(users.map((u) => [u.id, memberDisplayName(u)]))
+  const nameById = await memberNamesByIds(prisma, tenantId, userIds)
 
   for (const order of orders) {
-    const shopName = order.boutique?.name?.trim() || order.connection?.name?.trim() || null
-    if (order.leadImportBatchId) {
-      const batch = order.leadImportBatch
-      const actorId = batch?.createdBy ?? null
-      out.set(order.id, {
-        kind: 'lead',
-        actorName: actorId ? (nameById.get(actorId) ?? null) : null,
-        campaignId: batch?.id ?? order.leadImportBatchId,
-        campaignLabel: batch?.label ?? null,
-        at: iso(batch?.createdAt ?? order.createdAt),
-        shopName,
-      })
-      continue
-    }
-    if (isShopify(order)) {
-      out.set(order.id, {
-        kind: 'shopify',
-        actorName: null,
-        campaignId: null,
-        campaignLabel: null,
-        at: iso(order.createdAt),
-        shopName,
-      })
-      continue
-    }
-    if (isManual(order)) {
-      const hist = histByOrder.get(order.id)
-      const actorId = hist?.actorUserId ?? null
-      out.set(order.id, {
-        kind: 'manual',
-        actorName: actorId ? (nameById.get(actorId) ?? null) : null,
-        campaignId: null,
-        campaignLabel: null,
-        at: iso(hist?.createdAt ?? order.createdAt),
-        shopName,
-      })
-      continue
-    }
-    out.set(order.id, {
-      kind: 'channel',
-      actorName: null,
-      campaignId: null,
-      campaignLabel: null,
-      at: iso(order.createdAt),
-      shopName,
-    })
+    out.set(order.id, originFromLoaded(order, histByOrder.get(order.id) ?? null, nameById))
   }
   return out
 }

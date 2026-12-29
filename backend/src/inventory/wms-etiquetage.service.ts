@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
+  forwardRef,
 } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 import {
@@ -13,11 +15,10 @@ import {
 } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
-import { reasonWithCode, storedReason } from '../common/stored-reason'
-import { appendOrderEvents, eventsForTransition } from '../orders/order-domain-events'
+import { storedReason } from '../common/stored-reason'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrderOutboxService } from '../orders/order-outbox.service'
-import { firstEnabledStageId } from '../orders/order-stages'
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseLabelBarcode } from '../shipping/label-barcode'
 import { intigoNidScan } from '../shipping/intigo-label-scan'
@@ -63,6 +64,9 @@ export class WmsEtiquetageService {
     @Optional() private readonly changeHooks?: OrderChangeHooks,
     @Optional() private readonly outbox?: OrderOutboxService,
     @Optional() private readonly moduleRef?: ModuleRef,
+    @Optional()
+    @Inject(forwardRef(() => OrderTransitionService))
+    private readonly transitions?: OrderTransitionService,
   ) {}
 
   /**
@@ -513,16 +517,6 @@ export class WmsEtiquetageService {
           AND "scannedAt" IS NULL
           AND EXISTS (SELECT 1 FROM claimed)
         RETURNING "batchId"
-      ),
-      ord AS (
-        UPDATE "Order"
-        SET status = 'READY_TO_SHIP'::"OrderStatus",
-            "updatedAt" = CURRENT_TIMESTAMP
-        WHERE id = ${order.id}
-          AND "tenantId" = ${tenantId}
-          AND status IN ('CONFIRMED'::"OrderStatus", 'PACKING'::"OrderStatus")
-          AND EXISTS (SELECT 1 FROM claimed)
-        RETURNING id
       )
       SELECT
         (SELECT COUNT(*)::int FROM claimed) AS "bagsUsed",
@@ -534,7 +528,7 @@ export class WmsEtiquetageService {
            )) FROM claimed),
           '[]'::json
         ) AS claimed,
-        EXISTS (SELECT 1 FROM ord) AS "statusFlipped"
+        EXISTS (SELECT 1 FROM claimed) AS "statusFlipped"
     `
     const row = committed[0]
     const bagsUsed = Number(row?.bagsUsed ?? 0)
@@ -550,14 +544,12 @@ export class WmsEtiquetageService {
         lines: (Array.isArray(held?.lines) ? held!.lines : []) as import('./inventory.types').StoredOrderLine[],
         actorUserId: args.actorUserId,
       })
-      await this.prisma.order.updateMany({
-        where: { id: order.id, tenantId, status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING] } },
-        data: { status: OrderStatus.READY_TO_SHIP },
-      })
+      await this.markReadyToShip(tenantId, order.id, held?.status ?? order.status, args.actorUserId)
       return { bagsUsed: 0, serverMs: Math.round(performance.now() - t0) }
     }
 
     const claimed = parseClaimed(row?.claimed)
+    await this.markReadyToShip(tenantId, order.id, order.status, args.actorUserId)
     const serverMs = Math.round(performance.now() - t0)
     this.logger.log(
       `etiquetage.scan ok order=${order.id} bags=${bagsUsed} criticalQueries=2 serverMs=${serverMs}`,
@@ -605,69 +597,26 @@ export class WmsEtiquetageService {
       args.actorUserId,
     )
 
-    const stageId = await firstEnabledStageId(this.prisma, args.tenantId, OrderStatus.READY_TO_SHIP)
-    const reason = storedReason('packVerified').reason
-    await this.prisma.$transaction(async (tx) => {
-      if (stageId) {
-        await tx.order.update({
-          where: { id: args.orderId },
-          data: { stage: { connect: { id: stageId } } },
-        })
-      }
-      const enteredAt = new Date()
-      await tx.orderStatusHistory.updateMany({
-        where: { orderId: args.orderId, exitedAt: null },
-        data: { exitedAt: enteredAt },
-      })
-      await tx.orderStatusHistory.create({
-        data: {
-          orderId: args.orderId,
-          fromStatus: args.fromStatus,
-          toStatus: OrderStatus.READY_TO_SHIP,
-          actorUserId: args.actorUserId,
-          enteredAt,
-          ...reasonWithCode(reason),
-          reasonParams: {
-            ...((reasonWithCode(reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
-            changeSource: 'wms',
-            rule: 'packVerified',
-          },
-        },
-      })
-      await appendOrderEvents(
-        tx,
-        eventsForTransition({
-          tenantId: args.tenantId,
-          orderId: args.orderId,
-          fromStatus: args.fromStatus,
-          toStatus: OrderStatus.READY_TO_SHIP,
-          fromStageId: args.fromStageId,
-          toStageId: stageId ?? args.fromStageId,
-          source: 'scan',
-          actorUserId: args.actorUserId,
-          stockEffect: 'NONE',
-          snapshot: {
-            amount: null,
-            governorate: null,
-            sourceStore: null,
-            productIds: [],
-          },
-        }),
-      )
-    })
-
-    this.changeHooks?.emit({
-      tenantId: args.tenantId,
-      orderId: args.orderId,
-      fromStatus: args.fromStatus,
-      toStatus: OrderStatus.READY_TO_SHIP,
-      fromStageId: args.fromStageId,
-      toStageId: stageId ?? args.fromStageId,
-      actorUserId: args.actorUserId,
-      source: 'scan',
-    })
     for (const whId of whIds) this.prepack.notify(args.tenantId, whId)
     void this.outbox?.dispatchBatch(25)
+  }
+
+  /** CONFIRMED / PACKING → READY_TO_SHIP through OrderTransitionService (history + stage). */
+  private async markReadyToShip(
+    tenantId: string,
+    orderId: string,
+    fromStatus: OrderStatus,
+    actorUserId: string,
+  ) {
+    if (fromStatus !== OrderStatus.CONFIRMED && fromStatus !== OrderStatus.PACKING) return
+    if (!this.transitions) return
+    await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
+      tenantId,
+      actorUserId,
+      source: 'scan',
+      reason: storedReason('packVerified').reason,
+      skipStockEffects: true,
+    })
   }
 }
 

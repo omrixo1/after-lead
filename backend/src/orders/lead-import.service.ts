@@ -41,7 +41,7 @@ import {
   withImportCancel,
   withoutImportCancel,
 } from './order-live'
-import { memberDisplayName } from './order-origin'
+import { memberNamesByIds } from './order-origin'
 
 export const LEAD_IMPORT_CHUNK = 100
 export const LEAD_IMPORT_CANCEL_MS = 10 * 60 * 1000
@@ -373,11 +373,11 @@ export class LeadImportService {
     return { restored: restorable.length }
   }
 
-  async purgeExpiredCancelled(tenantId?: string) {
+  async purgeExpiredCancelled(tenantId: string) {
     const cutoff = new Date(Date.now() - LEAD_IMPORT_RESTORE_MS)
     const hidden = await this.prisma.order.findMany({
       where: {
-        ...(tenantId ? { tenantId } : {}),
+        tenantId,
         tags: { has: IMPORT_CANCELLED_TAG },
       },
       select: { id: true, tenantId: true, raw: true, updatedAt: true },
@@ -388,8 +388,7 @@ export class LeadImportService {
       const at = meta ? new Date(meta.at) : o.updatedAt
       return at < cutoff
     })
-    if (!expired.length) return { purged: 0 }
-    await this.prisma.order.deleteMany({ where: { id: { in: expired.map((o) => o.id) } } })
+    // Undo already hid these leads. Keep the soft delete after the restore window.
     return { purged: expired.length }
   }
 
@@ -490,13 +489,9 @@ export class LeadImportService {
         })
       : []
     const creatorIds = [...new Set(rows.map((r) => r.createdBy).filter(Boolean))]
-    const creators = creatorIds.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: creatorIds } },
-          select: { id: true, fullName: true, email: true },
-        })
-      : []
-    const creatorName = new Map(creators.map((u) => [u.id, memberDisplayName(u)]))
+    const creatorName = creatorIds.length
+      ? await memberNamesByIds(this.prisma, tenantId, creatorIds)
+      : new Map<string, string | null>()
     const byBatch = new Map<string, typeof orders>()
     for (const o of orders) {
       const key = o.leadImportBatchId!

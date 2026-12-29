@@ -74,7 +74,7 @@ import {
 } from './order-timeline'
 import { TN_GOVERNORATES } from './tn-governorates'
 import { liveOrderPredSql, liveOrderSql, liveOrderWhere } from './order-live'
-import { originsForOrders } from './order-origin'
+import { originFromLoaded, originsForOrders } from './order-origin'
 import { classifyHistoryActor, historyReasonText } from './history-actor'
 
 const PAGE_SIZES = new Set([25, 50, 100])
@@ -471,6 +471,7 @@ export class OrdersService {
     )
     const origins = await originsForOrders(
       this.prisma,
+      args.tenantId,
       rows.map((row) => ({
         id: row.id,
         source: row.source,
@@ -885,6 +886,17 @@ export class OrdersService {
         attemptCount: true,
         callbackAt: true,
         unreachableAt: true,
+        statusHistory: {
+          where: { OR: [{ exitedAt: null }, { fromStatus: null }] },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            enteredAt: true,
+            exitedAt: true,
+            fromStatus: true,
+            actorUserId: true,
+            createdAt: true,
+          },
+        },
       },
     })
     if (!row) throw new NotFoundException('Commande introuvable')
@@ -1011,21 +1023,22 @@ export class OrdersService {
       stockPreview,
       prepack: extras.prepack,
       timelineCounts: extras.timelineCounts,
-      origin:
-        (
-          await originsForOrders(this.prisma, [
-            {
-              id: row.id,
-              source: row.source,
-              isLead: row.isLead,
-              leadImportBatchId: row.leadImportBatchId,
-              createdAt: row.createdAt,
-              boutique: row.boutique,
-              connection: row.connection,
-              leadImportBatch: row.leadImportBatch,
-            },
-          ])
-        ).get(row.id) ?? null,
+      origin: originFromLoaded(
+        {
+          id: row.id,
+          source: row.source,
+          isLead: row.isLead,
+          leadImportBatchId: row.leadImportBatchId,
+          createdAt: row.createdAt,
+          boutique: row.boutique,
+          connection: row.connection,
+          leadImportBatch: row.leadImportBatch,
+        },
+        (row.statusHistory ?? []).find((h) => h.fromStatus == null) ?? null,
+        new Map(
+          [...actorName.entries()].map(([id, name]) => [id, name || null] as const),
+        ),
+      ),
         cancelMeta:
           row.status === OrderStatus.CANCELLED
             ? (await this.cancelMetaForOrders(tenantId, [row.id])).get(row.id) ?? null
@@ -1200,6 +1213,13 @@ export class OrdersService {
           SELECT "agentUserId" FROM att WHERE "agentUserId" IS NOT NULL
           UNION ALL
           SELECT "courierUserId" FROM man WHERE "courierUserId" IS NOT NULL
+          UNION ALL
+          SELECT "actorUserId" FROM "OrderStatusHistory"
+            WHERE "orderId" = ${args.orderId} AND "fromStatus" IS NULL AND "actorUserId" IS NOT NULL
+          UNION ALL
+          SELECT b."createdBy" FROM "Order" o
+            JOIN "LeadImportBatch" b ON b.id = o."leadImportBatchId"
+            WHERE o.id = ${args.orderId} AND o."tenantId" = ${args.tenantId}
         ) u
       ),
       actors AS (
@@ -1796,7 +1816,9 @@ export class OrdersService {
         leadImportBatch: { select: { id: true, label: true, createdBy: true, createdAt: true } },
       },
     })
-    const origin = originOrder ? ((await originsForOrders(this.prisma, [originOrder])).get(orderId) ?? null) : null
+    const origin = originOrder
+      ? ((await originsForOrders(this.prisma, tenantId, [originOrder])).get(orderId) ?? null)
+      : null
 
     const merged = buildOrderTimelineItems({
       statusHistory: statusHistoryOut,
@@ -2839,7 +2861,11 @@ export class OrdersService {
       }),
       printCount: Number(row.printCount ?? 0),
       statusEnteredAt:
-        (row as { statusHistory?: Array<{ enteredAt: Date }> }).statusHistory?.[0]?.enteredAt?.toISOString() ?? null,
+        (
+          (row as { statusHistory?: Array<{ enteredAt: Date; exitedAt?: Date | null }> }).statusHistory?.find(
+            (h) => h.exitedAt == null,
+          ) ?? (row as { statusHistory?: Array<{ enteredAt: Date }> }).statusHistory?.[0]
+        )?.enteredAt?.toISOString() ?? null,
       pickupDate:
         row.pickupDate instanceof Date
           ? row.pickupDate.toISOString()

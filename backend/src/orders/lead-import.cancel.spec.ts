@@ -43,6 +43,12 @@ describe('lead import undo hides untouched leads', () => {
         data: { email: `leadu-agent-${stamp}@t.io`, passwordHash: 'x', tenantId, fullName: 'Other Agent' },
       })
     ).id
+    await prisma.membership.createMany({
+      data: [
+        { userId: actorUserId, tenantId, role: MembershipRole.OWNER },
+        { userId: otherUserId, tenantId, role: MembershipRole.AGENT },
+      ],
+    })
     boutiqueId = (await prisma.boutique.create({ data: { tenantId, name: 'Lead undo store', isDefault: true } })).id
     salesChannelId = (
       await prisma.salesChannel.create({
@@ -161,7 +167,7 @@ describe('lead import undo hides untouched leads', () => {
         actorUserId,
       },
     })
-    const origin = (await originsForOrders(prisma, [
+    const origin = (await originsForOrders(prisma, tenantId, [
       {
         id: order.id,
         source: 'manual',

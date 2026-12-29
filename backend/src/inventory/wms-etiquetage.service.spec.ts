@@ -50,11 +50,16 @@ describe('WmsEtiquetageService', () => {
     fn(prisma),
   )
 
+  const transitions = { transition: jest.fn().mockResolvedValue({ appliedStatus: OrderStatus.READY_TO_SHIP }) }
   const service = new WmsEtiquetageService(
     prisma as never,
     inventorySettings as never,
     prepack as never,
     { shipOrder: jest.fn() } as never,
+    undefined,
+    undefined,
+    undefined,
+    transitions as never,
   )
 
   beforeEach(() => {
@@ -112,6 +117,11 @@ describe('WmsEtiquetageService', () => {
     expect(typeof out.serverMs).toBe('number')
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2)
     expect(prepack.consumeAllReservedForOrder).not.toHaveBeenCalled()
+    expect(transitions.transition).toHaveBeenCalledWith(
+      'o1',
+      OrderStatus.READY_TO_SHIP,
+      expect.objectContaining({ tenantId: 't1', source: 'scan', skipStockEffects: true }),
+    )
 
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(prepack.moveUnitsForClaimedAllocations).toHaveBeenCalledWith(

@@ -1,4 +1,4 @@
-import { execSync } from 'child_process'
+import { readdirSync, readFileSync, statSync } from 'fs'
 import * as path from 'path'
 
 /**
@@ -20,17 +20,27 @@ describe('provider-agnostic lint (grep)', () => {
   })
 
   it('inventory/core n’importe plus shopify-graphql hors re-exports legacy', () => {
-    let out = ''
-    try {
-      out = execSync(
-        `rg -n "from ['\\\"].*shopify-graphql|shopifyGraphqlRequest" src/inventory --glob '!**/shopify-catalog-sync*' --glob '!**/*.spec.ts' || true`,
-        { cwd: root, encoding: 'utf8' },
-      )
-    } catch {
-      out = ''
+    const inventoryRoot = path.join(root, 'src/inventory')
+    const hits: string[] = []
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const full = path.join(dir, name)
+        if (statSync(full).isDirectory()) {
+          walk(full)
+          continue
+        }
+        if (!name.endsWith('.ts') || name.endsWith('.spec.ts') || name.startsWith('shopify-catalog-sync')) {
+          continue
+        }
+        const src = readFileSync(full, 'utf8')
+        if (/from ['"].*shopify-graphql|shopifyGraphqlRequest/.test(src)) {
+          hits.push(path.relative(inventoryRoot, full).split(path.sep).join('/'))
+        }
+      }
     }
+    walk(inventoryRoot)
     // channel-inventory ne doit plus appeler GraphQL Shopify directement
-    expect(out).not.toMatch(/channel-inventory/)
+    expect(hits.join('\n')).not.toMatch(/channel-inventory/)
   })
 
   it('FakeProvider prouve un adapter non-Shopify', async () => {

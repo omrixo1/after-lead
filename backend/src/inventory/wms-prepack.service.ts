@@ -1934,7 +1934,7 @@ export class WmsPrepackService implements OnModuleInit {
       }
     }
     const heldError = await db.order.findFirst({
-      where: { id: args.orderId },
+      where: { id: args.orderId, tenantId: args.tenantId },
       select: { shipmentLastError: true },
     })
     if (heldError?.shipmentLastError && heldError.shipmentLastError.includes(apiMessage('inventory.missingPackTemplate').message)) {

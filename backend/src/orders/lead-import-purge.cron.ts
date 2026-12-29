@@ -6,7 +6,7 @@ import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { LeadImportService } from './lead-import.service'
 
-/** Daily: hard-delete lead orders hidden by an undone import after the 7-day restore window. */
+/** Daily: count lead orders still hidden after the 7-day restore window. Rows stay soft-deleted. */
 @Injectable()
 export class LeadImportPurgeCron {
   private readonly logger = new Logger(LeadImportPurgeCron.name)
