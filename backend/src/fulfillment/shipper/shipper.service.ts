@@ -1089,6 +1089,10 @@ export class ShipperService implements OnModuleInit {
           toStatus: order.status,
           actorUserId: args.actorUserId ?? null,
           ...reasonWithCode(storedReason(reasonCode).reason),
+          reasonParams: {
+            ...((reasonWithCode(storedReason(reasonCode).reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
+            changeSource: 'shipping',
+          },
         },
       })
       return

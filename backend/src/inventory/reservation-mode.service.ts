@@ -476,6 +476,7 @@ export class ReservationModeService {
             reason,
             reasonCode: 'reReserveAfterEdit',
             actorUserId,
+            reasonParams: { changeSource: 'system', rule: 'reReserveAfterEdit' },
           })),
         })
       }

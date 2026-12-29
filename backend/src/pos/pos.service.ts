@@ -502,6 +502,7 @@ export class PosService {
           toStatus: OrderStatus.PENDING,
           actorUserId: actor.userId,
           ...storedReason('posSale'),
+          reasonParams: { changeSource: 'pos' },
         },
       })
 

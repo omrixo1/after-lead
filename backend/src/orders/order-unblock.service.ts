@@ -280,6 +280,10 @@ export class OrderUnblockService {
         toStatus: order.status,
         actorUserId,
         ...reasonWithCode(reason),
+        reasonParams: {
+          ...((reasonWithCode(reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
+          changeSource: 'drawer',
+        },
         enteredAt: at,
         exitedAt: at,
       },

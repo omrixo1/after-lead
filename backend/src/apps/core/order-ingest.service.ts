@@ -279,6 +279,16 @@ export class OrderIngestService {
       const isCreate =
         Math.abs(created.createdAt.getTime() - created.updatedAt.getTime()) < 250
       if (isCreate) {
+        await db.orderStatusHistory.create({
+          data: {
+            orderId: created.id,
+            fromStatus: null,
+            toStatus: created.status,
+            actorUserId: null,
+            reason: source === 'shopify' ? 'Shopify' : source,
+            reasonParams: { changeSource: 'webhook', channel: source },
+          },
+        })
         await appendOrderEvents(db, [
           {
             type: 'order.created',
@@ -614,6 +624,16 @@ export class OrderIngestService {
           cancelled: true,
           raw: (order.raw ?? null) as Prisma.InputJsonValue,
           createdAtExternal: order.createdAt,
+        },
+      })
+      await db.orderStatusHistory.create({
+        data: {
+          orderId: orderRow.id,
+          fromStatus: null,
+          toStatus: OrderStatus.CANCELLED,
+          actorUserId: null,
+          reason: 'shopify_cancelled',
+          reasonParams: { changeSource: 'webhook', channel: source, rule: 'shopify_cancelled' },
         },
       })
       return { order: orderRow, kind: 'created', queueEligible: false }

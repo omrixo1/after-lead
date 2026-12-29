@@ -1038,12 +1038,26 @@ export class OrderTransitionService implements OnModuleInit {
         toStatus: appliedStatus,
         actorUserId: ctx.actorUserId ?? null,
         enteredAt,
-        ...reasonWithCode(
-          ctx.reason?.trim() ||
-            (shortages?.length
-              ? `stock_shortage→${appliedStatus}`
-              : `${ctx.source}:${fromStatus}→${appliedStatus}`),
-        ),
+        ...(() => {
+          const coded = reasonWithCode(
+            ctx.reason?.trim() ||
+              (shortages?.length
+                ? `stock_shortage→${appliedStatus}`
+                : `${ctx.source}:${fromStatus}→${appliedStatus}`),
+          )
+          const prev =
+            coded.reasonParams && typeof coded.reasonParams === 'object' && !Array.isArray(coded.reasonParams)
+              ? (coded.reasonParams as Record<string, unknown>)
+              : {}
+          return {
+            ...coded,
+            reasonParams: {
+              ...prev,
+              changeSource: ctx.source,
+              ...(ctx.reason?.trim() ? { changeDetail: ctx.reason.trim() } : {}),
+            },
+          }
+        })(),
       },
     })
 
@@ -1128,6 +1142,7 @@ export class OrderTransitionService implements OnModuleInit {
         fromStatus: null,
         toStatus: OrderStatus.PENDING,
         ...storedReason('exchangeOf', { id: originId }),
+        reasonParams: { id: originId, changeSource: 'system', rule: 'exchange' },
       },
     })
     const lines = (Array.isArray(src.lines) ? src.lines : []) as StoredOrderLine[]

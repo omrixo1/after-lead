@@ -71,6 +71,13 @@ export type OrderListItem = {
     at: string
     shopName: string | null
   } | null
+  cancelMeta?: {
+    at: string
+    actorName: string | null
+    whoKind: string
+    rule: string | null
+    reason: string | null
+  } | null
   freeReason?: string | null
   customerShippingWaived?: boolean
   shippingFeeEdited?: boolean

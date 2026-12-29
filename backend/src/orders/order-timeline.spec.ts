@@ -121,6 +121,49 @@ describe('order-timeline', () => {
     })
   })
 
+  it('keeps same-status fee edits and annotates who', () => {
+    const items = buildOrderTimelineItems({
+      statusHistory: [
+        {
+          id: 'h-fee',
+          fromStatus: 'PENDING',
+          toStatus: 'PENDING',
+          actorUserId: 'u2',
+          actorName: 'Tasnim',
+          reason: 'Frais de livraison 7,000 → 0,000 TND',
+          reasonCode: 'shippingFeeChanged',
+          reasonParams: { changeSource: 'queue' },
+          createdAt: '2026-12-29T10:12:00.000Z',
+        },
+        {
+          id: 'h-cancel',
+          fromStatus: 'PENDING',
+          toStatus: 'CANCELLED',
+          actorUserId: 'u1',
+          actorName: 'Saif Ben Ammar',
+          reason: 'fake_number',
+          reasonCode: null,
+          reasonParams: { changeSource: 'queue', outcome: 'fake_number' },
+          createdAt: '2026-12-29T09:12:00.000Z',
+        },
+      ],
+      confirmationAttempts: [],
+      stockMovements: [],
+      shipmentEvents: [],
+      activityNotes: [],
+    })
+    const fee = items.find((i) => i.id === 'status:h-fee')
+    expect(fee?.kind).toBe('order_edit')
+    expect(fee?.actorName).toBe('Tasnim')
+    const cancel = items.find((i) => i.id === 'status:h-cancel')
+    expect(cancel?.summaryParams).toMatchObject({
+      whoKind: 'member',
+      actor: 'Saif Ben Ammar',
+      reason: 'fake_number',
+      toStatus: 'CANCELLED',
+    })
+  })
+
   it('filters and paginates with cursor', () => {
     const base = Array.from({ length: 5 }, (_, i) => ({
       id: `n${i}`,

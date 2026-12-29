@@ -12,6 +12,7 @@ import {
   AgentPresenceStatus,
   ConfirmationLockKind,
   MembershipRole,
+  OrderCancelReason,
   OrderStatus,
   Prisma,
 } from '@prisma/client'
@@ -2025,6 +2026,9 @@ export class ConfirmationService {
             ...orderPatch,
             ...(planned.nextStatus !== order.status ? { status: planned.nextStatus } : {}),
             ...(leanStageId && leanStageId !== order.stageId ? { stageId: leanStageId } : {}),
+            ...(planned.nextStatus === OrderStatus.CANCELLED
+              ? { cancelReason: parseLeanCancelReason(planned.reason) }
+              : {}),
           },
           expectedUpdatedAt: args.expectedUpdatedAt,
           serverUpdatedAt: order.updatedAt,
@@ -2210,6 +2214,7 @@ export class ConfirmationService {
                     reason:
                       w.planned.reason ||
                       storedReason('callOutcome', { outcome }).reason,
+                    reasonParams: { changeSource: 'queue', outcome },
                   },
                 })
               }
@@ -3481,6 +3486,10 @@ export class ConfirmationService {
               toStatus: existing.status,
               actorUserId: agentUserId,
               ...reasonWithCode(reason),
+              reasonParams: {
+                ...((reasonWithCode(reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
+                changeSource: 'queue',
+              },
               enteredAt: at,
               exitedAt: at,
             },
@@ -3496,7 +3505,10 @@ export class ConfirmationService {
               actorUserId: agentUserId,
               reason: feeHistory.reason,
               reasonCode: feeHistory.reasonCode,
-              reasonParams: feeHistory.reasonParams ?? undefined,
+              reasonParams: {
+                ...((feeHistory.reasonParams as Record<string, unknown> | undefined) ?? {}),
+                changeSource: 'queue',
+              },
               enteredAt: at,
               exitedAt: at,
             },
@@ -4742,4 +4754,16 @@ export class ConfirmationService {
     })
     return true
   }
+}
+
+function parseLeanCancelReason(reason?: string | null): OrderCancelReason {
+  const raw = reason?.trim().toLowerCase() ?? ''
+  if (raw === 'duplicate') return OrderCancelReason.DUPLICATE
+  if (raw === 'fake_number' || raw === 'wrong_number' || raw === 'fraud') return OrderCancelReason.FRAUD
+  if (raw === 'product_unavailable' || raw === 'out_of_stock') return OrderCancelReason.OUT_OF_STOCK
+  if (raw === 'prix' || raw === 'price_refuse' || raw === 'pricing') return OrderCancelReason.PRICING
+  if (raw === 'customer' || raw === 'client') return OrderCancelReason.CUSTOMER
+  const code = (reason ?? '').split(':')[0]!.trim().toUpperCase()
+  if ((Object.values(OrderCancelReason) as string[]).includes(code)) return code as OrderCancelReason
+  return OrderCancelReason.OTHER
 }

@@ -73,6 +73,7 @@ import {
 import { TN_GOVERNORATES } from './tn-governorates'
 import { liveOrderPredSql, liveOrderSql, liveOrderWhere } from './order-live'
 import { originsForOrders } from './order-origin'
+import { classifyHistoryActor, historyReasonText } from './history-actor'
 
 const PAGE_SIZES = new Set([25, 50, 100])
 
@@ -479,6 +480,10 @@ export class OrdersService {
         leadImportBatch: row.leadImportBatch,
       })),
     )
+    const cancelMeta = await this.cancelMetaForOrders(
+      args.tenantId,
+      rows.filter((row) => row.status === OrderStatus.CANCELLED).map((row) => row.id),
+    )
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
       const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
@@ -498,6 +503,7 @@ export class OrdersService {
         scanLock: scanLocks.get(row.id) ?? null,
         assignedCarrier: assigned,
         labelStale: row.labelPrintedAt != null && (row.labelPrintedVersion ?? 1) !== row.labelVersion,
+        cancelMeta: cancelMeta.get(row.id) ?? null,
         afterLeadLabelOnIntigo: afterLeadLabelPrintedOnIntigo({
           carrierKey: assigned?.carrierKey ?? row.carrier ?? row.carrierAccount?.carrierKey,
           trackingNumber: row.trackingNumber,
@@ -1018,6 +1024,10 @@ export class OrdersService {
             },
           ])
         ).get(row.id) ?? null,
+        cancelMeta:
+          row.status === OrderStatus.CANCELLED
+            ? (await this.cancelMetaForOrders(tenantId, [row.id])).get(row.id) ?? null
+            : null,
     }
   }
 
@@ -1441,6 +1451,7 @@ export class OrdersService {
         actorUserId: string | null
         reason: string | null
         reasonCode: string | null
+        reasonParams: unknown
         createdAt: string
       }>
       attempts: Array<{
@@ -1504,7 +1515,7 @@ export class OrdersService {
         SELECT COALESCE(json_agg(json_build_object(
           'id', h.id, 'fromStatus', h."fromStatus"::text, 'toStatus', h."toStatus"::text,
           'actorUserId', h."actorUserId", 'reason', h.reason, 'reasonCode', h."reasonCode",
-          'createdAt', h."createdAt"
+          'reasonParams', h."reasonParams", 'createdAt', h."createdAt"
         ) ORDER BY h."createdAt" DESC), '[]'::json) AS rows
         FROM (
           SELECT * FROM "OrderStatusHistory" WHERE "orderId" = ${orderId}
@@ -1652,7 +1663,42 @@ export class OrdersService {
 
     const toIso = (v: string | Date) => (typeof v === 'string' ? v : new Date(v).toISOString())
 
-    const statusHistoryOut = (bundle.hist ?? []).map((h) => ({
+    const histRows = [...(bundle.hist ?? [])]
+    if (!histRows.some((h) => !h.fromStatus)) {
+      const created = await this.prisma.orderStatusHistory.findFirst({
+        where: { orderId, fromStatus: null },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          actorUserId: true,
+          reason: true,
+          reasonCode: true,
+          reasonParams: true,
+          createdAt: true,
+        },
+      })
+      if (created) {
+        histRows.push({
+          id: created.id,
+          fromStatus: created.fromStatus,
+          toStatus: created.toStatus,
+          actorUserId: created.actorUserId,
+          reason: created.reason,
+          reasonCode: created.reasonCode,
+          reasonParams: created.reasonParams,
+          createdAt: created.createdAt.toISOString(),
+        } as (typeof histRows)[number])
+        if (created.actorUserId && !actorName.has(created.actorUserId)) {
+          const names = await this.actorNames(tenantId, [created.actorUserId])
+          const name = names.get(created.actorUserId)
+          if (name) actorName.set(created.actorUserId, name)
+        }
+      }
+    }
+
+    const statusHistoryOut = histRows.map((h) => ({
       id: h.id,
       fromStatus: h.fromStatus as OrderStatus | null,
       toStatus: h.toStatus as OrderStatus,
@@ -1660,6 +1706,7 @@ export class OrdersService {
       actorName: h.actorUserId ? actorName.get(h.actorUserId) ?? null : null,
       reason: h.reason,
       reasonCode: h.reasonCode ?? null,
+      reasonParams: h.reasonParams ?? null,
       createdAt: toIso(h.createdAt),
     }))
 
@@ -1779,10 +1826,29 @@ export class OrdersService {
       activityStatus,
     })
 
-    if (origin && (origin.kind === 'lead' || origin.kind === 'manual')) {
+    if (!merged.some((item) => item.kind === 'status_change' && !item.fromStatus)) {
+      const at = origin?.at ?? (order.createdAt instanceof Date ? order.createdAt.toISOString() : String(order.createdAt))
+      merged.push({
+        id: `created:${order.id}`,
+        at,
+        filter: 'status',
+        kind: 'status_change',
+        icon: 'status',
+        actorName: origin?.actorName ?? null,
+        actorUserId: null,
+        summaryKey: 'orderDrawer.timeline.originManual',
+        summaryParams: { name: origin?.actorName ?? '', when: at },
+        fallback: origin?.actorName ? `Créée par ${origin.actorName}` : 'Créée',
+        fromStatus: null,
+        toStatus: 'PENDING',
+      })
+    }
+
+    if (origin) {
       const created = merged.find((item) => item.kind === 'status_change' && !item.fromStatus)
       if (created) {
         const name = origin.actorName ?? ''
+        const shop = origin.shopName?.trim() || ''
         if (origin.kind === 'lead') {
           created.summaryKey = 'orderDrawer.timeline.originLead'
           created.summaryParams = {
@@ -1793,12 +1859,21 @@ export class OrdersService {
           created.fallback = name
             ? `Lead importé par ${name} · campagne « ${origin.campaignLabel ?? ''} »`
             : `Lead importé · campagne « ${origin.campaignLabel ?? ''} »`
+        } else if (origin.kind === 'shopify') {
+          created.summaryKey = 'orderDrawer.timeline.originShopify'
+          created.summaryParams = { shop, when: origin.at }
+          created.fallback = shop ? `Shopify · ${shop}` : 'Shopify'
+        } else if (origin.kind === 'channel') {
+          created.summaryKey = 'orderDrawer.timeline.originChannel'
+          created.summaryParams = { shop, when: origin.at }
+          created.fallback = shop || 'Canal'
         } else {
           created.summaryKey = 'orderDrawer.timeline.originManual'
           created.summaryParams = { name, when: origin.at }
           created.fallback = name ? `Créée par ${name}` : 'Créée'
         }
         created.actorName = origin.actorName
+        created.at = origin.at || created.at
       }
     }
 
@@ -2217,6 +2292,7 @@ export class OrdersService {
           toStatus: ingressStatus,
           actorUserId,
           ...storedReason('manualCreation'),
+          reasonParams: { changeSource: 'manual' },
         },
       })
       await appendOrderEvents(tx, [
@@ -2471,6 +2547,59 @@ export class OrdersService {
     }
 
     return { AND: and }
+  }
+
+  private async cancelMetaForOrders(tenantId: string, orderIds: string[]) {
+    const out = new Map<string, {
+      at: string
+      actorName: string | null
+      whoKind: string
+      rule: string | null
+      reason: string | null
+    }>()
+    if (!orderIds.length) return out
+    const rows = await this.prisma.orderStatusHistory.findMany({
+      where: { orderId: { in: orderIds }, toStatus: OrderStatus.CANCELLED },
+      orderBy: { createdAt: 'desc' },
+      select: { orderId: true, actorUserId: true, reason: true, reasonCode: true, reasonParams: true, createdAt: true },
+    })
+    const latest = new Map<string, (typeof rows)[number]>()
+    for (const row of rows) {
+      if (!latest.has(row.orderId)) latest.set(row.orderId, row)
+    }
+    const actorIds = [...new Set([...latest.values()].map((row) => row.actorUserId).filter((id): id is string => !!id))]
+    const names = await this.actorNames(tenantId, actorIds)
+    for (const [orderId, row] of latest) {
+      const who = classifyHistoryActor({
+        actorUserId: row.actorUserId,
+        actorName: row.actorUserId ? names.get(row.actorUserId) ?? null : null,
+        reason: row.reason,
+        reasonCode: row.reasonCode,
+        reasonParams: row.reasonParams,
+      })
+      out.set(orderId, {
+        at: row.createdAt.toISOString(),
+        actorName: who.kind === 'member' ? (who.name ?? names.get(row.actorUserId!) ?? null) : who.carrier,
+        whoKind: who.kind,
+        rule: who.rule,
+        reason: historyReasonText(row.reason, row.reasonCode, row.reasonParams),
+      })
+    }
+    return out
+  }
+
+  private async actorNames(tenantId: string, userIds: string[]) {
+    const names = new Map<string, string>()
+    if (!userIds.length) return names
+    const members = await this.prisma.membership.findMany({
+      where: { tenantId, userId: { in: userIds } },
+      select: { userId: true, user: { select: { fullName: true, email: true } } },
+    })
+    for (const member of members) {
+      const name = member.user.fullName?.trim() || member.user.email?.trim()
+      if (name) names.set(member.userId, name)
+    }
+    return names
   }
 
   private toListRow(row: {
@@ -2843,6 +2972,10 @@ export class OrdersService {
               toStatus: order.status,
               actorUserId: actorUserId ?? null,
               ...reasonWithCode(reason),
+              reasonParams: {
+                ...((reasonWithCode(reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
+                changeSource: 'drawer',
+              },
               enteredAt: at,
               exitedAt: at,
             },
@@ -2943,6 +3076,10 @@ export class OrdersService {
           toStatus: order.status,
           actorUserId: actorUserId ?? null,
           ...reasonWithCode(reason),
+          reasonParams: {
+            ...((reasonWithCode(reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
+            changeSource: 'drawer',
+          },
           enteredAt: at,
           exitedAt: at,
         },
@@ -3024,7 +3161,10 @@ export class OrdersService {
           actorUserId: actorUserId ?? null,
           reason: history.reason,
           reasonCode: history.reasonCode,
-          reasonParams: history.reasonParams ?? undefined,
+          reasonParams: {
+            ...((history.reasonParams as Record<string, unknown> | undefined) ?? {}),
+            changeSource: 'drawer',
+          },
           enteredAt: at,
           exitedAt: at,
         },

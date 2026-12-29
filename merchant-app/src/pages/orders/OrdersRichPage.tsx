@@ -183,6 +183,7 @@ import {
   type OrdersKpiCardKey,
 } from '@/pages/orders/orders-kpi-spark'
 import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
+import { cancelledListTooltip } from '@/lib/order-cancel-meta'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { splitLineTitle } from '@/lib/variant-display'
 import type { MembershipRole } from '@/auth/types'
@@ -405,6 +406,7 @@ type OrderRow = {
   address: string
   status: Status
   cancelReason?: string | null
+  cancelMeta?: OrderListItem['cancelMeta']
   total: string
   /** Amount to collect, as a number (for the COD total of a lot). */
   codValue?: number
@@ -1022,6 +1024,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     address: item.address || '',
     status: (API_TO_UI_STATUS[item.status] as Status) || 'pending',
     cancelReason: item.cancelReason ?? null,
+    cancelMeta: item.cancelMeta ?? null,
     codValue: resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
     total: moneyLabel(
       resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
@@ -1329,6 +1332,7 @@ function OrderMobileCard({
             color={order.stageColor}
             status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
             next={[]}
+            title={isDeadOrderStatus(order.status) ? cancelledListTooltip(order.cancelMeta, order.cancelReason, t) : undefined}
           />
         </span>
         <span className="ms-auto shrink-0">
@@ -1662,6 +1666,7 @@ const OrderListRow = memo(function OrderListRow({
                 status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
                 next={derived.nextStatuses}
                 onSelect={(entry) => api.selectNextStatus(order, entry)}
+                title={isDeadOrderStatus(order.status) ? cancelledListTooltip(order.cancelMeta, order.cancelReason, t) : undefined}
               />
             </div>
           ) : col.id === 'carrier' ? (
@@ -7514,6 +7519,7 @@ export function OrdersRichPage() {
                 address: openOrder.address,
                 status: openOrder.status,
                 cancelReason: openOrder.cancelReason ?? null,
+                cancelMeta: openOrder.cancelMeta ?? null,
                 total: openOrder.total,
                 fee: openOrder.fee,
                 subtotal: openOrder.subtotalLabel,

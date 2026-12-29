@@ -54,6 +54,7 @@ import {
   type OrderListItem,
 } from '@/lib/orders-api'
 import { formatOrderOriginLine, formatOriginWhen } from '@/lib/order-origin'
+import { cancelledHeaderLine } from '@/lib/order-cancel-meta'
 import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
 import { queryKeys } from '@/lib/query-keys'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
@@ -78,7 +79,6 @@ import { OrderHistoryTimeline } from '@/pages/orders/OrderHistoryTimeline'
 import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
-import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { ScheduledDeliveryCard } from '@/pages/orders/ScheduledDeliveryCard'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
@@ -99,6 +99,7 @@ export type OrderDrawerRow = {
   address: string
   status: OrderUiStatus
   cancelReason?: string | null
+  cancelMeta?: OrderListItem['cancelMeta']
   total: string
   fee: string
   subtotal?: string
@@ -877,17 +878,7 @@ export function OrderDrawer({
                     if (entry.kind === 'action') onAction(entry.action, order.internalId)
                   }}
                 />
-                {isDeadOrderStatus(order.status) ? (
-                  <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-tertiary">
-                    {(() => {
-                      const key = cancelReasonLabelKey(order.cancelReason)
-                      const reason = key ? t(key) : null
-                      return reason
-                        ? t('ordersUi.cancelledWithReason', { reason })
-                        : t('ordersUi.cancelledChip')
-                    })()}
-                  </span>
-                ) : isCod ? (
+                {isCod && !isDeadOrderStatus(order.status) ? (
                   <span className="inline-flex h-[22px] items-center rounded-md bg-surface-secondary px-2 text-body-xs font-medium text-content-secondary">
                     {paid ? t('orderDrawer.codPaid') : t('orderDrawer.codUnpaid')}
                   </span>
@@ -942,6 +933,17 @@ export function OrderDrawer({
                   onClick={() => onOpenChange(false)}
                 />
               </div>
+
+              {isDeadOrderStatus(order.status) ? (
+                <p className="mb-2 text-body-sm text-content-secondary">
+                  {cancelledHeaderLine(
+                    detail?.cancelMeta ?? order.cancelMeta,
+                    detail?.cancelReason ?? order.cancelReason,
+                    t,
+                    locale,
+                  )}
+                </p>
+              ) : null}
 
               <div className="mb-3 flex min-h-5 flex-wrap items-center gap-2 text-body-sm text-content-secondary">
                 <span className="inline-block size-2 rounded-full bg-[#46a31c]" aria-hidden />
@@ -1092,6 +1094,16 @@ export function OrderDrawer({
               />
             ) : tab === 'summary' ? (
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+                {order && isDeadOrderStatus(order.status) ? (
+                  <p className="text-body-sm text-content-secondary">
+                    {cancelledHeaderLine(
+                      detail?.cancelMeta ?? order.cancelMeta,
+                      detail?.cancelReason ?? order.cancelReason,
+                      t,
+                      locale,
+                    )}
+                  </p>
+                ) : null}
                 {noCarrierBanner ? (
                   <Banner tone="warning" icon={Truck} className="!rounded-xl" title={t('livreur.noActive')} />
                 ) : null}

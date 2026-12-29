@@ -627,6 +627,11 @@ export class WmsEtiquetageService {
           actorUserId: args.actorUserId,
           enteredAt,
           ...reasonWithCode(reason),
+          reasonParams: {
+            ...((reasonWithCode(reason).reasonParams as Record<string, unknown> | undefined) ?? {}),
+            changeSource: 'wms',
+            rule: 'packVerified',
+          },
         },
       })
       await appendOrderEvents(

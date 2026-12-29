@@ -3,6 +3,8 @@
  * Pure helpers — unit-tested; OrdersService loads the raw rows.
  */
 
+import { classifyHistoryActor, historyReasonText } from './history-actor'
+
 export type TimelineFilter = 'all' | 'status' | 'call' | 'shipping' | 'stock' | 'note'
 
 export type TimelineIcon =
@@ -58,6 +60,7 @@ export type TimelineRawStatus = {
   actorName: string | null
   reason: string | null
   reasonCode: string | null
+  reasonParams?: unknown
   createdAt: string
 }
 
@@ -232,19 +235,55 @@ export function buildOrderTimelineItems(input: {
     const parsed = parseStatusSourceReason(h.reason)
     const fromStatus = h.fromStatus ?? parsed.fromStatus
     const toStatus = h.toStatus
-    // Skip no-op transitions (e.g. Confirmée → Confirmée from mirror sources).
-    if (fromStatus && fromStatus === toStatus) continue
+    const who = classifyHistoryActor({
+      actorUserId: h.actorUserId,
+      actorName: h.actorName,
+      reason: h.reason,
+      reasonCode: h.reasonCode,
+      reasonParams: h.reasonParams,
+    })
+    const reasonText = historyReasonText(h.reason, h.reasonCode, h.reasonParams)
+    // Same-status rows are edits (fee, notes, import undo): keep them when they carry a reason.
+    if (fromStatus && fromStatus === toStatus) {
+      if (!reasonText && h.reasonCode !== 'shippingFeeChanged' && h.reasonCode !== 'shippingFeeChangedNote') continue
+      items.push({
+        id: `status:${h.id}`,
+        at: h.createdAt,
+        filter: 'status',
+        kind: 'order_edit',
+        icon: 'note',
+        actorName: who.kind === 'member' ? who.name : h.actorName,
+        actorUserId: h.actorUserId,
+        summaryKey: 'orderDrawer.timeline.orderEdit',
+        summaryParams: {
+          actor: who.name,
+          whoKind: who.kind,
+          carrier: who.carrier,
+          rule: who.rule,
+          reason: reasonText ?? h.reason,
+        },
+        fallback: reasonText ?? h.reason ?? 'Modification',
+        fromStatus,
+        toStatus,
+        sourceUi: parsed.sourceUi,
+      })
+      continue
+    }
     const item: OrderTimelineItem = {
       id: `status:${h.id}`,
       at: h.createdAt,
       filter: SHIPPING_STATUSES.has(toStatus) ? 'shipping' : 'status',
       kind: 'status_change',
       icon: 'status',
-      actorName: h.actorName,
+      actorName: who.kind === 'member' ? who.name : h.actorName,
       actorUserId: h.actorUserId,
       summaryKey: 'orderDrawer.timeline.statusChanged',
       summaryParams: {
-        actor: h.actorName,
+        actor: who.name,
+        whoKind: who.kind,
+        carrier: who.carrier,
+        rule: who.rule,
+        reason: reasonText,
         fromStatus,
         toStatus,
       },

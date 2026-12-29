@@ -277,6 +277,18 @@ export class LeadImportService {
             where: { id: o.id },
             data: { tags, raw: withImportCancel(o.raw, now) },
           })
+          await tx.orderStatusHistory.create({
+            data: {
+              orderId: o.id,
+              fromStatus: o.status,
+              toStatus: o.status,
+              actorUserId,
+              reason: 'import annulé',
+              reasonParams: { changeSource: 'bulk', rule: 'import_cancelled' },
+              enteredAt: now,
+              exitedAt: now,
+            },
+          })
         }
       })
       for (const o of removable) this.ordersEvents.notifyDeleted(tenantId, o.id)
@@ -316,7 +328,7 @@ export class LeadImportService {
     this.assertCanUndo(role, actorUserId, batch.createdBy)
     const hidden = await this.prisma.order.findMany({
       where: { tenantId, leadImportBatchId: batchId, tags: { has: IMPORT_CANCELLED_TAG } },
-      select: { id: true, tags: true, raw: true },
+      select: { id: true, status: true, tags: true, raw: true },
     })
     const cutoff = Date.now() - LEAD_IMPORT_RESTORE_MS
     const restorable = hidden.filter((o) => {
@@ -332,6 +344,16 @@ export class LeadImportService {
           data: {
             tags: o.tags.filter((tag) => tag !== IMPORT_CANCELLED_TAG),
             raw: withoutImportCancel(o.raw),
+          },
+        })
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: o.id,
+            fromStatus: o.status,
+            toStatus: o.status,
+            actorUserId,
+            reason: 'import restauré',
+            reasonParams: { changeSource: 'bulk', rule: 'import_restored' },
           },
         })
       }
@@ -910,6 +932,7 @@ export class LeadImportService {
           actorUserId: args.actorUserId,
           reason: reason.reason,
           reasonCode: reason.reasonCode,
+          reasonParams: { changeSource: 'bulk' },
         })),
       })
       await tx.orderEvent.createMany({

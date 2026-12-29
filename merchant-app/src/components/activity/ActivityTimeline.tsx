@@ -14,6 +14,7 @@ import { Button as UiButton } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { OutcomeDot } from '@/components/confirmation/OutcomeChip'
 import { confirmationOutcomeLabel } from '@/lib/confirmation-api'
+import { historyReasonLabel, historyWhoPhrase } from '@/lib/order-cancel-meta'
 import type {
   ActivityTimelineChip,
   ActivityTimelineCounts,
@@ -263,10 +264,37 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
   const count = item.count && item.count > 1 ? item.count : null
   const countSuffix = count ? ` ×${count}` : ''
   const actor = item.actorName?.trim() || null
-  const source =
-    item.sourceUi && item.sourceUi !== 'system'
-      ? t(`activityTimeline.source.${item.sourceUi}` as MessageKey)
-      : null
+
+  if (
+    item.kind === 'status_change' &&
+    (item.summaryKey === 'orderDrawer.timeline.originLead' ||
+      item.summaryKey === 'orderDrawer.timeline.originManual' ||
+      item.summaryKey === 'orderDrawer.timeline.originShopify' ||
+      item.summaryKey === 'orderDrawer.timeline.originChannel')
+  ) {
+    const params = Object.fromEntries(
+      Object.entries(item.summaryParams).map(([k, v]) => [k, v == null ? '' : String(v)]),
+    )
+    if (
+      (item.summaryKey === 'orderDrawer.timeline.originLead' ||
+        item.summaryKey === 'orderDrawer.timeline.originManual') &&
+      !params.name
+    ) {
+      params.name = t('orders.deletedMember')
+    }
+    if (params.when) {
+      const d = new Date(params.when)
+      if (!Number.isNaN(d.getTime())) params.when = formatAppDateTimeAt(d)
+    }
+    if (item.summaryKey === 'orderDrawer.timeline.originShopify' && !params.shop) params.shop = 'Shopify'
+    if (item.summaryKey === 'orderDrawer.timeline.originChannel' && !params.shop) {
+      params.shop = t('activityTimeline.who.system')
+    }
+    const key = item.summaryKey as MessageKey
+    let sentence = t(key, params)
+    if (sentence === key || sentence.startsWith('orderDrawer.timeline.')) sentence = item.fallback
+    return <p className="text-body-md text-content">{sentence}</p>
+  }
 
   if (item.kind === 'status_change' && item.toStatus) {
     const verb = statusVerb(item.toStatus, t, item.fromStatus)
@@ -276,14 +304,21 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
             status: orderStatusText(item.fromStatus, t),
           })
         : undefined
-    let text: string
-    if (actor) {
-      text = source
-        ? t('activityTimeline.statusSentence.byActorSource', { verb, actor, source })
-        : t('activityTimeline.statusSentence.byActor', { verb, actor })
-    } else {
-      text = t('activityTimeline.statusSentence.passive', { verb })
-    }
+    const who = historyWhoPhrase(
+      {
+        whoKind: typeof item.summaryParams.whoKind === 'string' ? item.summaryParams.whoKind : actor ? 'member' : 'system',
+        actorName: actor,
+        rule: typeof item.summaryParams.rule === 'string' ? item.summaryParams.rule : null,
+        toStatus: item.toStatus,
+      },
+      t,
+    )
+    const reason = historyReasonLabel(
+      typeof item.summaryParams.reason === 'string' ? item.summaryParams.reason : null,
+      t,
+    )
+    const time = formatAppTime(item.at)
+    const text = [verb, who, time, reason].filter(Boolean).join(' · ')
     return (
       <p className="text-body-md text-content" title={title}>
         {text}
@@ -394,6 +429,25 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
             <InlineCodeChip chip={tracking} />
           </>
         ) : null}
+      </p>
+    )
+  }
+
+  if (item.kind === 'order_edit') {
+    const reason =
+      historyReasonLabel(typeof item.summaryParams.reason === 'string' ? item.summaryParams.reason : null, t) ||
+      item.fallback
+    const who = historyWhoPhrase(
+      {
+        whoKind: typeof item.summaryParams.whoKind === 'string' ? item.summaryParams.whoKind : actor ? 'member' : 'system',
+        actorName: actor,
+        rule: typeof item.summaryParams.rule === 'string' ? item.summaryParams.rule : null,
+      },
+      t,
+    )
+    return (
+      <p className="text-body-md text-content">
+        {[reason, who, formatAppTime(item.at)].filter(Boolean).join(' · ')}
       </p>
     )
   }
