@@ -29,7 +29,6 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   cancelLeadImport,
   fetchLeadImportBatch,
-  fetchLeadImportBatches,
   previewLeadImport,
   retryLeadImportErrors,
   startLeadImport,
@@ -38,6 +37,7 @@ import {
   type LeadPreviewBucket,
   type LeadPreviewRow,
 } from '@/lib/lead-import-api'
+import { LeadImportUndoConfirm } from '@/pages/orders/LeadImportUndoConfirm'
 import { tunisToday } from '@/lib/tunis-day'
 import { useQueryScope } from '@/lib/use-query-scope'
 
@@ -134,6 +134,13 @@ export function ImportLeadsDialog({
     status: string
     errorRows: LeadImportErrorRow[]
   } | null>(null)
+  const [undoTarget, setUndoTarget] = useState<{
+    id: string
+    campaign: string
+    count: number
+    createdAt: number
+  } | null>(null)
+  const [undoBusy, setUndoBusy] = useState(false)
   const toastIdRef = useRef<string | null>(null)
   const onDoneRef = useRef(onDone)
   const onOpenChangeRef = useRef(onOpenChange)
@@ -170,11 +177,6 @@ export function ImportLeadsDialog({
     setProgress(null)
     setCampaignLabel('')
   }
-
-  useEffect(() => {
-    if (!open || !token) return
-    void fetchLeadImportBatches(token).catch(() => undefined)
-  }, [open, token])
 
   useEffect(() => {
     if (!boutiqueId && shops.length === 1) setBoutiqueId(shops[0].id)
@@ -257,10 +259,14 @@ export function ImportLeadsDialog({
                 label: t('leads.cancelImport'),
                 onClick: () => {
                   if (Date.now() - createdAt > CANCEL_MS) return
-                  void cancelLeadImport(token, batchId)
-                    .then((res) => {
-                      toast.success(t('leads.cancelDone', { removed: res.removed }))
-                      onDoneRef.current()
+                  void fetchLeadImportBatch(token, batchId)
+                    .then((fresh) => {
+                      setUndoTarget({
+                        id: batchId,
+                        campaign: fresh.label || campaign,
+                        count: fresh.untouched,
+                        createdAt,
+                      })
                     })
                     .catch((err) => fail(err))
                 },
@@ -441,6 +447,7 @@ export function ImportLeadsDialog({
   ]
 
   return (
+    <>
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent className="max-w-3xl">
         <ModalHeader title={t('leads.title')} description={t('leads.desc')} />
@@ -566,6 +573,9 @@ export function ImportLeadsDialog({
           ) : null}
         </ModalBody>
         <ModalFooter>
+          <Button type="button" variant="secondary" disabled={running} onClick={() => onOpenChange(false)}>
+            {t('common.close')}
+          </Button>
           {showErrors ? (
             <>
               <Button
@@ -609,5 +619,31 @@ export function ImportLeadsDialog({
         </ModalFooter>
       </ModalContent>
     </Modal>
+    <LeadImportUndoConfirm
+      open={undoTarget != null}
+      campaign={undoTarget?.campaign ?? ''}
+      count={undoTarget?.count ?? 0}
+      loading={undoBusy}
+      onOpenChange={(next) => {
+        if (!next && !undoBusy) setUndoTarget(null)
+      }}
+      onConfirm={() => {
+        if (!token || !undoTarget) return
+        if (Date.now() - undoTarget.createdAt > CANCEL_MS) {
+          setUndoTarget(null)
+          return
+        }
+        setUndoBusy(true)
+        void cancelLeadImport(token, undoTarget.id)
+          .then((res) => {
+            toast.success(t('leads.cancelDone', { removed: res.removed }))
+            setUndoTarget(null)
+            onDoneRef.current()
+          })
+          .catch((err) => fail(err))
+          .finally(() => setUndoBusy(false))
+      }}
+    />
+    </>
   )
 }

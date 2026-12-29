@@ -24,6 +24,7 @@ import {
   processedOrderSql,
   unprocessedLeadWhere,
 } from '../orders/lead-import-kpi'
+import { liveOrderSql, liveOrderWhere } from '../orders/order-live'
 
 export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 
@@ -1353,7 +1354,7 @@ export class AnalyticsService {
       : filters.boutiqueIds.length
         ? Prisma.sql`AND ${col} IN (${Prisma.join(filters.boutiqueIds)})`
         : Prisma.sql`AND FALSE`
-    return Prisma.sql`${store} ${orderSourceSql(filters.orderSource, alias)}`
+    return Prisma.sql`${store} ${orderSourceSql(filters.orderSource, alias)} ${liveOrderSql(alias)}`
   }
 
   private storeWhere(filters: DashboardFilters): Prisma.OrderWhereInput {
@@ -1363,6 +1364,7 @@ export class AnalyticsService {
   private orderWhere(tenantId: string, filters: DashboardFilters): Prisma.OrderWhereInput {
     return {
       tenantId,
+      ...liveOrderWhere(),
       ...this.storeWhere(filters),
       createdAt: { gte: filters.from, lt: filters.to },
       ...orderSourceWhere(filters.orderSource),

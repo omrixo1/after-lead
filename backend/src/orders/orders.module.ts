@@ -15,6 +15,7 @@ import { OrderTransitionService } from './order-transition.service'
 import { OrderWorkflowController } from './order-workflow.controller'
 import { OrderWorkflowService } from './order-workflow.service'
 import { LeadImportController } from './lead-import.controller'
+import { LeadImportPurgeCron } from './lead-import-purge.cron'
 import { LeadImportService } from './lead-import.service'
 import { OrdersController } from './orders.controller'
 import { OrdersEventsService } from './orders-events.service'
@@ -33,6 +34,7 @@ import { OrdersService } from './orders.service'
     OrderChangeHooks,
     OrdersService,
     LeadImportService,
+    LeadImportPurgeCron,
     OrdersEventsService,
     OrderTransitionService,
     OrderOutboxService,

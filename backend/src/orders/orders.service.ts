@@ -67,6 +67,8 @@ import {
   type TimelineFilter,
 } from './order-timeline'
 import { TN_GOVERNORATES } from './tn-governorates'
+import { liveOrderPredSql, liveOrderSql, liveOrderWhere } from './order-live'
+import { originsForOrders } from './order-origin'
 
 const PAGE_SIZES = new Set([25, 50, 100])
 
@@ -154,7 +156,7 @@ const LIST_SELECT = {
   confirmedAtCreation: true,
   isLead: true,
   leadImportBatchId: true,
-  leadImportBatch: { select: { id: true, label: true } },
+  leadImportBatch: { select: { id: true, label: true, createdBy: true, createdAt: true } },
   releasedToWarehouseAt: true,
   carrier: true,
   trackingNumber: true,
@@ -324,19 +326,20 @@ export class OrdersService {
     const sortField = args.sort === 'updatedAt' || args.sort === 'total' ? args.sort : 'createdAt'
     const sortDir = args.sortDir === 'asc' ? 'asc' : 'desc'
     const where = await this.buildWhere(args)
+    const liveWhere: Prisma.OrderWhereInput = { AND: [where, liveOrderWhere()] }
 
     const slaKey = `slaHours:${args.tenantId}`
     const cachedSla = this.metaCache.get<Record<string, number>>(slaKey)
 
     const [rows, total] = await Promise.all([
       this.prisma.order.findMany({
-        where,
+        where: liveWhere,
         orderBy: { [sortField]: sortDir },
         take: pageSize,
         skip,
         select: LIST_SELECT,
       }),
-      this.prisma.order.count({ where }),
+      this.prisma.order.count({ where: liveWhere }),
     ])
 
     const pageVariantIds = [
@@ -378,6 +381,7 @@ export class OrdersService {
             SELECT o.id, o."customerPhone" FROM "Order" o
             WHERE o."tenantId" = ${args.tenantId} AND o."customerPhone" = ANY(${phones}::text[])
               AND o."createdAt" >= ${since}
+              ${liveOrderSql('o')}
             LIMIT 1000
           ) p
         ), '[]'::json) AS peers,
@@ -457,6 +461,19 @@ export class OrdersService {
         { id: c.id, name: c.name, carrierKey: c.carrierKey },
       ]),
     )
+    const origins = await originsForOrders(
+      this.prisma,
+      rows.map((row) => ({
+        id: row.id,
+        source: row.source,
+        isLead: row.isLead,
+        leadImportBatchId: row.leadImportBatchId,
+        createdAt: row.createdAt,
+        boutique: row.boutique,
+        connection: row.connection,
+        leadImportBatch: row.leadImportBatch,
+      })),
+    )
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
       const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
@@ -470,6 +487,7 @@ export class OrdersService {
       const assigned = carriers.get(row.id) ?? null
       return {
         ...this.toListRow(row, nonPhysicalVariantIds),
+        origin: origins.get(row.id) ?? null,
         probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
         hasUndefinedKit,
         scanLock: scanLocks.get(row.id) ?? null,
@@ -543,16 +561,17 @@ export class OrdersService {
   /** IDs matching filters (select-all cross-page), capped. */
   async listIds(args: OrdersListQuery, cap = 2000) {
     const where = await this.buildWhere(args)
+    const liveWhere: Prisma.OrderWhereInput = { AND: [where, liveOrderWhere()] }
     const sortField = args.sort === 'updatedAt' || args.sort === 'total' ? args.sort : 'createdAt'
     const sortDir = args.sortDir === 'asc' ? 'asc' : 'desc'
     const [rows, total] = await Promise.all([
       this.prisma.order.findMany({
-        where,
+        where: liveWhere,
         orderBy: { [sortField]: sortDir },
         take: Math.min(Math.max(1, cap), 5000),
       select: { id: true },
       }),
-      this.prisma.order.count({ where }),
+      this.prisma.order.count({ where: liveWhere }),
     ])
     return { ids: rows.map((r) => r.id), total, capped: total > rows.length }
   }
@@ -614,6 +633,7 @@ export class OrdersService {
       FROM "Order" o
       WHERE o."tenantId" = ${args.tenantId}
         AND o."customerPhone" = ANY(${phones}::text[])
+        ${liveOrderSql('o')}
         ${boutiqueFilter}
     `
     return {
@@ -628,7 +648,7 @@ export class OrdersService {
       exactStatuses?: string[]
     },
   ) {
-    const andSql: Prisma.Sql[] = [Prisma.sql`o."tenantId" = ${args.tenantId}`]
+    const andSql: Prisma.Sql[] = [Prisma.sql`o."tenantId" = ${args.tenantId}`, liveOrderPredSql('o')]
     if (args.connectionId) andSql.push(Prisma.sql`o."connectionId" = ${args.connectionId}`)
     if (args.boutiqueIds) {
       andSql.push(
@@ -837,7 +857,7 @@ export class OrdersService {
    */
   async getById(tenantId: string, id: string) {
     const row = await this.prisma.order.findFirst({
-      where: { id, tenantId },
+      where: { id, tenantId, ...liveOrderWhere() },
       select: {
         ...LIST_SELECT,
         deliveryFeeSource: true,
@@ -936,9 +956,7 @@ export class OrdersService {
       ? [
           {
             ...lastCallbackAttempt,
-            agentName:
-              actorName.get(lastCallbackAttempt.agentUserId) ??
-              lastCallbackAttempt.agentUserId.slice(0, 8),
+            agentName: actorName.get(lastCallbackAttempt.agentUserId) || '',
           },
         ]
       : []
@@ -980,6 +998,21 @@ export class OrdersService {
       stockPreview,
       prepack: extras.prepack,
       timelineCounts: extras.timelineCounts,
+      origin:
+        (
+          await originsForOrders(this.prisma, [
+            {
+              id: row.id,
+              source: row.source,
+              isLead: row.isLead,
+              leadImportBatchId: row.leadImportBatchId,
+              createdAt: row.createdAt,
+              boutique: row.boutique,
+              connection: row.connection,
+              leadImportBatch: row.leadImportBatch,
+            },
+          ])
+        ).get(row.id) ?? null,
     }
   }
 
@@ -1264,7 +1297,7 @@ export class OrdersService {
     }
     const actorName = new Map<string, string>()
     for (const a of row?.actors ?? []) {
-      actorName.set(a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8))
+      actorName.set(a.id, a.fullName?.trim() || a.email || '')
     }
     const tlStatus = row?.tl_status ?? 0
     const tlCall = row?.tl_call ?? 0
@@ -1460,6 +1493,7 @@ export class OrdersService {
       ord AS (
         SELECT id, status::text AS status, "createdAt", "labelPrintedAt", "shipmentSyncedAt", "trackingNumber"
         FROM "Order" WHERE id = ${orderId} AND "tenantId" = ${tenantId}
+          AND NOT (COALESCE(tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
       ),
       hist AS (
         SELECT COALESCE(json_agg(json_build_object(
@@ -1583,7 +1617,7 @@ export class OrdersService {
     }
 
     const actorName = new Map(
-      (bundle.actors ?? []).map((a) => [a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8)]),
+      (bundle.actors ?? []).map((a) => [a.id, a.fullName?.trim() || a.email || '']),
     )
     const man = bundle.man
     const courierLabel =
@@ -1631,7 +1665,7 @@ export class OrdersService {
       callbackAt: a.callbackAt ? toIso(a.callbackAt) : null,
       nextStatus: a.nextStatus as OrderStatus | null,
       agentUserId: a.agentUserId,
-      agentName: actorName.get(a.agentUserId) ?? a.agentUserId.slice(0, 8),
+      agentName: actorName.get(a.agentUserId) || '',
       handleTimeMs: a.handleTimeMs ?? null,
       createdAt: toIso(a.createdAt),
     }))
@@ -1695,6 +1729,21 @@ export class OrdersService {
       ),
     ]
 
+    const originOrder = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId, ...liveOrderWhere() },
+      select: {
+        id: true,
+        source: true,
+        isLead: true,
+        leadImportBatchId: true,
+        createdAt: true,
+        boutique: { select: { name: true } },
+        connection: { select: { name: true, provider: true } },
+        leadImportBatch: { select: { id: true, label: true, createdBy: true, createdAt: true } },
+      },
+    })
+    const origin = originOrder ? ((await originsForOrders(this.prisma, [originOrder])).get(orderId) ?? null) : null
+
     const merged = buildOrderTimelineItems({
       statusHistory: statusHistoryOut,
       confirmationAttempts: attempts.map((a) => ({
@@ -1724,6 +1773,29 @@ export class OrdersService {
       activityNotes,
       activityStatus,
     })
+
+    if (origin && (origin.kind === 'lead' || origin.kind === 'manual')) {
+      const created = merged.find((item) => item.kind === 'status_change' && !item.fromStatus)
+      if (created) {
+        const name = origin.actorName ?? ''
+        if (origin.kind === 'lead') {
+          created.summaryKey = 'orderDrawer.timeline.originLead'
+          created.summaryParams = {
+            name,
+            campaign: origin.campaignLabel ?? '',
+            when: origin.at,
+          }
+          created.fallback = name
+            ? `Lead importé par ${name} · campagne « ${origin.campaignLabel ?? ''} »`
+            : `Lead importé · campagne « ${origin.campaignLabel ?? ''} »`
+        } else {
+          created.summaryKey = 'orderDrawer.timeline.originManual'
+          created.summaryParams = { name, when: origin.at }
+          created.fallback = name ? `Créée par ${name}` : 'Créée'
+        }
+        created.actorName = origin.actorName
+      }
+    }
 
     const counts = countTimelineFilters(merged)
     const filter = opts.filter ?? 'all'

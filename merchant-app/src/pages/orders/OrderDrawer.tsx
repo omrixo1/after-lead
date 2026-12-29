@@ -51,7 +51,9 @@ import {
   moneyLabel,
   UI_TO_API_STATUS,
   type OrderDetail,
+  type OrderListItem,
 } from '@/lib/orders-api'
+import { formatOrderOriginLine, formatOriginWhen } from '@/lib/order-origin'
 import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
 import { queryKeys } from '@/lib/query-keys'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
@@ -107,6 +109,7 @@ export type OrderDrawerRow = {
   sourceRaw?: string | null
   isLead?: boolean
   leadCampaign?: string | null
+  origin?: OrderListItem['origin']
   channelName?: string | null
   boutiqueName?: string | null
   externalChangedAt?: string | null
@@ -759,6 +762,10 @@ export function OrderDrawer({
       .slice(0, 3)
   }, [detail, t])
 
+  const origin = detail?.origin ?? order?.origin ?? null
+  const originLine = formatOrderOriginLine(origin, t, locale)
+  const showOriginLine = origin?.kind === 'lead' || origin?.kind === 'manual'
+
   const metaShop =
     order?.boutiqueName ||
     order?.channelName ||
@@ -932,6 +939,27 @@ export function OrderDrawer({
                 <span className="inline-block size-2 rounded-full bg-[#46a31c]" aria-hidden />
                 {order.isLead ? <span>{t('leads.badge', { campaign: order.leadCampaign || '—' })}</span> : null}
                 {metaShop ? <span>{metaShop}</span> : null}
+                {showOriginLine && originLine ? (
+                  <>
+                    <span className="size-0.5 rounded-full bg-content-secondary" aria-hidden />
+                    {origin?.kind === 'lead' && origin.campaignId ? (
+                      <span>
+                        {t('orders.origin.leadPrefix', {
+                          name: origin.actorName?.trim() || t('orders.deletedMember'),
+                        })}{' '}
+                        <Link
+                          to={`/app/orders?leadImportBatchId=${encodeURIComponent(origin.campaignId)}&leadCampaign=${encodeURIComponent(origin.campaignLabel ?? '')}`}
+                          className="underline"
+                        >
+                          {t('orders.origin.campaign', { campaign: origin.campaignLabel?.trim() || '—' })}
+                        </Link>
+                        {` · ${formatOriginWhen(origin.at, locale)}`}
+                      </span>
+                    ) : (
+                      <span>{originLine}</span>
+                    )}
+                  </>
+                ) : null}
                 {order.date ? (
                   <>
                     <span className="size-0.5 rounded-full bg-content-secondary" aria-hidden />

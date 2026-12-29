@@ -44,6 +44,7 @@ export function claimableBaseExclusionsSql(opts?: { requireBoutiqueJoin?: boolea
         AND o."needsReviewAt" IS NULL
         AND o.status <> 'UNREACHABLE'::"OrderStatus"
         AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
+        AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
         ${boutique}`
 }
 
@@ -83,7 +84,10 @@ export function claimableBaseWhere(): Prisma.OrderWhereInput {
   return {
     unreachableAt: null,
     needsReviewAt: null,
-    NOT: { tags: { has: 'confirmation:shipper' } },
+    AND: [
+      { NOT: { tags: { has: 'confirmation:shipper' } } },
+      { NOT: { tags: { has: 'import_cancelled' } } },
+    ],
     OR: [{ boutiqueId: null }, { boutique: { confirmationBy: { not: 'PROVIDER' } } }],
   }
 }

@@ -764,6 +764,7 @@ export class ConfirmationClaimService {
         AND o.status <> 'UNREACHABLE'::"OrderStatus"
         AND ${this.statusDueSql}
         AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
+        AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
         AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
         AND NOT EXISTS (
           SELECT 1 FROM "ConfirmationLock" cl
@@ -905,6 +906,7 @@ export class ConfirmationClaimService {
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND ${this.statusDueSql}
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
               AND (o."confirmedAt" IS NULL OR ${this.recallTaskSql})
               AND NOT EXISTS (
@@ -1131,6 +1133,7 @@ export class ConfirmationClaimService {
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND ${this.statusDueSql}
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
               AND (o."confirmedAt" IS NULL OR ${this.recallTaskSql})
               AND NOT EXISTS (

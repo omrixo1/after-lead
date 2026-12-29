@@ -402,10 +402,24 @@ function EventSentence({ item }: { item: ActivityTimelineItem }) {
   const key = item.summaryKey as MessageKey
   let sentence: string
   try {
+    const params = Object.fromEntries(
+      Object.entries(item.summaryParams).map(([k, v]) => [k, v == null ? '' : String(v)]),
+    )
+    if (
+      (key === 'orderDrawer.timeline.originLead' || key === 'orderDrawer.timeline.originManual') &&
+      !params.name
+    ) {
+      params.name = t('orders.deletedMember')
+    }
+    if (
+      (key === 'orderDrawer.timeline.originLead' || key === 'orderDrawer.timeline.originManual') &&
+      params.when
+    ) {
+      const d = new Date(params.when)
+      if (!Number.isNaN(d.getTime())) params.when = formatAppDateTimeAt(d)
+    }
     sentence = t(key, {
-      ...Object.fromEntries(
-        Object.entries(item.summaryParams).map(([k, v]) => [k, v == null ? '' : String(v)]),
-      ),
+      ...params,
       count: count ?? 1,
     })
     if (

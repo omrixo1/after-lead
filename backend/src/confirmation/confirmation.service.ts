@@ -659,6 +659,7 @@ export class ConfirmationService {
               AND o."callbackAt" IS NOT NULL
               AND o."callbackAt" > ${now}
               AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               ${storeCond}
             ORDER BY o."callbackAt" ASC
             LIMIT 1
@@ -671,6 +672,7 @@ export class ConfirmationService {
               AND o."callbackAt" IS NOT NULL
               AND o."callbackAt" > ${now}
               AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               ${storeCond}
             ORDER BY o."callbackAt" ASC
             LIMIT 1
@@ -684,6 +686,7 @@ export class ConfirmationService {
                 OR (o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${now}
                     AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus"))
               )
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               ${storeCond}
           ) AS "callbacksOverdue",
           (
@@ -695,6 +698,7 @@ export class ConfirmationService {
               AND o."callbackAt" > ${now}
               AND o."callbackAt" <= ${hourAhead}
               AND o.status IN ('PENDING'::"OrderStatus", 'POSTPONED'::"OrderStatus")
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               ${storeCond}
           ) AS "callbacksDueNextHour"
       `,
@@ -4508,6 +4512,8 @@ export class ConfirmationService {
       { unreachableAt: null },
       { needsReviewAt: null },
       { NOT: { tags: { has: 'confirmation:shipper' } } },
+      { NOT: { tags: { has: 'import_cancelled' } } },
+      { NOT: { tags: { has: 'import_cancelled' } } },
       {
         OR: [
           { boutiqueId: null },

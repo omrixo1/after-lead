@@ -53,7 +53,7 @@ export class LeadImportController {
   async list(@Req() req: AuthedRequest) {
     this.leads.assertManager(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.leads.listBatches(tenantId)
+    return this.leads.listBatches(tenantId, { userId: req.user.sub, role: req.user.membershipRole })
   }
 
   @RequirePermission('orders.manage', 'analytics.view')
@@ -70,7 +70,7 @@ export class LeadImportController {
   async get(@Req() req: AuthedRequest, @Param('id') id: string) {
     this.leads.assertManager(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.leads.getBatch(tenantId, id)
+    return this.leads.getBatch(tenantId, id, { userId: req.user.sub, role: req.user.membershipRole })
   }
 
   @RequirePermission('orders.manage')
@@ -84,8 +84,14 @@ export class LeadImportController {
   @RequirePermission('orders.manage')
   @Post(':id/cancel')
   async cancel(@Req() req: AuthedRequest, @Param('id') id: string) {
-    this.leads.assertManager(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.leads.cancelUntouched(tenantId, req.user.sub, id)
+    return this.leads.cancelUntouched(tenantId, req.user.sub, id, req.user.membershipRole)
+  }
+
+  @RequirePermission('orders.manage')
+  @Post(':id/restore')
+  async restore(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.leads.restoreCancelled(tenantId, req.user.sub, id, req.user.membershipRole)
   }
 }

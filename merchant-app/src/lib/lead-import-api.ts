@@ -76,22 +76,40 @@ export function startLeadImport(
   })
 }
 
+export type LeadImportBatchRow = {
+  id: string
+  label: string
+  createdAt: string
+  createdBy: string
+  createdByName: string | null
+  created: number
+  called: number
+  untouched: number
+  cancelled: number
+  restorable: number
+  canUndo: boolean
+  canRestore: boolean
+  counts: LeadBatchCounts
+}
+
 export function fetchLeadImportBatch(token: string, id: string) {
-  return apiFetch<{ id: string; label: string; createdAt: string; counts: LeadBatchCounts }>(
-    `/orders/lead-imports/${id}`,
-    { token },
-  )
+  return apiFetch<LeadImportBatchRow>(`/orders/lead-imports/${id}`, { token })
 }
 
 export function fetchLeadImportBatches(token: string) {
-  return apiFetch<Array<{ id: string; label: string; createdAt: string; counts: LeadBatchCounts }>>(
-    '/orders/lead-imports',
-    { token },
-  )
+  return apiFetch<LeadImportBatchRow[]>('/orders/lead-imports', { token })
 }
 
 export function cancelLeadImport(token: string, id: string) {
   return apiFetch<{ removed: number; kept: number }>(`/orders/lead-imports/${id}/cancel`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export function restoreLeadImport(token: string, id: string) {
+  return apiFetch<{ restored: number }>(`/orders/lead-imports/${id}/restore`, {
     token,
     method: 'POST',
     body: JSON.stringify({}),

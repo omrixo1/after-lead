@@ -310,6 +310,16 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Cancel is only available for 10 minutes',
     ar: 'لم يعد الإلغاء ممكناً بعد 10 دقائق',
   },
+  'leads.undoForbidden': {
+    fr: 'Seul l’auteur de l’import, le propriétaire ou un administrateur peut annuler cet import',
+    en: 'Only the person who ran the import, the owner, or an administrator can undo this import',
+    ar: 'فقط من نفّذ الاستيراد أو المالك أو المسؤول يمكنه التراجع عن هذا الاستيراد',
+  },
+  'leads.restoreExpired': {
+    fr: 'La restauration n’est plus possible après 7 jours',
+    en: 'Restore is only available for 7 days',
+    ar: 'لم تعد الاستعادة ممكنة بعد 7 أيام',
+  },
   'leads.noErrorsToRetry': {
     fr: 'Aucune erreur à réessayer',
     en: 'No errors to retry',

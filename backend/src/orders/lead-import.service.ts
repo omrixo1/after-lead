@@ -32,6 +32,16 @@ import {
 } from './lead-import-classify'
 import { LEAD_QUEUE_PRIORITY, type LeadQueuePriority } from './lead-import-kpi'
 import { isUntouchedLead } from './lead-import-untouched'
+import {
+  IMPORT_CANCELLED_TAG,
+  LEAD_IMPORT_RESTORE_MS,
+  importCancelOf,
+  isImportCancelled,
+  liveOrderWhere,
+  withImportCancel,
+  withoutImportCancel,
+} from './order-live'
+import { memberDisplayName } from './order-origin'
 
 export const LEAD_IMPORT_CHUNK = 100
 export const LEAD_IMPORT_CANCEL_MS = 10 * 60 * 1000
@@ -151,7 +161,11 @@ export class LeadImportService {
     return { id: batch.id, counts: this.publicCounts(batchCounts) }
   }
 
-  async getBatch(tenantId: string, id: string) {
+  async getBatch(
+    tenantId: string,
+    id: string,
+    actor?: { userId: string; role: MembershipRole | string | null | undefined },
+  ) {
     const batch = await this.prisma.leadImportBatch.findFirst({
       where: { id, tenantId },
       include: { boutique: { select: { id: true, name: true } } },
@@ -163,17 +177,21 @@ export class LeadImportService {
         this.logger.error(`lead import resume ${batch.id}: ${err instanceof Error ? err.message : String(err)}`)
       })
     }
-    return { ...batch, counts: this.publicCounts(counts) }
+    const [enriched] = await this.enrichBatches(tenantId, [batch], actor)
+    return enriched
   }
 
-  async listBatches(tenantId: string) {
+  async listBatches(
+    tenantId: string,
+    actor?: { userId: string; role: MembershipRole | string | null | undefined },
+  ) {
     const rows = await this.prisma.leadImportBatch.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: { boutique: { select: { id: true, name: true } } },
     })
-    return rows.map((row) => ({ ...row, counts: this.publicCounts((row.counts ?? {}) as BatchCounts) }))
+    return this.enrichBatches(tenantId, rows, actor)
   }
 
   async retryErrors(tenantId: string, actorUserId: string, batchId: string) {
@@ -212,13 +230,27 @@ export class LeadImportService {
     return { id: batchId, counts: this.publicCounts(next) }
   }
 
-  async cancelUntouched(tenantId: string, actorUserId: string, batchId: string) {
-    const batch = await this.getBatch(tenantId, batchId)
-    if (Date.now() - new Date(batch.createdAt).getTime() > LEAD_IMPORT_CANCEL_MS) {
-      throw new BadRequestException(apiMessage('leads.cancelExpired'))
-    }
+  assertCanUndo(
+    role: MembershipRole | string | null | undefined,
+    actorUserId: string,
+    createdBy: string,
+  ) {
+    if (role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN) return
+    if (actorUserId && actorUserId === createdBy) return
+    throw new ForbiddenException(apiMessage('leads.undoForbidden'))
+  }
+
+  async cancelUntouched(
+    tenantId: string,
+    actorUserId: string,
+    batchId: string,
+    role?: MembershipRole | string | null,
+  ) {
+    const batch = await this.prisma.leadImportBatch.findFirst({ where: { id: batchId, tenantId } })
+    if (!batch) throw new NotFoundException(apiMessage('leads.batchNotFound'))
+    this.assertCanUndo(role, actorUserId, batch.createdBy)
     const orders = await this.prisma.order.findMany({
-      where: { tenantId, leadImportBatchId: batchId, isLead: true },
+      where: { tenantId, leadImportBatchId: batchId, isLead: true, ...liveOrderWhere() },
       select: {
         id: true,
         status: true,
@@ -231,13 +263,24 @@ export class LeadImportService {
         shippingGov: true,
         lines: true,
         raw: true,
+        tags: true,
         _count: { select: { confirmationAttempts: true } },
       },
     })
     const removable = orders.filter((o) => isUntouchedLead(o, o._count.confirmationAttempts))
+    const now = new Date()
     if (removable.length) {
-      await this.prisma.order.deleteMany({ where: { tenantId, id: { in: removable.map((o) => o.id) } } })
+      await this.prisma.$interactiveTransaction(async (tx) => {
+        for (const o of removable) {
+          const tags = o.tags.includes(IMPORT_CANCELLED_TAG) ? o.tags : [...o.tags, IMPORT_CANCELLED_TAG]
+          await tx.order.update({
+            where: { id: o.id },
+            data: { tags, raw: withImportCancel(o.raw, now) },
+          })
+        }
+      })
       for (const o of removable) this.ordersEvents.notifyDeleted(tenantId, o.id)
+      this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'eligible' })
     }
     const prev = (batch.counts ?? {}) as BatchCounts
     const next: BatchCounts = {
@@ -256,10 +299,76 @@ export class LeadImportService {
       entityType: 'LeadImportBatch',
       entityId: batchId,
       entityRef: batch.label,
-      description: `Annulation import leads « ${batch.label} » : ${removable.length} lead(s) jamais appelé(s) ni modifié(s) supprimé(s)`,
+      description: `Annulation import leads « ${batch.label} » : ${removable.length} lead(s) jamais appelé(s) ni modifié(s) masqué(s)`,
       metadata: { removed: removable.length, kept: orders.length - removable.length },
     })
     return { removed: removable.length, kept: orders.length - removable.length }
+  }
+
+  async restoreCancelled(
+    tenantId: string,
+    actorUserId: string,
+    batchId: string,
+    role?: MembershipRole | string | null,
+  ) {
+    const batch = await this.prisma.leadImportBatch.findFirst({ where: { id: batchId, tenantId } })
+    if (!batch) throw new NotFoundException(apiMessage('leads.batchNotFound'))
+    this.assertCanUndo(role, actorUserId, batch.createdBy)
+    const hidden = await this.prisma.order.findMany({
+      where: { tenantId, leadImportBatchId: batchId, tags: { has: IMPORT_CANCELLED_TAG } },
+      select: { id: true, tags: true, raw: true },
+    })
+    const cutoff = Date.now() - LEAD_IMPORT_RESTORE_MS
+    const restorable = hidden.filter((o) => {
+      const meta = importCancelOf(o.raw)
+      const at = meta ? new Date(meta.at).getTime() : 0
+      return at >= cutoff
+    })
+    if (!restorable.length) throw new BadRequestException(apiMessage('leads.restoreExpired'))
+    await this.prisma.$interactiveTransaction(async (tx) => {
+      for (const o of restorable) {
+        await tx.order.update({
+          where: { id: o.id },
+          data: {
+            tags: o.tags.filter((tag) => tag !== IMPORT_CANCELLED_TAG),
+            raw: withoutImportCancel(o.raw),
+          },
+        })
+      }
+    })
+    this.ordersEvents.notifyCreatedMany(tenantId, restorable.length, { status: 'PENDING', isCod: true })
+    this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'created' })
+    await this.activity.record({
+      tenantId,
+      action: 'order.lead_import_restored',
+      actorUserId,
+      entityType: 'LeadImportBatch',
+      entityId: batchId,
+      entityRef: batch.label,
+      description: `Restauration import leads « ${batch.label} » : ${restorable.length} lead(s)`,
+      metadata: { restored: restorable.length },
+    })
+    return { restored: restorable.length }
+  }
+
+  async purgeExpiredCancelled(tenantId?: string) {
+    const cutoff = new Date(Date.now() - LEAD_IMPORT_RESTORE_MS)
+    const hidden = await this.prisma.order.findMany({
+      where: {
+        ...(tenantId ? { tenantId } : {}),
+        tags: { has: IMPORT_CANCELLED_TAG },
+      },
+      select: { id: true, tenantId: true, raw: true, updatedAt: true },
+      take: 5000,
+    })
+    const expired = hidden.filter((o) => {
+      const meta = importCancelOf(o.raw)
+      const at = meta ? new Date(meta.at) : o.updatedAt
+      return at < cutoff
+    })
+    if (!expired.length) return { purged: 0 }
+    await this.prisma.order.deleteMany({ where: { id: { in: expired.map((o) => o.id) } } })
+    return { purged: expired.length }
   }
 
   async report(tenantId: string, boutiqueIds?: string[] | null) {
@@ -275,7 +384,7 @@ export class LeadImportService {
     const ids = batches.map((b) => b.id)
     const orders = ids.length
       ? await this.prisma.order.findMany({
-          where: { tenantId, leadImportBatchId: { in: ids } },
+          where: { tenantId, leadImportBatchId: { in: ids }, ...liveOrderWhere() },
           select: {
             id: true,
             leadImportBatchId: true,
@@ -323,6 +432,89 @@ export class LeadImportService {
     }
   }
 
+  private async enrichBatches(
+    tenantId: string,
+    rows: Array<{
+      id: string
+      label: string
+      createdAt: Date
+      createdBy: string
+      boutiqueId: string
+      boutique: { id: string; name: string }
+      counts: Prisma.JsonValue
+    }>,
+    actor?: { userId: string; role: MembershipRole | string | null | undefined },
+  ) {
+    const ids = rows.map((r) => r.id)
+    const orders = ids.length
+      ? await this.prisma.order.findMany({
+          where: { tenantId, leadImportBatchId: { in: ids } },
+          select: {
+            id: true,
+            leadImportBatchId: true,
+            status: true,
+            attemptCount: true,
+            confirmedAt: true,
+            customerName: true,
+            internalNote: true,
+            shippingAddress: true,
+            shippingCity: true,
+            shippingGov: true,
+            lines: true,
+            raw: true,
+            tags: true,
+            _count: { select: { confirmationAttempts: true } },
+          },
+        })
+      : []
+    const creatorIds = [...new Set(rows.map((r) => r.createdBy).filter(Boolean))]
+    const creators = creatorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: creatorIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const creatorName = new Map(creators.map((u) => [u.id, memberDisplayName(u)]))
+    const byBatch = new Map<string, typeof orders>()
+    for (const o of orders) {
+      const key = o.leadImportBatchId!
+      const list = byBatch.get(key) ?? []
+      list.push(o)
+      byBatch.set(key, list)
+    }
+    const restoreCutoff = Date.now() - LEAD_IMPORT_RESTORE_MS
+    return rows.map((row) => {
+      const batchOrders = byBatch.get(row.id) ?? []
+      const live = batchOrders.filter((o) => !isImportCancelled(o.tags))
+      const hidden = batchOrders.filter((o) => isImportCancelled(o.tags))
+      const restorable = hidden.filter((o) => {
+        const meta = importCancelOf(o.raw)
+        const at = meta ? new Date(meta.at).getTime() : 0
+        return at >= restoreCutoff
+      })
+      const untouched = live.filter((o) => isUntouchedLead(o, o._count.confirmationAttempts)).length
+      const called = live.length - untouched
+      const canAct =
+        !actor ||
+        actor.role === MembershipRole.OWNER ||
+        actor.role === MembershipRole.TENANT_ADMIN ||
+        actor.userId === row.createdBy
+      return {
+        ...row,
+        createdAt: row.createdAt.toISOString(),
+        createdByName: creatorName.get(row.createdBy) ?? null,
+        created: live.length,
+        called,
+        untouched,
+        cancelled: hidden.length,
+        restorable: restorable.length,
+        canUndo: canAct && untouched > 0,
+        canRestore: canAct && restorable.length > 0,
+        counts: this.publicCounts((row.counts ?? {}) as BatchCounts),
+      }
+    })
+  }
+
   private publicCounts(counts: BatchCounts) {
     const { pendingRows: _pending, ...rest } = counts
     const imported = rest.imported ?? 0
@@ -367,6 +559,7 @@ export class LeadImportService {
       const existing = await this.prisma.order.findMany({
         where: {
           tenantId,
+          ...liveOrderWhere(),
           ...this.phoneLookupWhere(phones),
         },
         select: {
@@ -396,7 +589,7 @@ export class LeadImportService {
           tenantId,
           outcome: 'do_not_call',
           undoneAt: null,
-          order: this.phoneLookupWhere(phones),
+            order: { ...liveOrderWhere(), ...this.phoneLookupWhere(phones) },
         },
         select: { order: { select: { phoneNormalized: true, customerPhone: true } } },
       })
@@ -594,12 +787,14 @@ export class LeadImportService {
             tenantId: args.tenantId,
             leadImportBatchId: args.batchId,
             phoneNormalized: { in: phones },
+            ...liveOrderWhere(),
           },
           select: { phoneNormalized: true },
         }),
         tx.order.findMany({
           where: {
             tenantId: args.tenantId,
+            ...liveOrderWhere(),
             ...this.phoneLookupWhere(phones),
           },
           select: { phoneNormalized: true, customerPhone: true, status: true, createdAt: true },
@@ -609,7 +804,7 @@ export class LeadImportService {
             tenantId: args.tenantId,
             outcome: 'do_not_call',
             undoneAt: null,
-            order: this.phoneLookupWhere(phones),
+            order: { ...liveOrderWhere(), ...this.phoneLookupWhere(phones) },
           },
           select: { order: { select: { phoneNormalized: true } } },
         }),

@@ -109,6 +109,8 @@ import { CodCollectDialog } from '@/pages/orders/CodCollectDialog'
 import { DeleteOrderDialog } from '@/pages/orders/DeleteOrderDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
 import { ImportLeadsDialog } from '@/pages/orders/ImportLeadsDialog'
+import { LeadImportsRecent } from '@/pages/orders/LeadImportsRecent'
+import { formatOrderOriginLine } from '@/lib/order-origin'
 import { PostponeSheet } from '@/pages/orders/PostponeSheet'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
@@ -445,6 +447,7 @@ type OrderRow = {
   isFree?: boolean
   isLead?: boolean
   leadCampaign?: string | null
+  origin?: OrderListItem['origin']
   freeReason?: string | null
   unreleasedReason?: 'address' | 'carrier' | 'stock' | null
   releasedToWarehouseAt?: string | null
@@ -906,10 +909,12 @@ function resolveChannelKind(item: {
   return resolveOrderChannelKind(item)
 }
 
-function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
-  const { t } = useI18n()
+function ChannelMark({ kind, origin }: { kind?: OrderRow['channelKind']; origin?: OrderRow['origin'] }) {
+  const { t, locale } = useI18n()
+  const originTitle = formatOrderOriginLine(origin, t, locale)
   const title =
-    kind === 'shopify'
+    originTitle ||
+    (kind === 'shopify'
       ? 'Shopify'
       : kind === 'woocommerce'
         ? 'WooCommerce'
@@ -917,7 +922,7 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
           ? 'POS'
           : kind === 'manual'
             ? t('orders.source.manual')
-            : t('orders.filterChannel')
+            : t('orders.filterChannel'))
   if (kind === 'shopify') {
     return (
       <span title={title} className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden>
@@ -1057,6 +1062,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     isFree: Boolean(item.isFree),
     isLead: Boolean(item.isLead),
     leadCampaign: item.leadCampaign ?? null,
+    origin: item.origin ?? null,
     freeReason: item.freeReason ?? null,
     unreleasedReason: item.unreleasedReason ?? null,
     releasedToWarehouseAt: item.releasedToWarehouseAt ?? null,
@@ -1482,7 +1488,7 @@ const OrderListRow = memo(function OrderListRow({
             <OrderClientCell
               name={order.customer}
               orderNumber={env.showRef ? undefined : order.id}
-              channel={env.showRef ? undefined : <ChannelMark kind={order.channelKind} />}
+              channel={env.showRef ? undefined : <ChannelMark kind={order.channelKind} origin={order.origin} />}
               phone={env.phoneUnderClient ? order.phone || undefined : undefined}
               className={cn(groupKey && 'ps-6')}
               onOpen={() => api.openOrderDrawer(order.internalId)}
@@ -1490,7 +1496,7 @@ const OrderListRow = memo(function OrderListRow({
           ) : col.id === 'ref' ? (
             <OrderRefCell
               id={order.id}
-              channel={<ChannelMark kind={order.channelKind} />}
+              channel={<ChannelMark kind={order.channelKind} origin={order.origin} />}
               onOpen={() => api.openOrderDrawer(order.internalId)}
             />
           ) : col.id === 'phone' ? (
@@ -5615,6 +5621,8 @@ export function OrdersRichPage() {
         />
       </OrdersHeaderActions>
 
+      {canManageTeam(user) ? <LeadImportsRecent token={token} onChanged={() => void loadOrders()} /> : null}
+
       <SurfaceCard
         className={cn(
           'relative flex flex-col overflow-visible p-0 shadow-card',
@@ -7517,6 +7525,7 @@ export function OrdersRichPage() {
                 sourceRaw: openOrder.sourceRaw,
                 isLead: openOrder.isLead,
                 leadCampaign: openOrder.leadCampaign,
+                origin: openOrder.origin,
                 channelName: openOrder.channelName,
                 boutiqueName: openOrder.boutiqueName,
                 isCod: openOrder.isCod,

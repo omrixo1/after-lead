@@ -26,6 +26,7 @@ import {
   unprocessedLeadPredSql,
   type KpiOrderSource,
 } from '../orders/lead-import-kpi'
+import { liveOrderSql, liveOrderWhere } from '../orders/order-live'
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
 export type AttentionCounts = {
@@ -603,7 +604,7 @@ export class DashboardService {
     tenantId: string,
     f: DashboardFilters,
   ): Prisma.OrderWhereInput {
-    const where: Prisma.OrderWhereInput = { tenantId }
+    const where: Prisma.OrderWhereInput = { tenantId, ...liveOrderWhere() }
     if (f.connectionId) where.connectionId = f.connectionId
     if (f.boutiqueIds) where.boutiqueId = { in: f.boutiqueIds }
     if (f.provider) {
@@ -641,6 +642,7 @@ export class DashboardService {
       )
     }
     parts.push(orderSourceSql(f.orderSource, alias))
+    parts.push(liveOrderSql(alias))
     return parts.length > 0 ? Prisma.join(parts, ' ') : Prisma.empty
   }
 
@@ -706,6 +708,7 @@ export class DashboardService {
       ? Prisma.sql`, extra AS (
           SELECT ${orderCols} FROM "Order" o
           WHERE o."tenantId" = ${tenantId}
+            ${liveOrderSql('o')}
             AND o."id" IN (SELECT "orderId" FROM hist WHERE "toStatus" IN ${actionIn})
         )`
       : Prisma.empty

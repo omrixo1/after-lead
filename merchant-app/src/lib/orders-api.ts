@@ -63,6 +63,14 @@ export type OrderListItem = {
   isFree?: boolean
   isLead?: boolean
   leadCampaign?: string | null
+  origin?: {
+    kind: 'lead' | 'manual' | 'shopify' | 'channel'
+    actorName: string | null
+    campaignId: string | null
+    campaignLabel: string | null
+    at: string
+    shopName: string | null
+  } | null
   freeReason?: string | null
   customerShippingWaived?: boolean
   confirmedAtCreation?: boolean

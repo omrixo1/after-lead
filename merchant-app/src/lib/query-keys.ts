@@ -68,6 +68,7 @@ export const queryKeys = {
     all: (scope: QueryScope) => ['orders', ...scopePrefix(scope)] as const,
     list: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['orders', ...scopePrefix(scope), 'list', filters] as const,
+    leadImports: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'leadImports'] as const,
     counts: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['orders', ...scopePrefix(scope), 'counts', filters] as const,
     detail: (scope: QueryScope, id: string) =>
