@@ -7581,34 +7581,66 @@ export function OrdersRichPage() {
         drawerInternalNote={drawerInternalNote}
         onNotesChange={setDrawerNotes}
         onInternalNoteChange={setDrawerInternalNote}
-        onNotesBlur={() => {
+        onNotesBlur={async (next) => {
           if (!openOrder) return
+          const value = (next ?? drawerNotes).trim()
+          const prev = openOrder.notes ?? ''
+          setDrawerNotes(value)
           setOrders((current) =>
             current.map((item) =>
               item.internalId === openOrder.internalId
-                ? { ...item, notes: drawerNotes }
+                ? { ...item, notes: value }
                 : item,
             ),
           )
-          if (token && openOrder) {
-            void patchOrderLabel(token, openOrder.internalId, {
-              deliveryNote: drawerNotes || null,
-            }).catch(() => undefined)
+          if (!token) return
+          try {
+            const res = await patchOrderLabel(token, openOrder.internalId, {
+              deliveryNote: value || null,
+            })
+            setDetail((d) => (d ? { ...d, ...res, courierNoteSync: res.courierNoteSync ?? null } : res))
+          } catch (err) {
+            setDrawerNotes(prev)
+            setOrders((current) =>
+              current.map((item) =>
+                item.internalId === openOrder.internalId
+                  ? { ...item, notes: prev }
+                  : item,
+              ),
+            )
+            toast.error(t('orderDrawer.notesSaveError'))
+            throw err
           }
         }}
-        onInternalNoteBlur={() => {
+        onInternalNoteBlur={async (next) => {
           if (!openOrder) return
+          const value = (next ?? drawerInternalNote).trim()
+          const prev = openOrder.internalNote ?? ''
+          setDrawerInternalNote(value)
           setOrders((current) =>
             current.map((item) =>
               item.internalId === openOrder.internalId
-                ? { ...item, internalNote: drawerInternalNote }
+                ? { ...item, internalNote: value }
                 : item,
             ),
           )
-          if (token && openOrder) {
-            void patchOrderLabel(token, openOrder.internalId, {
-              internalNote: drawerInternalNote || null,
-            }).catch(() => undefined)
+          if (!token) return
+          try {
+            const res = await patchOrderLabel(token, openOrder.internalId, {
+              internalNote: value || null,
+            })
+            setDetail((d) => (d ? { ...d, ...res } : res))
+          } catch (err) {
+            setDrawerInternalNote(prev)
+            setOrders((current) =>
+              current.map((item) =>
+                item.internalId === openOrder.internalId
+                  ? { ...item, internalNote: prev }
+                  : item,
+              ),
+            )
+            toast.error(t('orderDrawer.notesSaveError'))
+            throw err
           }
         }}
         onPackageOpenChange={(checked) => {

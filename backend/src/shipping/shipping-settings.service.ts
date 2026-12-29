@@ -11,6 +11,8 @@ import {
   Prisma,
 } from '@prisma/client'
 
+import { courierNoteChipsFromAppearance, sanitizeCourierNoteChips } from '@afterlead/shared'
+
 import { apiMessage } from '../common/api-text'
 import { SCHEDULE_LEAD_DAYS_DEFAULT, SCHEDULE_LEAD_DAYS_MAX, clampLeadDays } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
@@ -42,6 +44,8 @@ export type ShippingSettingsView = {
   verifyLabelsByScan: boolean
   /** « Livrer plus tard »: release to Préparation X day(s) before the delivery date (0–7, default 1). */
   scheduledPrepLeadDays: number
+  /** Quick chips under « Note livreur » (Réglages › Livraison). */
+  courierNoteChips: string[]
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -61,7 +65,15 @@ export class ShippingSettingsService {
         data: { tenantId, updatedAt: new Date() },
       })
     }
-    return this.toView(row)
+    return this.toView(row, await this.chipsOf(tenantId))
+  }
+
+  private async chipsOf(tenantId: string): Promise<string[]> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { appearanceDefaults: true },
+    })
+    return courierNoteChipsFromAppearance(tenant?.appearanceDefaults)
   }
 
   async patchSettings(
@@ -150,6 +162,22 @@ export class ShippingSettingsService {
       data.scheduledPrepLeadDays = n
     }
 
+    if (patch.courierNoteChips !== undefined) {
+      const chips = sanitizeCourierNoteChips(patch.courierNoteChips, false)
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { appearanceDefaults: true },
+      })
+      const prev =
+        tenant?.appearanceDefaults && typeof tenant.appearanceDefaults === 'object' && !Array.isArray(tenant.appearanceDefaults)
+          ? (tenant.appearanceDefaults as Record<string, unknown>)
+          : {}
+      await this.prisma.tenant.update({
+        where: { id: tenantId },
+        data: { appearanceDefaults: { ...prev, courierNoteChips: chips } as Prisma.InputJsonValue },
+      })
+    }
+
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
       create: {
@@ -187,7 +215,7 @@ export class ShippingSettingsService {
         data: { isDefault: true },
       })
     }
-    return this.toView(row)
+    return this.toView(row, await this.chipsOf(tenantId))
   }
 
   computePickupDate(cutoffHm: string, now = new Date()): Date {
@@ -220,7 +248,7 @@ export class ShippingSettingsService {
     lotsAllowManualAttachForAgents?: boolean
     verifyLabelsByScan?: boolean
     scheduledPrepLeadDays?: number
-  }): ShippingSettingsView {
+  }, chips: string[]): ShippingSettingsView {
     const threshold =
       row.costDiscrepancyThresholdTnd != null
         ? Number(row.costDiscrepancyThresholdTnd)
@@ -244,6 +272,7 @@ export class ShippingSettingsService {
       lotsAllowManualAttachForAgents: row.lotsAllowManualAttachForAgents === true,
       verifyLabelsByScan: row.verifyLabelsByScan !== false,
       scheduledPrepLeadDays: clampLeadDays(row.scheduledPrepLeadDays ?? SCHEDULE_LEAD_DAYS_DEFAULT),
+      courierNoteChips: chips,
     }
   }
 }

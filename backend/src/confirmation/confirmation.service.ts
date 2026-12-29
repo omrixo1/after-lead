@@ -51,7 +51,9 @@ import {
   reapplyChannelDiscount,
   totalLineDiscount,
   computeOffer,
+  INTIGO_COURIER_NOTE_MAX,
 } from '@afterlead/shared'
+import { syncCourierNoteToCarrier, type CourierNoteSync } from '../orders/courier-note-sync'
 import { OffersService } from '../inventory/offers.service'
 import { StockService } from '../inventory/stock.service'
 import { KitCandidatesService } from '../inventory/kit-candidates.service'
@@ -3284,6 +3286,11 @@ export class ConfirmationService {
         deliveryNote: true,
         internalNote: true,
         packageOpen: true,
+        trackingNumber: true,
+        carrier: true,
+        deliveryNotBefore: true,
+        externalNumber: true,
+        labelPrintedAt: true,
       },
     })
     if (!existing) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
@@ -3333,8 +3340,12 @@ export class ConfirmationService {
     if (body.shippingNotes != null) data.shippingNotes = body.shippingNotes.trim() || null
     if (body.deliveryNote !== undefined) {
       const next = body.deliveryNote?.trim() || null
+      if (next && next.length > INTIGO_COURIER_NOTE_MAX) {
+        throw new BadRequestException(apiMessage('common.invalid', { field: 'deliveryNote' }))
+      }
       if ((existing.deliveryNote?.trim() || null) !== next) {
         data.deliveryNote = next
+        if (existing.labelPrintedAt) data.labelVersion = { increment: 1 }
         historyReasons.push(
           next
             ? `Remarque livreur : ${next.slice(0, 120)}`
@@ -3527,7 +3538,22 @@ export class ConfirmationService {
         )
       })
     }
-    return this.orderCard(tenantId, orderId, agentUserId)
+    let courierNoteSync: CourierNoteSync = null
+    if (data.deliveryNote !== undefined) {
+      courierNoteSync = await syncCourierNoteToCarrier({
+        moduleRef: this.moduleRef,
+        tenantId,
+        orderId,
+        actorUserId: agentUserId,
+        trackingNumber: existing.trackingNumber,
+        carrierKey: existing.carrier,
+        deliveryNote: body.deliveryNote?.trim() || null,
+        deliveryNotBefore: existing.deliveryNotBefore,
+        externalNumber: existing.externalNumber,
+      })
+    }
+    const card = await this.orderCard(tenantId, orderId, agentUserId)
+    return courierNoteSync ? { ...card, courierNoteSync } : card
   }
 
   /** « 2 unités (39,920 TND) » for history lines. */
@@ -4042,6 +4068,9 @@ export class ConfirmationService {
           shippingNotes: order.shippingNotes,
           deliveryNote: order.deliveryNote?.trim() || order.shippingNotes?.trim() || null,
           internalNote: order.internalNote ?? null,
+          trackingNumber: order.trackingNumber ?? null,
+          carrier: order.carrier ?? null,
+          carrierStatusRaw: order.carrierStatusRaw ?? null,
           packageOpen: order.packageOpen ?? null,
           promoCode: order.promoCode,
           currency: order.currency,
@@ -4308,6 +4337,9 @@ export class ConfirmationService {
         shippingNotes: order.shippingNotes,
         deliveryNote: order.deliveryNote?.trim() || order.shippingNotes?.trim() || null,
         internalNote: order.internalNote ?? null,
+        trackingNumber: order.trackingNumber ?? null,
+        carrier: order.carrier ?? null,
+        carrierStatusRaw: order.carrierStatusRaw ?? null,
         packageOpen: order.packageOpen ?? null,
         promoCode: order.promoCode,
         currency: order.currency,

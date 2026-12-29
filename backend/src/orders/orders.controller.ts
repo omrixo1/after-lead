@@ -479,7 +479,7 @@ export class OrdersController {
   }
 
   /** Remarque livreur / note interne / ouverture colis. */
-@RequirePermission('orders.manage')
+@RequirePermission('orders.manage', 'orders.view', 'orders.view_assigned', 'confirmation.act')
   @Patch(':id/label')
   async patchLabel(
     @Req() req: AuthedRequest,

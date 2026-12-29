@@ -59,6 +59,7 @@ function orderRow(overrides: Record<string, unknown> = {}) {
     shippingCity: 'La Marsa',
     shippingGov: 'Tunis',
     deliveryNote: 'Appeler avant de passer',
+    internalNote: 'SECRET_INTERNAL_NOTE',
     packageOpen: true,
     total: 129.5,
     shippingFee: 7,
@@ -230,6 +231,8 @@ describe('Intigo construction de colis', () => {
     expect(item.description).toContain('#1042')
     expect(item.additional_info).toContain('#1042')
     expect(item.additional_info).toContain('Appeler avant de passer')
+    expect(JSON.stringify(item)).not.toContain('SECRET_INTERNAL_NOTE')
+    expect(item.additional_info!.length).toBeLessThanOrEqual(500)
     expect(item.cid!.length).toBeLessThanOrEqual(50)
   })
 

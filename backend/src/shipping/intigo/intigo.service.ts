@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
-import { carrierAddressLine } from '@afterlead/shared'
+import { carrierAddressLine, INTIGO_COURIER_NOTE_MAX } from '@afterlead/shared'
 import { courierRemark } from '../../orders/scheduled-delivery'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
@@ -819,7 +819,7 @@ export class IntigoService {
       price: Math.round(cod * 1000) / 1000,
       package_size: settings.packageSize,
       description,
-      ...(additional ? { additional_info: additional.slice(0, 500) } : {}),
+      ...(additional ? { additional_info: additional.slice(0, INTIGO_COURIER_NOTE_MAX) } : {}),
       can_open: order.packageOpen ?? true,
       ...(pickupIndex != null ? { pickup_index: pickupIndex } : {}),
       cid: intigoCidForOrder(order.id),

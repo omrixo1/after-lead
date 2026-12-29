@@ -21,6 +21,7 @@ import {
   orderDiscountLabel,
   resolveOrderDiscount,
   sanitizeStageNameI18n,
+  INTIGO_COURIER_NOTE_MAX,
 } from '@afterlead/shared'
 import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, OrderCancelReason, OrderStatus, Prisma } from '@prisma/client'
@@ -45,6 +46,7 @@ import {
   parseShippingFeeWaiveReason,
   shippingFeeHistoryFields,
 } from './customer-shipping-fee'
+import { syncCourierNoteToCarrier, type CourierNoteSync } from './courier-note-sync'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
@@ -2900,6 +2902,11 @@ export class OrdersService {
         internalNote: true,
         shippingNotes: true,
         packageOpen: true,
+        trackingNumber: true,
+        carrier: true,
+        deliveryNotBefore: true,
+        externalNumber: true,
+        labelPrintedAt: true,
       },
     })
     if (!order) throw new NotFoundException('Commande introuvable')
@@ -2926,9 +2933,13 @@ export class OrdersService {
           ? body.shippingNotes?.trim() || null
           : undefined
     if (nextDelivery !== undefined) {
+      if (nextDelivery && nextDelivery.length > INTIGO_COURIER_NOTE_MAX) {
+        throw new BadRequestException(apiMessage('common.invalid', { field: 'deliveryNote' }))
+      }
       const prev = order.deliveryNote?.trim() || order.shippingNotes?.trim() || null
       if (prev !== nextDelivery) {
         data.deliveryNote = nextDelivery
+        if (order.labelPrintedAt) data.labelVersion = { increment: 1 }
         historyReasons.push(
           nextDelivery
             ? `Remarque livreur : ${nextDelivery.slice(0, 120)}`
@@ -2982,7 +2993,22 @@ export class OrdersService {
           })
         }
     })
-    return this.getById(tenantId, orderId)
+    let courierNoteSync: CourierNoteSync = null
+    if (nextDelivery !== undefined) {
+      courierNoteSync = await syncCourierNoteToCarrier({
+        moduleRef: this.moduleRef,
+        tenantId,
+        orderId,
+        actorUserId,
+        trackingNumber: order.trackingNumber,
+        carrierKey: order.carrier,
+        deliveryNote: nextDelivery,
+        deliveryNotBefore: order.deliveryNotBefore,
+        externalNumber: order.externalNumber,
+      })
+    }
+    const detail = await this.getById(tenantId, orderId)
+    return courierNoteSync ? { ...detail, courierNoteSync } : detail
   }
 
   /** Offers of the variants of a new manual order (none when the offers module is not loaded). */

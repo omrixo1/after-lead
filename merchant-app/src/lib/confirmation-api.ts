@@ -352,6 +352,9 @@ export type ConfirmationOrderCard = {
   shippingNotes: string | null
   deliveryNote?: string | null
   internalNote?: string | null
+  trackingNumber?: string | null
+  carrier?: string | null
+  carrierStatusRaw?: string | null
   packageOpen?: boolean | null
   promoCode: string | null
   currency: string
@@ -1102,7 +1105,9 @@ export function patchConfirmationOrder(
   id: string,
   body: Record<string, unknown>,
 ) {
-  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard }>('/confirmation/order/' + id, {
+  return apiFetch<{ empty: boolean; order: ConfirmationOrderCard; courierNoteSync?: 'sent' | 'not_sent' | null }>(
+    '/confirmation/order/' + id,
+    {
     method: 'PATCH',
     token,
     body: JSON.stringify(body),

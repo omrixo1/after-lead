@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Clock,
   ClipboardCopy,
-  EyeOff,
   HelpCircle,
   ListOrdered,
   Package,
@@ -142,6 +141,7 @@ import { type AddProductPick } from '@/pages/orders/AddProductPopover'
 import { canChangeCarrier, dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
+import { OrderNotesPair } from '@/pages/orders/OrderNotesPair'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -1190,7 +1190,6 @@ export function ConfirmationQueuePage() {
   useEffect(() => claimHelpKey(), [])
   /** Panneau décision en feuille basse (mobile / tablette). */
   const [mobileSheet, setMobileSheet] = useState(false)
-  const [internalNoteFocus, setInternalNoteFocus] = useState(false)
   /** « + Ajouter » popover. Lifted here only to pause background refreshes while it is open. */
   const [addOpen, setAddOpen] = useState(false)
   const [feeWaiveOpen, setFeeWaiveOpen] = useState(false)
@@ -1353,6 +1352,8 @@ export function ConfirmationQueuePage() {
     : null
   const [includeRelated, setIncludeRelated] = useState(false)
   const [internalNote, setInternalNote] = useState('')
+  const [deliveryNote, setDeliveryNote] = useState('')
+  const [courierNoteSync, setCourierNoteSync] = useState<'sent' | 'not_sent' | null>(null)
 
   useEffect(() => {
     orderRef.current = order
@@ -1365,9 +1366,13 @@ export function ConfirmationQueuePage() {
   useEffect(() => {
     if (!order) {
       setInternalNote('')
+      setDeliveryNote('')
+      setCourierNoteSync(null)
       return
     }
     setInternalNote(order.internalNote?.trim() || '')
+    setDeliveryNote(order.deliveryNote?.trim() || order.shippingNotes?.trim() || '')
+    setCourierNoteSync(null)
     // Per order only: a line change (new card object) must not wipe what the agent is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.id])
@@ -2320,6 +2325,24 @@ export function ConfirmationQueuePage() {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
     })
+  }
+
+  async function saveCallNote(patch: { deliveryNote?: string | null; internalNote?: string | null }) {
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly) {
+      throw new Error('locked')
+    }
+    const prevDelivery = order.deliveryNote?.trim() || order.shippingNotes?.trim() || ''
+    const prevInternal = order.internalNote?.trim() || ''
+    try {
+      const res = await patchConfirmationOrder(token, order.id, patch)
+      if (res.order) setOrder(res.order)
+      if (patch.deliveryNote !== undefined) setCourierNoteSync(res.courierNoteSync ?? null)
+    } catch (err) {
+      if (patch.deliveryNote !== undefined) setDeliveryNote(prevDelivery)
+      if (patch.internalNote !== undefined) setInternalNote(prevInternal)
+      toast.error(t('orderDrawer.notesSaveError'))
+      throw err
+    }
   }
 
   async function changeFee(next: number) {
@@ -3684,28 +3707,16 @@ export function ConfirmationQueuePage() {
                   </div>
                 </div>
 
-                <label className="grid gap-1" data-testid="confirmation-internal-note">
-                  <span className="flex flex-wrap items-center gap-1.5 text-body-sm text-content-secondary">
-                    {t('orderDrawer.internalNote')}
-                    <span className="inline-flex items-center gap-1 rounded-full bg-fill px-1.5 py-0.5 text-body-xs text-content-secondary">
-                      <EyeOff className="size-3" />
-                      {t('confirmationQueue.delivery.neverPrinted')}
-                    </span>
-                  </span>
-                  <textarea
-                    value={internalNote}
-                    onChange={(e) => setInternalNote(e.target.value)}
-                    onFocus={() => setInternalNoteFocus(true)}
-                    onBlur={() => {
-                      setInternalNoteFocus(false)
-                      if (!order) return
-                      void patchCurrent({ internalNote: internalNote || null })
-                    }}
-                    rows={internalNoteFocus ? 3 : 1}
-                    placeholder={t('confirmationQueue.delivery.internalNotePh')}
-                    className="min-h-[36px] w-full resize-none rounded-[10px] border border-surface-border bg-white px-[12px] py-2 text-field outline-none focus:border-surface-border-strong dark:border-white/10 dark:bg-[#1c1c1c]"
-                  />
-                </label>
+                <OrderNotesPair
+                  deliveryNote={deliveryNote}
+                  internalNote={internalNote}
+                  disabled={busy || orderTabForeign || Boolean(inbound?.readOnly)}
+                  courierNotSent={courierNoteSync === 'not_sent'}
+                  onDeliveryChange={setDeliveryNote}
+                  onInternalChange={setInternalNote}
+                  onDeliveryCommit={(next) => saveCallNote({ deliveryNote: next || null })}
+                  onInternalCommit={(next) => saveCallNote({ internalNote: next || null })}
+                />
               </div>
               )}
 

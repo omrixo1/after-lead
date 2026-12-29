@@ -61,6 +61,7 @@ export type ShippingSettings = {
   verifyLabelsByScan?: boolean
   /** « Livrer plus tard »: held orders go to preparation this many days before the delivery day (0–7, default 1). */
   scheduledPrepLeadDays?: number
+  courierNoteChips?: string[]
 }
 
 export type CarrierCapabilities = {

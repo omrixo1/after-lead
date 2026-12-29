@@ -53,6 +53,7 @@ function orderRow() {
     shippingCity: 'La Marsa',
     shippingGov: 'Tunis',
     deliveryNote: 'Appeler avant de passer',
+    internalNote: 'SECRET_INTERNAL_NOTE',
     deliveryNotBefore: null,
     packageOpen: true,
     total: 129.5,
@@ -94,5 +95,7 @@ describe('Intigo batch-by-name contract (Partner V3)', () => {
     expect(item.pickup_index).toBe(3)
     expect(item.is_exchange).toBeUndefined()
     expect(item.price).toBe(129.5)
+    expect(item.additional_info).toContain('Appeler avant de passer')
+    expect(JSON.stringify(item)).not.toContain('SECRET_INTERNAL_NOTE')
   })
 })

@@ -190,6 +190,7 @@ export type OrderListItem = {
   }> | null
   deliveryNote?: string | null
   internalNote?: string | null
+  courierNoteSync?: 'sent' | 'not_sent' | null
   packageOpen?: boolean | null
   lotId?: string | null
   lot?: { id: string; ref: string; status?: string; carrierAccountId?: string | null; manifestId?: string | null; day?: string } | null

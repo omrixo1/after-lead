@@ -29,6 +29,20 @@ describe('buildLabelsPrintHtml', () => {
     expect(html).toContain('AL79TN1042')
   })
 
+  it('prints the courier remark and never an internal note', () => {
+    const html = buildLabelsPrintHtml(
+      buildSampleLabelPayload({
+        senderName: 'S',
+        senderPhone: '98',
+        senderAddress: 'A',
+        senderMf: '',
+        sampleRemark: 'Appeler avant de passer',
+      }),
+    )
+    expect(html).toContain('Appeler avant de passer')
+    expect(html).not.toContain('SECRET_INTERNAL_NOTE')
+  })
+
   it('the matricule fiscal is hidden from the Expéditeur block unless the setting is on', () => {
     const opts = { senderName: 'Shop', senderPhone: '98111222', senderAddress: 'Rue 1', senderMf: '1234567/A/M/000' }
     expect(buildLabelsPrintHtml(buildSampleLabelPayload(opts))).not.toContain('1234567/A/M/000')

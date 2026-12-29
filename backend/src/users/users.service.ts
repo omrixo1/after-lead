@@ -143,10 +143,15 @@ export class UsersService {
         ? (prev as { workspaceLogo?: unknown }).workspaceLogo
         : null
     const archiveMeta = readTenantArchiveMeta(prev)
+    const prevChips =
+      prev && typeof prev === 'object' && !Array.isArray(prev)
+        ? (prev as { courierNoteChips?: unknown }).courierNoteChips
+        : undefined
     const merged = {
       ...clean,
       ...(typeof prevLogo === 'string' && prevLogo.trim() ? { workspaceLogo: prevLogo.trim() } : {}),
       ...(archiveMeta ? archiveMeta : {}),
+      ...(Array.isArray(prevChips) ? { courierNoteChips: prevChips } : {}),
     }
     await this.prisma.tenant.update({
       where: { id: tenantId },

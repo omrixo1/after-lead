@@ -76,6 +76,7 @@ import {
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
 import { OrderHistoryTimeline } from '@/pages/orders/OrderHistoryTimeline'
+import { OrderNotesPair } from '@/pages/orders/OrderNotesPair'
 import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
@@ -196,8 +197,8 @@ type Props = {
   drawerInternalNote: string
   onNotesChange: (v: string) => void
   onInternalNoteChange: (v: string) => void
-  onNotesBlur: () => void
-  onInternalNoteBlur: () => void
+  onNotesBlur: (next?: string) => void | Promise<void>
+  onInternalNoteBlur: (next?: string) => void | Promise<void>
   onPackageOpenChange: (v: boolean) => void
   packageOpenDefault?: boolean
   stockLines?: StockLine[]
@@ -352,131 +353,14 @@ function OrderDrawerSkeleton({
             </div>
             <div className="rounded-xl bg-card p-3.5">
               <SkeletonBar width={56} className="mb-3" />
-              <SkeletonBar width="100%" className="!h-10" />
-              <SkeletonBar width="100%" className="mt-2 !h-10" />
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <SkeletonBar width="100%" className="!h-10 flex-1" />
+                <SkeletonBar width="100%" className="!h-10 flex-1" />
+              </div>
             </div>
           </div>
         ) : null}
       </div>
-    </div>
-  )
-}
-
-function DrawerNoteBlock({
-  label,
-  hint,
-  value,
-  placeholder,
-  disabled,
-  canEdit,
-  onChange,
-  onCommit,
-  className,
-}: {
-  label: string
-  hint?: string
-  value: string
-  placeholder: string
-  disabled?: boolean
-  canEdit: boolean
-  onChange: (v: string) => void
-  onCommit: () => void
-  className?: string
-}) {
-  const { t } = useI18n()
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState(value)
-  const [savedFlash, setSavedFlash] = useState(false)
-
-  useEffect(() => {
-    if (!editing) setDraft(value)
-  }, [value, editing])
-
-  useEffect(() => {
-    if (!savedFlash) return
-    const id = window.setTimeout(() => setSavedFlash(false), 2000)
-    return () => window.clearTimeout(id)
-  }, [savedFlash])
-
-  const trimmed = value.trim()
-  const showEmpty = !trimmed && !editing
-
-  function startEdit() {
-    setDraft(value)
-    setEditing(true)
-  }
-
-  function cancelEdit() {
-    setDraft(value)
-    setEditing(false)
-  }
-
-  function saveEdit() {
-    onChange(draft)
-    onCommit()
-    setEditing(false)
-    setSavedFlash(true)
-  }
-
-  return (
-    <div className={className}>
-      <div className="mb-1 flex min-h-6 items-center gap-2">
-        <span className="text-body-xs text-content-secondary">
-          {label}
-          {hint ? <span className="ms-1">{hint}</span> : null}
-        </span>
-        <div className="ms-auto flex items-center gap-1.5">
-          {savedFlash ? (
-            <span className="inline-flex items-center gap-0.5 text-body-xs font-medium text-success-strong">
-              <Check className="size-3.5" aria-hidden />
-              {t('orderDrawer.saved')}
-            </span>
-          ) : null}
-          {canEdit && !editing ? (
-            trimmed ? (
-              <button
-                type="button"
-                className="text-body-xs font-medium text-content-secondary hover:text-content"
-                onClick={startEdit}
-              >
-                {t('orderDrawer.edit')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="text-body-xs font-medium text-content-secondary hover:text-content"
-                onClick={startEdit}
-              >
-                {t('orderDrawer.addNote')}
-              </button>
-            )
-          ) : null}
-        </div>
-      </div>
-      {editing ? (
-        <div className="space-y-2">
-          <textarea
-            value={draft}
-            disabled={disabled}
-            onChange={(e) => setDraft(e.target.value)}
-            rows={2}
-            placeholder={placeholder}
-            className="min-h-14 w-full resize-none rounded-lg bg-surface-secondary px-2.5 py-2 text-body-sm text-content outline-none placeholder:text-content-secondary focus-visible:ring-2 focus-visible:ring-ring/40 disabled:opacity-50"
-          />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="secondary" size="sm" className="h-7 rounded-lg px-2.5" onClick={cancelEdit}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" variant="primary" size="sm" className="h-7 rounded-lg px-2.5" onClick={saveEdit}>
-              {t('common.save')}
-            </Button>
-          </div>
-        </div>
-      ) : showEmpty ? (
-        <p className="text-body-sm text-content-secondary">{t('orderDrawer.noNote')}</p>
-      ) : (
-        <p className="whitespace-pre-wrap break-words text-body-sm text-content">{value}</p>
-      )}
     </div>
   )
 }
@@ -1682,25 +1566,15 @@ export function OrderDrawer({
                     title={t('orderDrawer.notes')}
                     icon={<StickyNote className="size-3.5 text-content-secondary" aria-hidden />}
                   >
-                    <DrawerNoteBlock
-                      label={t('orderDrawer.courierNote')}
-                      hint={t('orderDrawer.printed')}
-                      value={drawerNotes}
-                      placeholder={t('orderDrawer.courierNotePh')}
+                    <OrderNotesPair
+                      deliveryNote={drawerNotes}
+                      internalNote={drawerInternalNote}
                       disabled={!canEditNotes}
-                      canEdit={canEditNotes}
-                      onChange={onNotesChange}
-                      onCommit={onNotesBlur}
-                    />
-                    <DrawerNoteBlock
-                      className="mt-3"
-                      label={t('orderDrawer.internalNote')}
-                      value={drawerInternalNote}
-                      placeholder={t('orderDrawer.internalNotePh')}
-                      disabled={!canEditNotes}
-                      canEdit={canEditNotes}
-                      onChange={onInternalNoteChange}
-                      onCommit={onInternalNoteBlur}
+                      courierNotSent={detail?.courierNoteSync === 'not_sent'}
+                      onDeliveryChange={onNotesChange}
+                      onInternalChange={onInternalNoteChange}
+                      onDeliveryCommit={(next) => onNotesBlur(next)}
+                      onInternalCommit={(next) => onInternalNoteBlur(next)}
                     />
                   </Card>
                 </div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, X } from 'lucide-react'
+import { DEFAULT_COURIER_NOTE_CHIPS, sanitizeCourierNoteChips } from '@afterlead/shared'
 
 import { AsyncBoundary, SkeletonBar } from '@afterlead/ui'
 
@@ -74,6 +75,9 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
     scheduledPrepLeadDays: Number.isInteger(s.scheduledPrepLeadDays)
       ? Math.min(SCHEDULE_LEAD_DAYS_MAX, Math.max(0, s.scheduledPrepLeadDays!))
       : 1,
+    courierNoteChips: Array.isArray(s.courierNoteChips)
+      ? sanitizeCourierNoteChips(s.courierNoteChips, false)
+      : [...DEFAULT_COURIER_NOTE_CHIPS],
   }
 }
 
@@ -98,6 +102,7 @@ export function SettingsShippingPage() {
   const [intigoStaging, setIntigoStaging] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [chipDraft, setChipDraft] = useState('')
   const loading = shippingQ.isPending && !shippingQ.data && !settings
 
   const dirty = useMemo(() => {
@@ -316,6 +321,74 @@ export function SettingsShippingPage() {
           {parcelOnly ? (
             <CarrierLabelToggles token={token} canManage={canManage} onSaved={showSuccess} onError={showError} />
           ) : null}
+          <div className="mt-4 space-y-2">
+            <p className="text-body-sm font-medium text-content">{t('shippingUi.settings.courierChips')}</p>
+            <p className="text-body-xs text-content-secondary">{t('shippingUi.settings.courierChipsHelp')}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {(settings.courierNoteChips ?? []).map((chip) => (
+                <span
+                  key={chip}
+                  className="inline-flex items-center gap-1 rounded-full border border-surface-border px-2 py-0.5 text-body-xs"
+                >
+                  {chip}
+                  {canManage ? (
+                    <button
+                      type="button"
+                      className="text-content-secondary hover:text-content"
+                      aria-label={t('shippingUi.settings.courierChipRemove', { chip })}
+                      onClick={() =>
+                        setSettings((s) =>
+                          s
+                            ? { ...s, courierNoteChips: (s.courierNoteChips ?? []).filter((c) => c !== chip) }
+                            : s,
+                        )
+                      }
+                    >
+                      <X className="size-3" aria-hidden />
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            {canManage ? (
+              <div className="flex gap-2">
+                <input
+                  className={sx.control}
+                  value={chipDraft}
+                  placeholder={t('shippingUi.settings.courierChipPlaceholder')}
+                  onChange={(e) => setChipDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    const next = chipDraft.trim()
+                    if (!next) return
+                    setSettings((s) =>
+                      s
+                        ? { ...s, courierNoteChips: sanitizeCourierNoteChips([...(s.courierNoteChips ?? []), next], false) }
+                        : s,
+                    )
+                    setChipDraft('')
+                  }}
+                />
+                <button
+                  type="button"
+                  className="text-body-sm font-medium text-primary"
+                  onClick={() => {
+                    const next = chipDraft.trim()
+                    if (!next) return
+                    setSettings((s) =>
+                      s
+                        ? { ...s, courierNoteChips: sanitizeCourierNoteChips([...(s.courierNoteChips ?? []), next], false) }
+                        : s,
+                    )
+                    setChipDraft('')
+                  }}
+                >
+                  {t('shippingUi.settings.courierChipAdd')}
+                </button>
+              </div>
+            ) : null}
+          </div>
         </SettingsSection>
 
         <SettingsSection span="1"
