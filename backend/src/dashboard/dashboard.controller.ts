@@ -18,6 +18,7 @@ import {
   type DateBase,
   type PeriodPreset,
 } from './dashboard.service'
+import { parseKpiOrderSource } from '../orders/lead-import-kpi'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -58,6 +59,7 @@ export class DashboardController {
     @Query('provider') provider?: string,
     @Query('members') membersRaw?: string,
     @Query('boutiqueId') boutiqueId?: string,
+    @Query('orderSource') orderSourceRaw?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const now = new Date()
@@ -75,6 +77,7 @@ export class DashboardController {
         connectionId: connectionId || null,
         provider: provider || null,
         boutiqueIds: this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId) ?? null,
+        orderSource: parseKpiOrderSource(orderSourceRaw),
       },
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,
@@ -99,6 +102,7 @@ export class DashboardController {
     @Query('connectionId') connectionId?: string,
     @Query('provider') provider?: string,
     @Query('boutiqueId') boutiqueId?: string,
+    @Query('orderSource') orderSourceRaw?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
@@ -126,6 +130,7 @@ export class DashboardController {
         connectionId: connectionId || null,
         provider: provider || null,
         boutiqueIds,
+        orderSource: parseKpiOrderSource(orderSourceRaw),
       },
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,

@@ -16,6 +16,7 @@ export type DashboardPreset =
   | 'lastMonth'
   | 'custom'
 export type DashboardDateBase = 'created' | 'action'
+export type DashboardOrderSource = 'all' | 'shop' | 'leads'
 
 export type DashboardQuery = {
   preset: DashboardPreset
@@ -27,6 +28,8 @@ export type DashboardQuery = {
   provider: string | null
   /** Active store (switcher); undefined/null = every store the member may see. */
   boutiqueId?: string | null
+  /** Commandes KPI Source: all / shop / imported leads. */
+  orderSource?: DashboardOrderSource | null
 }
 
 export type KpiValue = { value: number; delta: number | null; previous?: number }
@@ -82,7 +85,7 @@ export type DashboardOverview = {
   restricted: boolean
   attention: DashboardAttention
   kpis: {
-    orders: KpiValue
+    orders: KpiValue & { shop?: number; leads?: number }
     ordersAmount: KpiValue
     realOrders: KpiValue
     duplicatesRemoved: number
@@ -182,6 +185,7 @@ function dashboardFilterParams(query: DashboardQuery) {
   if (query.connectionId) params.set('connectionId', query.connectionId)
   if (query.provider) params.set('provider', query.provider)
   if (query.boutiqueId) params.set('boutiqueId', query.boutiqueId)
+  if (query.orderSource && query.orderSource !== 'all') params.set('orderSource', query.orderSource)
   return params
 }
 
@@ -192,6 +196,7 @@ export function fetchDashboardAttention(token: string, query: DashboardQuery) {
   if (query.connectionId) params.set('connectionId', query.connectionId)
   if (query.provider) params.set('provider', query.provider)
   if (query.boutiqueId) params.set('boutiqueId', query.boutiqueId)
+  if (query.orderSource && query.orderSource !== 'all') params.set('orderSource', query.orderSource)
   const q = params.toString()
   return apiFetch<DashboardAttentionResponse>(`/dashboard/attention${q ? `?${q}` : ''}`, { token })
 }

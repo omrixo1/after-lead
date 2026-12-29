@@ -38,7 +38,7 @@ ce document **et** le service.
 
 | Indicateur | Définition exacte |
 |---|---|
-| **Commandes** | Commandes créées dans la période (après filtres). « Montant total dû » = somme de `total`. |
+| **Commandes** | Commandes créées dans la période (après filtres), leads importés inclus. Un lead non traité compte dans Commandes et dans En attente, pas dans les taux, le CA ni les montants (0 TND tant qu’il n’est pas confirmé). « Montant total dû » = somme des montants KPI (lead non confirmé = 0). |
 | **Commandes réelles** | Commandes − doublons − tests. **Doublon** : tag `duplicate` ou issue d'appel `duplicate`. **Test** : tag `test` ou issue d'appel `test_order` (tentatives non annulées). « Doublons retirés » = doublons + tests retirés. |
 | **Confirmées** | Base création : `confirmedAt` renseigné ou statut ≥ confirmé (CONFIRMED, PACKING, READY_TO_SHIP ou tout statut d'expédition/livraison). Base action : commandes distinctes passées à CONFIRMED. |
 | **Expédiées (remises au transporteur)** | Statuts AT_FULFILLMENT, SHIPPED, OUT_FOR_DELIVERY, DELIVERY_FAILED, DELIVERED, PAID, PARTIALLY_DELIVERED, RETURN_IN_TRANSIT, RETURNED (base action : première remise distincte AT_FULFILLMENT/SHIPPED/OUT_FOR_DELIVERY). |
@@ -49,7 +49,7 @@ ce document **et** le service.
 | **Traitées** | Décision finale de confirmation : confirmées (y compris Attente stock et statuts suivants) + annulées + refusées. Hors en attente, à rappeler, pas de réponse, doublons et tests. |
 | **Taux de confirmation** (global) | Confirmées ÷ traitées. Même formule partout (`confirmationRatePct` dans `@afterlead/shared`). Les deltas de taux sont en points (`↗ +19,5 pts`). |
 | **Taux de livraison** (global) | Livrées / Confirmées. Même formule que Analytique → Confirmations. |
-| **Taux de conversion** (global) | Livrées / Prospects. |
+| **Taux de conversion** (global) | Livrées / commandes traitées (hors leads encore en attente d’appel). |
 | **Taux de retour** | Retournées / Remises au transporteur. |
 | **Chiffre d'affaires** | Somme de `total` des commandes livrées. |
 | **Encaissé** | Commandes PAID : somme de `codCollectedAmount` si renseigné, sinon `total` (COD réellement reçu). |

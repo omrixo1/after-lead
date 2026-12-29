@@ -1817,6 +1817,7 @@ export function OrdersRichPage() {
   const queryScope = useQueryScope()
   const [kpiRange, setKpiRange] = useDateRangeUrl('today')
   const kpiPeriod = kpiRange.preset
+  const [kpiSource, setKpiSource] = useState<'all' | 'shop' | 'leads'>('all')
   const kpiDashFilters = useMemo(
     () => ({
       preset: kpiRange.preset,
@@ -1826,8 +1827,9 @@ export function OrdersRichPage() {
       memberIds: [] as string[],
       connectionId: null as string | null,
       provider: null as string | null,
+      orderSource: kpiSource,
     }),
-    [kpiRange],
+    [kpiRange, kpiSource],
   )
   const kpiDashQ = useDashboardOverviewQuery(token, queryScope, kpiDashFilters)
   const kpiRefreshing = kpiDashQ.isFetching && kpiDashQ.isPlaceholderData
@@ -5434,7 +5436,14 @@ export function OrdersRichPage() {
       {
         key: 'all',
         label: t('orders.kpi.orders'),
-        definition: t('orders.kpi.orders.def'),
+        definition:
+          kpis?.orders.shop != null && kpis?.orders.leads != null
+            ? t('orders.kpi.orders.breakdown', {
+                total: kpis.orders.value ?? 0,
+                shop: kpis.orders.shop,
+                leads: kpis.orders.leads,
+              })
+            : t('orders.kpi.orders.def'),
         value: kpis?.orders.value ?? 0,
         delta: kpis?.orders.delta ?? null,
         deltaTooltip: tip(kpis?.orders.value ?? 0, kpis?.orders.previous),
@@ -5446,7 +5455,10 @@ export function OrdersRichPage() {
         key: 'pending',
         label: t('orders.kpi.pending'),
         definition: t('orders.kpi.pending.def'),
-        value: counts?.byStatus.PENDING ?? 0,
+        value:
+          kpiSource === 'all'
+            ? (counts?.byStatus.PENDING ?? 0)
+            : (kpiDashQ.data?.attention.counts.byStatus.PENDING ?? 0),
         // Live backlog — not a period metric (no delta / sparkline).
       },
       {
@@ -5491,10 +5503,23 @@ export function OrdersRichPage() {
         sparklineOpenEnd: openEnd,
       },
     ]
-  }, [countsQ.data, kpiDashQ.data, kpiPeriod, t])
+  }, [countsQ.data, kpiDashQ.data, kpiPeriod, kpiSource, t])
   const kpiLeading = useMemo(
-    () => <PeriodSelect value={kpiRange} onChange={setKpiRange} />,
-    [kpiRange, setKpiRange],
+    () => (
+      <div className="flex items-center gap-1.5">
+        <PeriodSelect value={kpiRange} onChange={setKpiRange} />
+        <FilterSelect
+          aria-label={t('orders.kpi.source')}
+          value={kpiSource}
+          onValueChange={(v) => setKpiSource(v === 'shop' || v === 'leads' ? v : 'all')}
+        >
+          <FilterSelectItem value="all">{t('orders.kpi.source.all')}</FilterSelectItem>
+          <FilterSelectItem value="shop">{t('orders.kpi.source.shop')}</FilterSelectItem>
+          <FilterSelectItem value="leads">{t('orders.kpi.source.leads')}</FilterSelectItem>
+        </FilterSelect>
+      </div>
+    ),
+    [kpiRange, kpiSource, setKpiRange, t],
   )
 
   const exportFilteredCsv = useCallback(() => {

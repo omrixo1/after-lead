@@ -11,6 +11,7 @@ import { confirmationRatePct, countConfirmationRate } from '@afterlead/shared'
 import {
   computeConfirmationsRates,
   computeUpsellMetrics,
+  ratePct,
   DELIVERED_STATUSES,
   FAILED_OR_RETURNED_STATUSES,
   IN_PROGRESS_STATUSES,
@@ -22,6 +23,7 @@ import {
   type ConfirmationsCounts,
   type SpeedBucketId,
 } from './confirmations-metrics'
+import { isUnprocessedLead, orderSourceWhere } from '../orders/lead-import-kpi'
 
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v))
 
@@ -123,7 +125,7 @@ export async function buildConfirmationsReport(
           ? { source: filters.provider }
           : { connection: { provider: filters.provider } }
         : {}),
-      NOT: { isLead: true, confirmedAt: null },
+      ...orderSourceWhere(filters.orderSource),
     },
     select: {
       id: true,
@@ -132,6 +134,7 @@ export async function buildConfirmationsReport(
       total: true,
       createdAt: true,
       confirmedAt: true,
+      isLead: true,
       originalLines: true,
       upsellAmount: true,
       crossSellAmount: true,
@@ -271,6 +274,7 @@ export async function buildConfirmationsReport(
   let afterLeadConfirmed = 0
   let unreachable = 0
   let otherClosed = 0
+  let processedProspects = 0
   const speedCounts: Record<SpeedBucketId, number> = {
     lt15m: 0,
     lt60m: 0,
@@ -319,6 +323,7 @@ export async function buildConfirmationsReport(
 
   for (const o of scoped) {
     counts.prospects += 1
+    if (!isUnprocessedLead(o)) processedProspects += 1
     const st = String(o.status)
     const isShipperConfirm = (o.tags ?? []).includes('confirmation:shipper')
     if (isShipperConfirm) shipperProspects += 1
@@ -436,6 +441,7 @@ export async function buildConfirmationsReport(
 
   counts.closed = counts.prospects - counts.inProgress
   const rates = computeConfirmationsRates(counts)
+  rates.conversionGlobal = ratePct(counts.delivered, processedProspects)
   const rateCounts = countConfirmationRate(
     scoped.map((o) => ({
       status: String(o.status),
@@ -677,7 +683,7 @@ export async function buildConfirmationsReport(
       },
       conversionGlobal: {
         delivered: counts.delivered,
-        remaining: Math.max(0, counts.prospects - counts.delivered),
+        remaining: Math.max(0, processedProspects - counts.delivered),
       },
     },
     confirmationSources,

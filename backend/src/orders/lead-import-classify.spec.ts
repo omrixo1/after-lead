@@ -106,7 +106,7 @@ describe('lead import untouched + KPI / stock / confirm', () => {
     expect(isUntouchedLead({ ...base, lines: [{ title: 'Sérum', quantity: 1 }] }, 0)).toBe(false)
   })
 
-  it('excludes unconfirmed leads from KPI membership', () => {
+  it('treats a lead as unconfirmed until confirmedAt is set', () => {
     expect(isUnconfirmedLead({ isLead: true, confirmedAt: null })).toBe(true)
     expect(isUnconfirmedLead({ isLead: true, confirmedAt: new Date() })).toBe(false)
     expect(isUnconfirmedLead({ isLead: false, confirmedAt: null })).toBe(false)

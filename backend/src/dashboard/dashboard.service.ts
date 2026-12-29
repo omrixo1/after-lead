@@ -17,6 +17,15 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ordersVersion } from '../orders/orders-events.service'
 import { orderSeriesBucket } from './order-series-bucket'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
+import {
+  isUnprocessedLead,
+  kpiAmountSql,
+  kpiOrderAmount,
+  orderSourceSql,
+  processedOrderSql,
+  unprocessedLeadPredSql,
+  type KpiOrderSource,
+} from '../orders/lead-import-kpi'
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
 export type AttentionCounts = {
@@ -105,6 +114,8 @@ export type DashboardFilters = {
   prevTo?: Date
   /** Workspace timezone for day/hour series buckets (default Africa/Tunis). */
   timeZone?: string
+  /** Commandes KPI Source: all | shop | leads. Default all. */
+  orderSource?: KpiOrderSource | null
 }
 
 const DAY_MS = 86_400_000
@@ -295,6 +306,7 @@ type OrderRow = {
   createdAt: Date
   confirmedAt: Date | null
   isFree?: boolean
+  isLead?: boolean
 }
 
 /** Order row as it comes out of the JSON bundle (timestamps are ISO strings with an offset). */
@@ -508,7 +520,11 @@ export class DashboardService {
       dateBase: filters.dateBase,
       restricted,
       kpis: {
-        orders: kpi(period.counts.orders, previous.counts.orders),
+        orders: {
+          ...kpi(period.counts.orders, previous.counts.orders),
+          shop: period.counts.ordersShop,
+          leads: period.counts.ordersLeads,
+        },
         ordersAmount: kpi(period.counts.ordersAmount, previous.counts.ordersAmount, true),
         realOrders: kpi(period.counts.realOrders, previous.counts.realOrders),
         duplicatesRemoved: period.counts.duplicates + period.counts.testOrders,
@@ -538,7 +554,7 @@ export class DashboardService {
         deliveryCost: period.counts.deliveryCost,
         deliveryCostKnown: period.counts.deliveryCostKnown,
         deliveryCostEstimated: period.counts.deliveryCostEstimated,
-        conversionRate: rate(period.counts.delivered, period.counts.orders),
+        conversionRate: rate(period.counts.delivered, period.counts.processedOrders),
       },
       rates: {
         confirmation: rateKpi(
@@ -560,10 +576,10 @@ export class DashboardService {
           rate(previous.counts.returned, previous.counts.shipped),
         ),
         conversion: rateKpi(
-          rate(period.counts.delivered, period.counts.orders),
+          rate(period.counts.delivered, period.counts.processedOrders),
           period.counts.delivered,
-          period.counts.orders,
-          rate(previous.counts.delivered, previous.counts.orders),
+          period.counts.processedOrders,
+          rate(previous.counts.delivered, previous.counts.processedOrders),
         ),
       },
       series: period.series,
@@ -594,6 +610,8 @@ export class DashboardService {
       where.OR = [{ source: f.provider }, { connection: { provider: f.provider } }]
     }
     if (f.memberIds.length) where.assignedUserId = { in: f.memberIds }
+    if (f.orderSource === 'shop') where.isLead = false
+    if (f.orderSource === 'leads') where.isLead = true
     return where
   }
 
@@ -622,9 +640,7 @@ export class DashboardService {
         Prisma.sql`AND ${Prisma.raw(`"${alias}"."assignedUserId"`)} IN (${Prisma.join(f.memberIds)})`,
       )
     }
-    parts.push(
-      Prisma.sql`AND NOT (${Prisma.raw(`"${alias}"`)}."isLead" = true AND ${Prisma.raw(`"${alias}"`)}."confirmedAt" IS NULL)`,
-    )
+    parts.push(orderSourceSql(f.orderSource, alias))
     return parts.length > 0 ? Prisma.join(parts, ' ') : Prisma.empty
   }
 
@@ -685,7 +701,7 @@ export class DashboardService {
                o."deliveryFee"::float8 AS "deliveryFee",
                o."customerPhone", o."shippingGov", o."carrier", o."fulfillmentAccountId",
                o."tags", (o."createdAt" AT TIME ZONE 'UTC') AS "createdAt", (o."confirmedAt" AT TIME ZONE 'UTC') AS "confirmedAt",
-               o."isFree"`
+               o."isFree", o."isLead"`
     const extraCte = action
       ? Prisma.sql`, extra AS (
           SELECT ${orderCols} FROM "Order" o
@@ -739,6 +755,7 @@ export class DashboardService {
         WHERE o."tenantId" = ${tenantId}
           AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
           AND o."status" <> 'CANCELLED'
+          ${processedOrderSql('o')}
           ${filter}
         GROUP BY 1
         ORDER BY "qty" DESC
@@ -747,7 +764,7 @@ export class DashboardService {
       period_phones AS (
         SELECT DISTINCT o."customerPhone" AS phone FROM "Order" o
         WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
-          AND o."customerPhone" <> '' ${filter}
+          AND o."customerPhone" <> '' ${processedOrderSql('o')} ${filter}
       ),
       cust AS (
         SELECT (SELECT COUNT(*) FROM period_phones)::int AS "total",
@@ -840,7 +857,7 @@ export class DashboardService {
     const handedIn = this.statusIn([OrderStatus.AT_FULFILLMENT, OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY])
     const action = f.dateBase === 'action'
     type Agg = {
-      orders: number; ordersPaid: number; ordersAmount: number; confirmed: number; shipped: number
+      orders: number; ordersShop: number; ordersLeads: number; processedOrders: number; ordersPaid: number; ordersAmount: number; confirmed: number; shipped: number
       delivered: number; returned: number; cancelled: number; revenue: number
       collected: number; toCollect: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
       pending: number
@@ -892,6 +909,7 @@ export class DashboardService {
             'confirmedAt', o."confirmedAt",
             'tags', o."tags",
             'isFree', o."isFree",
+            'isLead', o."isLead",
             'total', o."total"::float8
           )), '[]'::json)
           FROM "Order" o
@@ -914,6 +932,7 @@ export class DashboardService {
             confirmedAt: string | Date | null
             tags: string[] | null
             isFree: boolean | null
+            isLead: boolean | null
             total: number
           }> | null
         }
@@ -922,8 +941,11 @@ export class DashboardService {
       WITH flags AS (${this.flagsSql(tenantId, f, from, to)}),
       agg AS (
         SELECT COUNT(*)::int AS "orders",
-          COUNT(*) FILTER (WHERE o."isFree" = false)::int AS "ordersPaid",
-          COALESCE(SUM(o."total") FILTER (WHERE o."isFree" = false), 0)::float8 AS "ordersAmount",
+          COUNT(*) FILTER (WHERE o."isLead" = false)::int AS "ordersShop",
+          COUNT(*) FILTER (WHERE o."isLead" = true)::int AS "ordersLeads",
+          COUNT(*) FILTER (WHERE NOT ${unprocessedLeadPredSql('o')})::int AS "processedOrders",
+          COUNT(*) FILTER (WHERE o."isFree" = false AND NOT ${unprocessedLeadPredSql('o')})::int AS "ordersPaid",
+          COALESCE(SUM(${kpiAmountSql('o')}) FILTER (WHERE o."isFree" = false), 0)::float8 AS "ordersAmount",
           COUNT(*) FILTER (WHERE o."isFree" = false AND (o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
             OR o."status" IN ('CONFIRMED', 'PACKING', 'READY_TO_SHIP')))::int AS "confirmed",
           COUNT(*) FILTER (WHERE o."isFree" = false
@@ -990,13 +1012,17 @@ export class DashboardService {
     const pending = Number(agg.pending ?? 0)
     const duplicates = dupIds.size
     const testOrders = [...testIds].filter((id) => !dupIds.has(id)).length
+    const processedOrders = Number(agg.processedOrders ?? agg.orders)
     const counts = {
       orders: agg.orders,
-      ordersPaid: agg.ordersPaid ?? agg.orders,
+      ordersShop: Number(agg.ordersShop ?? 0),
+      ordersLeads: Number(agg.ordersLeads ?? 0),
+      processedOrders,
+      ordersPaid: agg.ordersPaid ?? processedOrders,
       ordersAmount: agg.ordersAmount,
       duplicates,
       testOrders,
-      realOrders: agg.orders - duplicates - testOrders,
+      realOrders: processedOrders - duplicates - testOrders,
       confirmed,
       rateConfirmed,
       shipped,
@@ -1030,6 +1056,7 @@ export class DashboardService {
         : null,
       tags: o.tags ?? [],
       isFree: Boolean(o.isFree),
+      isLead: Boolean(o.isLead),
       total: Number(o.total ?? 0),
     }))
     return { counts, sparkOrders }
@@ -1041,7 +1068,7 @@ export class DashboardService {
    */
   private sharedAttention(tenantId: string, f: DashboardFilters): Promise<DashboardAttention> {
     const now = Date.now()
-    const key = JSON.stringify([tenantId, f.connectionId, f.provider, f.memberIds, f.boutiqueIds ?? null])
+    const key = JSON.stringify([tenantId, f.connectionId, f.provider, f.memberIds, f.boutiqueIds ?? null, f.orderSource ?? 'all'])
     const hit = this.attentionShared.get(key)
     const version = ordersVersion(tenantId)
     if (hit && hit.version === version && now - hit.at < ATTENTION_REUSE_MS) return hit.promise
@@ -1273,7 +1300,7 @@ export class DashboardService {
     const rows = await this.prisma.$queryRaw<
       Array<{ id: string; createdAt: Date; status: OrderStatus; confirmedAt: Date | null; tags: string[]; isFree: boolean; total: number }>
     >(Prisma.sql`
-      SELECT o."id", o."createdAt", o."status", o."confirmedAt", o."tags", o."isFree", o."total"::float8 AS total
+      SELECT o."id", o."createdAt", o."status", o."confirmedAt", o."tags", o."isFree", o."isLead", o."total"::float8 AS total
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
@@ -1291,6 +1318,7 @@ export class DashboardService {
       confirmedAt: Date | null
       tags?: string[]
       isFree?: boolean
+      isLead?: boolean | null
       total?: number
     }>,
     from: Date,
@@ -1304,7 +1332,7 @@ export class DashboardService {
       const row = days.get(seriesBucketKey(o.createdAt, tz, mode))
       if (!row) continue
       row.orders += 1
-      row.ordersAmount += Number(o.total ?? 0)
+      row.ordersAmount += kpiOrderAmount(o)
       const bucket = orderSeriesBucket(o)
       if (bucket === 'delivered') row.delivered += 1
       else if (bucket === 'returned') row.returned += 1
@@ -1457,7 +1485,9 @@ export class DashboardService {
 
     const duplicates = orders.filter((o) => dupIds.has(o.id)).length
     const testOrders = orders.filter((o) => testIds.has(o.id) && !dupIds.has(o.id)).length
-    const realOrders = orders.length - duplicates - testOrders
+    const processed = orders.filter((o) => !isUnprocessedLead(o))
+    const processedOrders = processed.length
+    const realOrders = processedOrders - duplicates - testOrders
     const revenue = deliveredOrders.reduce((s, o) => s + (o.isFree ? 0 : num(o.total)), 0)
     const toCollect = deliveredOrders.reduce((s, o) => s + (o.isFree ? 0 : orderToCollectMillimes(o) / 1000), 0)
     const effectiveFee = (o: OrderRow) =>
@@ -1468,7 +1498,7 @@ export class DashboardService {
       (o) => o.deliveryFeeSource == null || o.deliveryFeeSource === 'ESTIMATE',
     ).length
 
-    const ordersAmount = orders.reduce((s, o) => s + ((o as { isFree?: boolean }).isFree ? 0 : num(o.total)), 0)
+    const ordersAmount = orders.reduce((s, o) => s + kpiOrderAmount(o), 0)
     const ratePool =
       f.dateBase === 'action'
         ? [...new Set([...distinct([OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL]), ...distinct([OrderStatus.CANCELLED])])]
@@ -1478,7 +1508,10 @@ export class DashboardService {
     const rateCounts = countConfirmationRate(ratePool.map(toRateOrder))
     const counts = {
       orders: orders.length,
-      ordersPaid: orders.filter((o) => !(o as { isFree?: boolean }).isFree).length,
+      ordersShop: orders.filter((o) => o.isLead !== true).length,
+      ordersLeads: orders.filter((o) => o.isLead === true).length,
+      processedOrders,
+      ordersPaid: processed.filter((o) => !(o as { isFree?: boolean }).isFree).length,
       ordersAmount,
       duplicates,
       testOrders,
@@ -1495,7 +1528,7 @@ export class DashboardService {
       collected,
       toCollect,
       avgBasket: (() => {
-        const freeReal = orders.filter(
+        const freeReal = processed.filter(
           (o) => (o as { isFree?: boolean }).isFree && !dupIds.has(o.id) && !testIds.has(o.id),
         ).length
         const den = realOrders - freeReal
@@ -1515,8 +1548,8 @@ export class DashboardService {
       const row = days.get(seriesBucketKey(o.createdAt, tz, seriesMode))
       if (!row) continue
       row.orders += 1
-      row.ordersAmount += num(o.total)
-      row.toCollect += orderToCollectMillimes(o) / 1000
+      row.ordersAmount += kpiOrderAmount(o)
+      row.toCollect += isUnprocessedLead(o) ? 0 : orderToCollectMillimes(o) / 1000
       const bucket = orderSeriesBucket(o)
       if (bucket === 'delivered') row.delivered += 1
       else if (bucket === 'returned') row.returned += 1
@@ -1700,11 +1733,11 @@ export class DashboardService {
     })
 
     const govMap = new Map<string, number>()
-    for (const o of orders) if (o.shippingGov) govMap.set(o.shippingGov, (govMap.get(o.shippingGov) ?? 0) + 1)
+    for (const o of processed) if (o.shippingGov) govMap.set(o.shippingGov, (govMap.get(o.shippingGov) ?? 0) + 1)
     const topGovernorates = [...govMap.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10)
-      .map(([name, count]) => ({ name, count, pct: orders.length ? Math.round((count / orders.length) * 1000) / 10 : 0 }))
+      .map(([name, count]) => ({ name, count, pct: processedOrders ? Math.round((count / processedOrders) * 1000) / 10 : 0 }))
 
     // Clients : nouveaux = aucun achat avant la période (tout le tenant), calculé en SQL.
     const custRows = [b.customers]

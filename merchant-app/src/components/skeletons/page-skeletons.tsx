@@ -640,7 +640,12 @@ export function OrdersPageSkeleton() {
             <KpiStrip
               loading
               items={ORDERS_KPI_PLACEHOLDERS}
-              leading={<div className="h-[34px] w-36 rounded-[9px] border border-input" />}
+              leading={
+                <div className="flex items-center gap-1.5">
+                  <div className="h-[34px] w-36 rounded-[9px] border border-input" />
+                  <div className="h-[34px] w-28 rounded-[9px] border border-input" />
+                </div>
+              }
             />
           </div>
           <Card className="overflow-hidden p-0">

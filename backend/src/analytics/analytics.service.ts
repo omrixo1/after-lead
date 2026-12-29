@@ -17,6 +17,13 @@ import { confirmationRatePct } from '@afterlead/shared'
 import { apiHints } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { buildConfirmationsReport } from './confirmations-report'
+import {
+  kpiAmountSql,
+  orderSourceSql,
+  orderSourceWhere,
+  processedOrderSql,
+  unprocessedLeadWhere,
+} from '../orders/lead-import-kpi'
 
 export type AnalyticsCompareMode = 'previous' | 'year' | 'none'
 
@@ -1346,10 +1353,7 @@ export class AnalyticsService {
       : filters.boutiqueIds.length
         ? Prisma.sql`AND ${col} IN (${Prisma.join(filters.boutiqueIds)})`
         : Prisma.sql`AND FALSE`
-    const lead = alias
-      ? Prisma.sql`AND NOT (${Prisma.raw(`"${alias}"`)}."isLead" = true AND ${Prisma.raw(`"${alias}"`)}."confirmedAt" IS NULL)`
-      : Prisma.sql`AND NOT ("isLead" = true AND "confirmedAt" IS NULL)`
-    return Prisma.sql`${store} ${lead}`
+    return Prisma.sql`${store} ${orderSourceSql(filters.orderSource, alias)}`
   }
 
   private storeWhere(filters: DashboardFilters): Prisma.OrderWhereInput {
@@ -1361,7 +1365,7 @@ export class AnalyticsService {
       tenantId,
       ...this.storeWhere(filters),
       createdAt: { gte: filters.from, lt: filters.to },
-      NOT: { isLead: true, confirmedAt: null },
+      ...orderSourceWhere(filters.orderSource),
       ...(filters.memberIds.length ? { assignedUserId: { in: filters.memberIds } } : {}),
       ...(filters.connectionId ? { connectionId: filters.connectionId } : {}),
       ...(filters.provider
@@ -1401,7 +1405,7 @@ export class AnalyticsService {
     >`
       SELECT COALESCE("source", '—') AS channel,
              COUNT(*)::bigint AS count,
-             COALESCE(SUM("total") FILTER (WHERE "isFree" = false), 0) AS amount,
+             COALESCE(SUM(${kpiAmountSql('')}) FILTER (WHERE "isFree" = false), 0) AS amount,
              COUNT(*) FILTER (WHERE status IN (
                'AT_FULFILLMENT','SHIPPED','OUT_FOR_DELIVERY','DELIVERY_FAILED',
                'DELIVERED','PAID','PARTIALLY_DELIVERED','RETURN_IN_TRANSIT','RETURNED'
@@ -1450,7 +1454,7 @@ export class AnalyticsService {
       SELECT o."boutiqueId" AS "boutiqueId",
              COALESCE(b."name", '—') AS name,
              COUNT(*)::bigint AS count,
-             COALESCE(SUM(o."total") FILTER (WHERE o."isFree" = false), 0) AS amount,
+             COALESCE(SUM(${kpiAmountSql('o')}) FILTER (WHERE o."isFree" = false), 0) AS amount,
              COUNT(*) FILTER (WHERE o.status IN (
                'AT_FULFILLMENT','SHIPPED','OUT_FOR_DELIVERY','DELIVERY_FAILED',
                'DELIVERED','PAID','PARTIALLY_DELIVERED','RETURN_IN_TRANSIT','RETURNED'
@@ -1485,7 +1489,7 @@ export class AnalyticsService {
   }
 
   private async orderExtremes(tenantId: string, filters: DashboardFilters) {
-    const base = this.orderWhere(tenantId, filters)
+    const base = { ...this.orderWhere(tenantId, filters), ...unprocessedLeadWhere() }
     const [highest, lowest] = await Promise.all([
       this.prisma.order.findMany({
         where: base,
@@ -1529,11 +1533,12 @@ export class AnalyticsService {
       SELECT "customerPhone" AS phone,
              MAX("customerName") AS name,
              COUNT(*)::bigint AS orders,
-             SUM("total") FILTER (WHERE "isFree" = false) AS amount
+             SUM(${kpiAmountSql('')}) FILTER (WHERE "isFree" = false) AS amount
       FROM "Order"
       WHERE "tenantId" = ${tenantId}
         AND "createdAt" >= ${filters.from}
         AND "createdAt" < ${filters.to}
+        ${processedOrderSql('')}
         ${this.storeSql(filters, '')}
       GROUP BY "customerPhone"
       ORDER BY amount DESC
@@ -1548,7 +1553,7 @@ export class AnalyticsService {
   }
 
   private async productFunnel(tenantId: string, filters: DashboardFilters) {
-    const where = this.orderWhere(tenantId, filters)
+    const where = { ...this.orderWhere(tenantId, filters), ...unprocessedLeadWhere() }
     const [created, confirmed, shipped, delivered] = await Promise.all([
       this.prisma.order.count({ where }),
       this.prisma.order.count({
@@ -1613,6 +1618,7 @@ export class AnalyticsService {
         AND o."createdAt" < ${filters.to}
         ${this.storeSql(filters)}
         AND o."status" <> 'CANCELLED'
+        ${processedOrderSql('o')}
         ${filters.connectionId ? Prisma.sql`AND o."connectionId" = ${filters.connectionId}` : Prisma.empty}
         ${filters.memberIds.length ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})` : Prisma.empty}
         ${filters.productId ? Prisma.sql`AND elem->>'variantId' = ${filters.productId}` : Prisma.empty}
@@ -1678,6 +1684,7 @@ export class AnalyticsService {
         AND o."createdAt" < ${filters.to}
         AND o."status" <> 'CANCELLED'
         AND elem->>'variantId' IN (${Prisma.join(variantIds)})
+        ${processedOrderSql('o')}
         ${this.storeSql(filters)}
       GROUP BY 1, 2
       ORDER BY 1 ASC
@@ -1835,8 +1842,9 @@ export class AnalyticsService {
         END AS bucket
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId}
-          AND o."createdAt" >= ${filters.from}
-          AND o."createdAt" < ${filters.to}
+        AND o."createdAt" >= ${filters.from}
+        AND o."createdAt" < ${filters.to}
+        ${processedOrderSql('o')}
         ${this.storeSql(filters)}
       ) t
       GROUP BY bucket
@@ -2009,12 +2017,13 @@ export class AnalyticsService {
              COUNT(*)::bigint AS orders,
              COUNT(*) FILTER (WHERE status IN ('DELIVERED','PAID','PARTIALLY_DELIVERED'))::bigint AS delivered,
              COUNT(*) FILTER (WHERE status = 'RETURNED')::bigint AS returned,
-             COALESCE(SUM("total") FILTER (WHERE "isFree" = false), 0) AS amount,
+             COALESCE(SUM(${kpiAmountSql('')}) FILTER (WHERE "isFree" = false), 0) AS amount,
              SUM("deliveryFee") AS cost
       FROM "Order"
       WHERE "tenantId" = ${tenantId}
         AND "createdAt" >= ${filters.from}
         AND "createdAt" < ${filters.to}
+        ${processedOrderSql('')}
         ${this.storeSql(filters, '')}
       GROUP BY 1
       ORDER BY orders DESC
