@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common'
+import { SkipThrottle } from '@nestjs/throttler'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -19,6 +20,7 @@ type AuthedRequest = Request & { user: JwtPayloadUser }
 const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
 
 @Controller('orders/lead-imports')
+@SkipThrottle()
 @SkipTenantCheck()
 @RequireAudience(TOKEN_AUDIENCE_APP)
 @UseGuards(TenantRoleGuard)
@@ -69,6 +71,14 @@ export class LeadImportController {
     this.leads.assertManager(req.user.membershipRole)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.leads.getBatch(tenantId, id)
+  }
+
+  @RequirePermission('orders.manage')
+  @Post(':id/retry')
+  async retry(@Req() req: AuthedRequest, @Param('id') id: string) {
+    this.leads.assertManager(req.user.membershipRole)
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.leads.retryErrors(tenantId, req.user.sub, id)
   }
 
   @RequirePermission('orders.manage')

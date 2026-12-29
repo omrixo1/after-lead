@@ -30,11 +30,24 @@ export type LeadImportRowInput = {
   note?: string
 }
 
+export type LeadImportErrorRow = {
+  phone: string
+  name: string
+  product: string | null
+  note: string | null
+  reason: string
+}
+
 export type LeadBatchCounts = LeadPreviewCounts & {
   status: 'running' | 'done' | 'failed' | 'cancelled'
   imported: number
   processed: number
   total: number
+  inputTotal?: number
+  skipped?: number
+  skippedDuplicates?: number
+  failed?: number
+  errorRows?: LeadImportErrorRow[]
 }
 
 export function previewLeadImport(token: string, rows: LeadImportRowInput[]) {
@@ -64,7 +77,10 @@ export function startLeadImport(
 }
 
 export function fetchLeadImportBatch(token: string, id: string) {
-  return apiFetch<{ id: string; label: string; counts: LeadBatchCounts }>(`/orders/lead-imports/${id}`, { token })
+  return apiFetch<{ id: string; label: string; createdAt: string; counts: LeadBatchCounts }>(
+    `/orders/lead-imports/${id}`,
+    { token },
+  )
 }
 
 export function fetchLeadImportBatches(token: string) {
@@ -76,6 +92,14 @@ export function fetchLeadImportBatches(token: string) {
 
 export function cancelLeadImport(token: string, id: string) {
   return apiFetch<{ removed: number; kept: number }>(`/orders/lead-imports/${id}/cancel`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export function retryLeadImportErrors(token: string, id: string) {
+  return apiFetch<{ id: string; counts: LeadBatchCounts }>(`/orders/lead-imports/${id}/retry`, {
     token,
     method: 'POST',
     body: JSON.stringify({}),

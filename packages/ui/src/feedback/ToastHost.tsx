@@ -116,18 +116,19 @@ function ToastCard({
               ×{item.count}
             </span>
           ) : null}
-          {item.action ? (
+          {(item.actions?.length ? item.actions : item.action ? [item.action] : []).map((action) => (
             <button
+              key={action.label}
               type="button"
               className="ms-2 font-medium underline-offset-2 hover:underline"
               onClick={() => {
-                item.action?.onClick()
+                action.onClick()
                 dismissToast(item.id)
               }}
             >
-              {item.action.label}
+              {action.label}
             </button>
-          ) : null}
+          ))}
         </p>
         <IconButton
           icon={<X className="size-3.5" />}

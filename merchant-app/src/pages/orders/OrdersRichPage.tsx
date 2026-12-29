@@ -1808,6 +1808,8 @@ export function OrdersRichPage() {
   const salesChannelId = searchParams.get('salesChannelId') ?? 'all'
   const city = searchParams.get('governorate') ?? 'all'
   const lotRefFilter = searchParams.get('lotRef') ?? ''
+  const leadImportBatchId = searchParams.get('leadImportBatchId') ?? ''
+  const leadCampaign = searchParams.get('leadCampaign') ?? ''
   const confirmationFilter = searchParams.get('tag') === 'confirmation:shipper' ? 'shipper' : 'all'
   const freeFilter = searchParams.get('free') === '1'
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
@@ -2307,12 +2309,13 @@ export function OrdersRichPage() {
       salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
       governorate: city !== 'all' ? city : undefined,
       lotRef: lotRefFilter.trim() || undefined,
+      leadImportBatchId: leadImportBatchId.trim() || undefined,
       tag: confirmationFilter === 'shipper' ? 'confirmation:shipper' : undefined,
       free: freeFilter ? ('1' as const) : undefined,
       q: query.trim() || undefined,
       createdFrom: createdFromForPreset(datePreset),
     }),
-    [boutiqueId, salesChannelId, city, lotRefFilter, confirmationFilter, freeFilter, query, datePreset],
+    [boutiqueId, salesChannelId, city, lotRefFilter, leadImportBatchId, confirmationFilter, freeFilter, query, datePreset],
   )
   const activeFlowTab = useMemo(
     () => flowDefs.find((tab) => tab.id === stage) ?? null,
@@ -3026,6 +3029,7 @@ export function OrdersRichPage() {
     Boolean(query.trim()) ||
     city !== 'all' ||
     Boolean(lotRefFilter.trim()) ||
+    Boolean(leadImportBatchId.trim()) ||
     boutiqueId !== 'all' ||
     salesChannelId !== 'all' ||
     confirmationFilter !== 'all' ||
@@ -3050,6 +3054,13 @@ export function OrdersRichPage() {
       id: 'lot',
       label: lotRefFilter.trim(),
       clear: () => patchParams({ lotRef: null }, true),
+    })
+  }
+  if (leadImportBatchId.trim()) {
+    filterChips.push({
+      id: 'leadCampaign',
+      label: leadCampaign.trim() || t('leads.campaign'),
+      clear: () => patchParams({ leadImportBatchId: null, leadCampaign: null }, true),
     })
   }
   if (boutiqueId !== 'all' && boutiqueLabel) {
@@ -3768,6 +3779,7 @@ export function OrdersRichPage() {
         salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
         lotRef: lotRefFilter.trim() || undefined,
+        leadImportBatchId: leadImportBatchId.trim() || undefined,
         q: query.trim() || undefined,
         createdFrom: createdFromForPreset(datePreset),
         sort: 'createdAt',
@@ -4535,6 +4547,7 @@ export function OrdersRichPage() {
         salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
         governorate: city !== 'all' ? city : undefined,
         lotRef: lotRefFilter.trim() || undefined,
+        leadImportBatchId: leadImportBatchId.trim() || undefined,
         q: query.trim() || undefined,
         createdFrom: createdFromForPreset(datePreset),
       })

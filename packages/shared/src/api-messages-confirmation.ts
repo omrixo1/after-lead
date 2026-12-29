@@ -305,4 +305,14 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Import not found',
     ar: 'الاستيراد غير موجود',
   },
+  'leads.cancelExpired': {
+    fr: 'L’annulation n’est plus possible après 10 minutes',
+    en: 'Cancel is only available for 10 minutes',
+    ar: 'لم يعد الإلغاء ممكناً بعد 10 دقائق',
+  },
+  'leads.noErrorsToRetry': {
+    fr: 'Aucune erreur à réessayer',
+    en: 'No errors to retry',
+    ar: 'لا توجد أخطاء لإعادة المحاولة',
+  },
 } as const

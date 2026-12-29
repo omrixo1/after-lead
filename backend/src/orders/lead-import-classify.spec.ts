@@ -1,4 +1,4 @@
-import { classifyLeadRows, leadPhoneNormalized, previewCounts, rowsToImport } from './lead-import-classify'
+import { classifyLeadRows, leadPhoneKey, leadPhoneNormalized, previewCounts, rowsToImport } from './lead-import-classify'
 import { isUntouchedLead } from './lead-import-untouched'
 import { isUnconfirmedLead, leadConfirmBlockReason, leadReservesStock } from './lead-import-kpi'
 
@@ -9,6 +9,12 @@ describe('lead import phone classification', () => {
     expect(leadPhoneNormalized('022100187')).toBe('+21622100187')
     expect(leadPhoneNormalized('123')).toBeNull()
     expect(leadPhoneNormalized('')).toBeNull()
+  })
+
+  it('keys stored 8-digit phones the same as +216 numbers', () => {
+    expect(leadPhoneKey('22100187')).toBe('+21622100187')
+    expect(leadPhoneKey('+21622100187')).toBe('+21622100187')
+    expect(leadPhoneKey('21622100187')).toBe('+21622100187')
   })
 
   it('flags file duplicates, existing open/30-day orders, blacklist and invalids', () => {

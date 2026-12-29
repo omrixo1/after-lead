@@ -15,6 +15,7 @@ export type ToastItem = {
   /** When tone is loading, resolve to this tone later via update. */
   sticky?: boolean
   action?: ToastAction
+  actions?: ToastAction[]
   /** Called once when the toast goes away (timeout, close button, replaced, cleared) — e.g. to commit an undoable change. */
   onClose?: () => void
 }
@@ -58,6 +59,7 @@ export type PushToastInput = {
   id?: string
   sticky?: boolean
   action?: ToastAction
+  actions?: ToastAction[]
   onClose?: () => void
 }
 
@@ -87,6 +89,7 @@ export function pushToast(input: PushToastInput): string {
     durationMs: input.durationMs ?? DEFAULT_DURATION[input.tone],
     sticky: input.sticky ?? input.tone === 'loading',
     action: input.action,
+    actions: input.actions,
     onClose: input.onClose,
   }
   const before = [next, ...items]
@@ -138,7 +141,7 @@ export function clearToasts(): void {
   closed(gone)
 }
 
-type ToastOptions = { durationMs?: number; action?: ToastAction; onClose?: () => void }
+type ToastOptions = { durationMs?: number; action?: ToastAction; actions?: ToastAction[]; onClose?: () => void }
 
 /** Imperative API used across apps. */
 export const toast = {

@@ -259,6 +259,7 @@ export type OrdersListQuery = {
   /** Filtre lot (id ou réf). */
   lotId?: string
   lotRef?: string
+  leadImportBatchId?: string
   createdFrom?: string
   createdTo?: string
   page?: number
@@ -640,6 +641,9 @@ export class OrdersService {
     if (args.source) andSql.push(Prisma.sql`o."source" = ${args.source}`)
     if (args.stageId) andSql.push(Prisma.sql`o."stageId" = ${args.stageId}`)
     if (args.lotId?.trim()) andSql.push(Prisma.sql`o."lotId" = ${args.lotId.trim()}`)
+    if (args.leadImportBatchId?.trim()) {
+      andSql.push(Prisma.sql`o."leadImportBatchId" = ${args.leadImportBatchId.trim()}`)
+    }
     if (args.governorate?.trim()) {
       andSql.push(Prisma.sql`LOWER(o."shippingGov") = ${args.governorate.trim().toLowerCase()}`)
     }
@@ -2312,6 +2316,9 @@ export class OrdersService {
       and.push({
         lot: { ref: { equals: args.lotRef.trim(), mode: 'insensitive' } },
       })
+    }
+    if (args.leadImportBatchId?.trim()) {
+      and.push({ leadImportBatchId: args.leadImportBatchId.trim() })
     }
     if (args.city?.trim()) {
       and.push({ shippingCity: { contains: args.city.trim(), mode: 'insensitive' } })

@@ -155,4 +155,56 @@ describe('bulk lead import', () => {
     expect(retry.counts.status).toBe('done')
     expect(await prisma.order.count({ where: { tenantId, leadImportBatchId: started.id } })).toBe(485)
   })
+
+  it('skips 3 existing duplicates at import time: 137 rows → 134 created', async () => {
+    const existingPhones = [localPhone(900), localPhone(901), localPhone(902)]
+    await prisma.order.createMany({
+      data: existingPhones.map((phone, i) => ({
+        tenantId,
+        boutiqueId,
+        salesChannelId,
+        source: 'manual',
+        externalNumber: `#D${i + 1}`,
+        status: 'PENDING',
+        currency: 'TND',
+        total: new Prisma.Decimal(7),
+        shippingFee: new Prisma.Decimal(7),
+        customerName: 'Existing',
+        customerPhone: phone,
+        // One stored as 8 digits: import must still treat it as the same phone.
+        phoneNormalized: i === 0 ? phone : phoneNormalizedOf(phone),
+        shippingCity: '',
+        shippingAddress: '',
+        lines: [],
+      })),
+    })
+    const fresh = Array.from({ length: 134 }, (_, i) => localPhone(1000 + i))
+    const rows = [...fresh, ...existingPhones].map((phone) => ({ phone, name: `Lead ${phone}` }))
+    expect(rows).toHaveLength(137)
+
+    const started = await service.start(tenantId, actorUserId, {
+      boutiqueId,
+      label: `Dup ${stamp}`,
+      queuePriority: 'mixed',
+      importDuplicates: false,
+      rows,
+    })
+    const startedAt = Date.now()
+    let batch = await service.getBatch(tenantId, started.id)
+    while (batch.counts.status === 'running' && Date.now() - startedAt < 20_000) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      batch = await service.getBatch(tenantId, started.id)
+    }
+    expect(batch.counts.status).toBe('done')
+    expect(batch.counts.imported).toBe(134)
+    expect(batch.counts.skipped).toBe(3)
+    expect(batch.counts.skippedDuplicates).toBe(3)
+    expect((batch.counts.imported ?? 0) + (batch.counts.skipped ?? 0)).toBe(batch.counts.inputTotal)
+    expect(await prisma.order.count({ where: { tenantId, leadImportBatchId: started.id } })).toBe(134)
+    expect(
+      await prisma.order.count({
+        where: { tenantId, leadImportBatchId: started.id, phoneNormalized: { in: existingPhones.map((p) => phoneNormalizedOf(p)!) } },
+      }),
+    ).toBe(0)
+  })
 })

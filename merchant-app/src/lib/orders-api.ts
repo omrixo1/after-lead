@@ -369,6 +369,7 @@ export type OrdersQuery = {
   product?: string
   lotId?: string
   lotRef?: string
+  leadImportBatchId?: string
   createdFrom?: string
   createdTo?: string
   page?: number

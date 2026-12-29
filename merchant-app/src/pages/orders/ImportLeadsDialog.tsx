@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { FilterChip, IndexTable as DataTable, toast, WizardProgress, type DataTableColumn } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ApiError, parseApiRetryAfter } from '@/lib/api'
 import { apiMessageText } from '@/lib/api-text'
 import { useBoutiquesQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -30,7 +31,9 @@ import {
   fetchLeadImportBatch,
   fetchLeadImportBatches,
   previewLeadImport,
+  retryLeadImportErrors,
   startLeadImport,
+  type LeadImportErrorRow,
   type LeadImportRowInput,
   type LeadPreviewBucket,
   type LeadPreviewRow,
@@ -46,6 +49,7 @@ const FILTER_KEY: Record<LeadPreviewBucket, MessageKey> = {
   blacklist: 'leads.filter.blacklist',
   invalid: 'leads.filter.invalid',
 }
+const CANCEL_MS = 10 * 60 * 1000
 
 function campaignDate(): string {
   const [year, month, day] = tunisToday().split('-')
@@ -69,6 +73,25 @@ function guessCol(headers: string[], aliases: string[]): number {
   return normalized.findIndex((h) => aliases.some((a) => h === a || h.includes(a)))
 }
 
+function csvEscape(value: string): string {
+  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`
+  return value
+}
+
+function downloadErrorsCsv(rows: LeadImportErrorRow[]) {
+  const header = 'phone,name,product,note,reason'
+  const body = rows
+    .map((row) => [row.phone, row.name, row.product ?? '', row.note ?? '', row.reason].map(csvEscape).join(','))
+    .join('\n')
+  const blob = new Blob([`${header}\n${body}\n`], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'lead-import-errors.csv'
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 export function ImportLeadsDialog({
   open,
   onOpenChange,
@@ -81,6 +104,7 @@ export function ImportLeadsDialog({
   onDone: () => void
 }) {
   const { t, locale } = useI18n()
+  const navigate = useNavigate()
   const defaultCampaign = t('leads.campaignToday', { date: campaignDate() })
   const scope = useQueryScope()
   const boutiquesQ = useBoutiquesQuery(token, scope)
@@ -100,37 +124,56 @@ export function ImportLeadsDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [batchId, setBatchId] = useState<string | null>(null)
-  const [progress, setProgress] = useState<{ processed: number; total: number; imported: number; status: string } | null>(
-    null,
-  )
-  const [lastBatchId, setLastBatchId] = useState<string | null>(null)
+  const [campaignLabel, setCampaignLabel] = useState('')
+  const [progress, setProgress] = useState<{
+    processed: number
+    total: number
+    imported: number
+    failed: number
+    skippedDuplicates: number
+    status: string
+    errorRows: LeadImportErrorRow[]
+  } | null>(null)
   const toastIdRef = useRef<string | null>(null)
   const onDoneRef = useRef(onDone)
   const onOpenChangeRef = useRef(onOpenChange)
   const openRef = useRef(open)
+  const finishedRef = useRef<string | null>(null)
   onDoneRef.current = onDone
   onOpenChangeRef.current = onOpenChange
   openRef.current = open
 
   const inputRows = useMemo(() => (fileRows.length ? fileRows : parsePaste(paste)), [fileRows, paste])
+  const running = progress?.status === 'running'
+  const locked = busy || running
 
   function fail(err: unknown) {
+    if (err instanceof ApiError && err.status === 429) return
     const body = err && typeof err === 'object' && 'body' in err ? (err as { body?: unknown }).body : err
     setError(apiMessageText(body as never, locale, t, err instanceof Error ? err.message : t('common.error')))
   }
 
-  useEffect(() => {
-    if (!open) return
-    setLabel(defaultCampaign)
+  function resetForm() {
+    setPaste('')
+    setFileRows([])
+    setFile(null)
+    setRows(null)
+    setCounts(null)
+    setFilter('valid')
+    setImportDuplicates(false)
+    setDefaultProduct('')
+    setPriority('mixed')
+    setLabel(t('leads.campaignToday', { date: campaignDate() }))
     setCampaignInvalid(false)
-  }, [open, defaultCampaign])
+    setError(null)
+    setBatchId(null)
+    setProgress(null)
+    setCampaignLabel('')
+  }
 
   useEffect(() => {
     if (!open || !token) return
-    setError(null)
-    void fetchLeadImportBatches(token)
-      .then((list) => setLastBatchId(list[0]?.id ?? null))
-      .catch(() => undefined)
+    void fetchLeadImportBatches(token).catch(() => undefined)
   }, [open, token])
 
   useEffect(() => {
@@ -147,45 +190,102 @@ export function ImportLeadsDialog({
   useEffect(() => {
     if (!batchId || !token) return
     let stop = false
+    let delay = 1000
     const tick = async () => {
-      const batch = await fetchLeadImportBatch(token, batchId)
-      if (stop) return
-      const c = batch.counts
-      const next = {
-        processed: Number(c.processed ?? 0),
-        total: Number(c.total ?? 0),
-        imported: Number(c.imported ?? 0),
-        status: String(c.status ?? ''),
-      }
-      setProgress(next)
-      const progressLabel = t('leads.progress', { processed: next.processed, total: next.total })
-      if (!openRef.current && next.status === 'running') {
-        if (!toastIdRef.current) toastIdRef.current = toast.loading(progressLabel)
-        else toast.update(toastIdRef.current, { message: progressLabel })
-      }
-      if (next.status === 'running') window.setTimeout(() => void tick(), 500)
-      else {
+      try {
+        const batch = await fetchLeadImportBatch(token, batchId)
+        if (stop) return
+        delay = 1000
+        const c = batch.counts
+        const next = {
+          processed: Number(c.processed ?? 0),
+          total: Number(c.total ?? 0),
+          imported: Number(c.imported ?? 0),
+          failed: Number(c.failed ?? 0),
+          skippedDuplicates: Number(c.skippedDuplicates ?? 0),
+          status: String(c.status ?? ''),
+          errorRows: c.errorRows ?? [],
+        }
+        setProgress(next)
+        const progressLabel = t('leads.importing', { processed: next.processed, total: next.total })
+        if (!openRef.current && next.status === 'running') {
+          if (!toastIdRef.current) toastIdRef.current = toast.loading(progressLabel)
+          else toast.update(toastIdRef.current, { message: progressLabel })
+        }
+        if (next.status === 'running') {
+          window.setTimeout(() => void tick(), delay)
+          return
+        }
+        if (finishedRef.current === batchId) return
+        finishedRef.current = batchId
         onDoneRef.current()
         if (toastIdRef.current) {
           toast.dismiss(toastIdRef.current)
           toastIdRef.current = null
         }
-        if (!openRef.current && next.status === 'done') {
-          toast.success(t('leads.done', { imported: next.imported }), {
-            durationMs: 8000,
-            action: {
-              label: t('leads.viewLeads'),
-              onClick: () => onOpenChangeRef.current(true),
-            },
-          })
+        const failed = next.failed > 0 || next.status === 'failed'
+        if (failed) {
+          onOpenChangeRef.current(true)
+          return
         }
+        if (next.status === 'done' || next.status === 'cancelled') {
+          const campaign = batch.label || campaignLabel
+          const message =
+            next.skippedDuplicates > 0
+              ? t('leads.doneToastSkipped', {
+                  imported: next.imported,
+                  campaign,
+                  skipped: next.skippedDuplicates,
+                })
+              : t('leads.doneToast', { imported: next.imported, campaign })
+          const createdAt = new Date(batch.createdAt).getTime()
+          toast.success(message, {
+            durationMs: CANCEL_MS,
+            actions: [
+              {
+                label: t('leads.viewLeads'),
+                onClick: () => {
+                  const params = new URLSearchParams({
+                    leadImportBatchId: batchId,
+                    leadCampaign: campaign,
+                    status: 'pending',
+                  })
+                  navigate(`/app/orders?${params.toString()}`)
+                },
+              },
+              {
+                label: t('leads.cancelImport'),
+                onClick: () => {
+                  if (Date.now() - createdAt > CANCEL_MS) return
+                  void cancelLeadImport(token, batchId)
+                    .then((res) => {
+                      toast.success(t('leads.cancelDone', { removed: res.removed }))
+                      onDoneRef.current()
+                    })
+                    .catch((err) => fail(err))
+                },
+              },
+            ],
+          })
+          resetForm()
+          onOpenChangeRef.current(false)
+        }
+      } catch (err) {
+        if (stop) return
+        if (err instanceof ApiError && err.status === 429) {
+          const wait = (parseApiRetryAfter(err) ?? 2) * 1000
+          delay = Math.min(Math.max(delay * 2, wait), 8000)
+          window.setTimeout(() => void tick(), delay)
+          return
+        }
+        fail(err)
       }
     }
-    void tick().catch(fail)
+    void tick()
     return () => {
       stop = true
     }
-  }, [batchId, token, t])
+  }, [batchId, token, t, navigate, campaignLabel])
 
   async function handleFile(next: File) {
     const XLSX = await import('xlsx')
@@ -220,7 +320,7 @@ export function ImportLeadsDialog({
   }
 
   async function runPreview() {
-    if (!token) return
+    if (!token || locked) return
     if (inputRows.length > 5000) {
       setError(t('leads.max'))
       return
@@ -240,7 +340,7 @@ export function ImportLeadsDialog({
   }
 
   async function runImport() {
-    if (!token) return
+    if (!token || locked) return
     setBusy(true)
     setError(null)
     try {
@@ -252,9 +352,18 @@ export function ImportLeadsDialog({
         defaultProduct: defaultProduct.trim() || undefined,
         rows: inputRows,
       })
+      finishedRef.current = null
+      setCampaignLabel(label)
       setBatchId(res.id)
-      setLastBatchId(res.id)
-      setProgress({ processed: 0, total: res.counts.total, imported: 0, status: 'running' })
+      setProgress({
+        processed: 0,
+        total: res.counts.total,
+        imported: 0,
+        failed: 0,
+        skippedDuplicates: Number(res.counts.skippedDuplicates ?? 0),
+        status: 'running',
+        errorRows: [],
+      })
     } catch (err) {
       fail(err)
     } finally {
@@ -262,14 +371,23 @@ export function ImportLeadsDialog({
     }
   }
 
-  async function runCancel() {
-    const id = batchId || lastBatchId
-    if (!token || !id) return
+  async function runRetry() {
+    if (!token || !batchId) return
     setBusy(true)
+    setError(null)
     try {
-      const res = await cancelLeadImport(token, id)
-      toast.success(t('leads.cancelDone', { removed: res.removed }))
-      onDone()
+      const res = await retryLeadImportErrors(token, batchId)
+      finishedRef.current = null
+      setProgress({
+        processed: 0,
+        total: res.counts.total,
+        imported: Number(res.counts.imported ?? 0),
+        failed: 0,
+        skippedDuplicates: Number(res.counts.skippedDuplicates ?? 0),
+        status: 'running',
+        errorRows: [],
+      })
+      setBatchId(res.id)
     } catch (err) {
       fail(err)
     } finally {
@@ -286,9 +404,10 @@ export function ImportLeadsDialog({
   if (!rows) missing.push('leads.missing.preview')
   if (!boutiqueId) missing.push('leads.missing.boutique')
   if (!label.trim()) missing.push('leads.missing.campaign')
-  const importBlocked = busy || missing.length > 0
-  const importLabel =
-    skippedDuplicates > 0
+  const importBlocked = locked || missing.length > 0
+  const importLabel = running
+    ? t('leads.importing', { processed: progress?.processed ?? 0, total: progress?.total ?? 0 })
+    : skippedDuplicates > 0
       ? importCount === 1
         ? t('leads.startCountOneSkipped', { skipped: skippedDuplicates })
         : t('leads.startCountSkipped', { n: importCount, skipped: skippedDuplicates })
@@ -299,6 +418,7 @@ export function ImportLeadsDialog({
     skippedDuplicates > 0
       ? t('leads.summarySkipped', { n: importCount, skipped: skippedDuplicates })
       : t('leads.summary', { n: importCount })
+  const showErrors = Boolean(progress && (progress.failed > 0 || progress.status === 'failed') && progress.status !== 'running')
 
   const visible = (rows ?? []).filter((r) => r.bucket === filter)
   const columns: DataTableColumn<LeadPreviewRow>[] = [
@@ -331,6 +451,7 @@ export function ImportLeadsDialog({
             <Textarea
               className="min-h-24"
               value={paste}
+              disabled={locked}
               onChange={(e) => {
                 setPaste(e.target.value)
                 setFileRows([])
@@ -341,6 +462,7 @@ export function ImportLeadsDialog({
           </label>
           <Dropzone
             value={file}
+            disabled={locked}
             onChange={(next) => {
               setFile(next)
               if (next && next.kind !== 'url') void handleFile(next.file)
@@ -355,7 +477,7 @@ export function ImportLeadsDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-body-sm">
               {t('leads.boutique')}
-              <Select value={boutiqueId} onValueChange={setBoutiqueId}>
+              <Select value={boutiqueId} onValueChange={setBoutiqueId} disabled={locked}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -373,6 +495,7 @@ export function ImportLeadsDialog({
               <Input
                 id="lead-campaign"
                 value={label}
+                disabled={locked}
                 aria-invalid={campaignInvalid || undefined}
                 onChange={(e) => {
                   setLabel(e.target.value)
@@ -384,11 +507,11 @@ export function ImportLeadsDialog({
             </label>
             <label className="flex flex-col gap-1 text-body-sm">
               {t('leads.defaultProduct')}
-              <Input value={defaultProduct} onChange={(e) => setDefaultProduct(e.target.value)} />
+              <Input value={defaultProduct} disabled={locked} onChange={(e) => setDefaultProduct(e.target.value)} />
             </label>
             <label className="flex flex-col gap-1 text-body-sm">
               {t('leads.priority')}
-              <Select value={priority} onValueChange={(v) => setPriority(v as typeof priority)}>
+              <Select value={priority} disabled={locked} onValueChange={(v) => setPriority(v as typeof priority)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -401,14 +524,18 @@ export function ImportLeadsDialog({
             </label>
           </div>
           <label className="flex items-center gap-2 text-body-sm">
-            <Checkbox checked={importDuplicates} onCheckedChange={(v) => setImportDuplicates(v === true)} />
+            <Checkbox
+              checked={importDuplicates}
+              disabled={locked}
+              onCheckedChange={(v) => setImportDuplicates(v === true)}
+            />
             {t('leads.importAnyway')}
           </label>
           {rows ? <p className="text-body-sm text-content-secondary">{summaryLabel}</p> : null}
           {counts ? (
             <div className="flex flex-wrap gap-1.5">
               {FILTERS.map((id) => (
-                <FilterChip key={id} selected={filter === id} onClick={() => setFilter(id)}>
+                <FilterChip key={id} selected={filter === id} onClick={() => !locked && setFilter(id)}>
                   {t(FILTER_KEY[id])} · {counts[id] ?? 0}
                 </FilterChip>
               ))}
@@ -431,41 +558,54 @@ export function ImportLeadsDialog({
                 label={t('leads.progress', { processed: progress.processed, total: progress.total })}
               />
               <p className="text-body-xs text-content-secondary">
-                {progress.status === 'done'
-                  ? t('leads.done', { imported: progress.imported })
+                {showErrors
+                  ? t('leads.partial', { imported: progress.imported, failed: progress.failed || progress.errorRows.length })
                   : t('leads.progress', { processed: progress.processed, total: progress.total })}
               </p>
             </div>
           ) : null}
         </ModalBody>
         <ModalFooter>
-          {lastBatchId ? (
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => void runCancel()}>
-              {t('leads.cancelImport')}
-            </Button>
-          ) : null}
-          <Button type="button" variant="secondary" disabled={busy || inputRows.length === 0} onClick={() => void runPreview()}>
-            {t('leads.preview')}
-          </Button>
-          <span
-            className="inline-flex"
-            onClick={() => {
-              if (!importBlocked || busy || label.trim()) return
-              setCampaignInvalid(true)
-              document.getElementById('lead-campaign')?.focus()
-            }}
-          >
-            <Button
-              type="button"
-              disabled={importBlocked}
-              disabledReason={
-                missing.length ? t('leads.missingList', { items: missing.map((key) => t(key)).join(' / ') }) : undefined
-              }
-              onClick={() => void runImport()}
-            >
-              {importLabel}
-            </Button>
-          </span>
+          {showErrors ? (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={locked || !(progress?.errorRows.length)}
+                onClick={() => downloadErrorsCsv(progress?.errorRows ?? [])}
+              >
+                {t('leads.downloadErrors')}
+              </Button>
+              <Button type="button" disabled={locked} onClick={() => void runRetry()}>
+                {t('leads.retryErrors')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="button" variant="secondary" disabled={locked || inputRows.length === 0} onClick={() => void runPreview()}>
+                {t('leads.preview')}
+              </Button>
+              <span
+                className="inline-flex"
+                onClick={() => {
+                  if (!importBlocked || locked || label.trim()) return
+                  setCampaignInvalid(true)
+                  document.getElementById('lead-campaign')?.focus()
+                }}
+              >
+                <Button
+                  type="button"
+                  disabled={importBlocked}
+                  disabledReason={
+                    missing.length ? t('leads.missingList', { items: missing.map((key) => t(key)).join(' / ') }) : undefined
+                  }
+                  onClick={() => void runImport()}
+                >
+                  {importLabel}
+                </Button>
+              </span>
+            </>
+          )}
         </ModalFooter>
       </ModalContent>
     </Modal>

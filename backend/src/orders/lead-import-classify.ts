@@ -46,6 +46,20 @@ export function leadPhoneNormalized(raw: string | null | undefined): string | nu
   return null
 }
 
+/** Canonical +216 key, including stored values that are only the 8 local digits. */
+export function leadPhoneKey(raw: string | null | undefined): string | null {
+  const direct = leadPhoneNormalized(raw)
+  if (direct) return direct
+  const digits = String(raw ?? '').replace(/\D/g, '')
+  if (digits.length >= 8) return leadPhoneNormalized(digits.slice(-8))
+  return null
+}
+
+export function leadPhoneLocal8(raw: string | null | undefined): string | null {
+  const key = leadPhoneKey(raw)
+  return key ? key.replace(/\D/g, '').slice(-8) : null
+}
+
 export function isOpenOrderStatus(status: string): boolean {
   return !CLOSED.has(status)
 }
@@ -63,7 +77,7 @@ export function classifyLeadRows(
     const name = String(row.name ?? '').trim()
     const product = String(row.product ?? '').trim() || null
     const note = String(row.note ?? '').trim() || null
-    const phone = leadPhoneNormalized(phoneRaw)
+    const phone = leadPhoneKey(phoneRaw)
     const base = { index, phoneRaw, phone, name, product, note, existingOrderId: null, existingExternalNumber: null }
     if (!phone) return { ...base, bucket: 'invalid' as const }
     if (seen.has(phone)) return { ...base, bucket: 'fileDuplicate' as const }
