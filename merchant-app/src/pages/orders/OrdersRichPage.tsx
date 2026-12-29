@@ -109,7 +109,6 @@ import { CodCollectDialog } from '@/pages/orders/CodCollectDialog'
 import { DeleteOrderDialog } from '@/pages/orders/DeleteOrderDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
 import { ImportLeadsDialog } from '@/pages/orders/ImportLeadsDialog'
-import { LeadImportsRecent } from '@/pages/orders/LeadImportsRecent'
 import { formatOrderOriginLine } from '@/lib/order-origin'
 import { PostponeSheet } from '@/pages/orders/PostponeSheet'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
@@ -179,6 +178,7 @@ import {
 } from '@/pages/orders/order-list-cells'
 import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
 import {
+  formatOrdersKpiRate,
   ordersKpiSparkValues,
   type OrdersKpiCardKey,
 } from '@/pages/orders/orders-kpi-spark'
@@ -5476,10 +5476,10 @@ export function OrdersRichPage() {
         key: 'confirmationRate',
         label: t('orders.kpi.confirmationRate'),
         definition: t('orders.kpi.confirmationRate.def'),
-        value:
-          kpis?.confirmationRate != null
-            ? `${Math.round(kpis.confirmationRate)}%`
-            : '—',
+        value: formatOrdersKpiRate(
+          rates?.confirmation.value ?? kpis?.confirmationRate,
+          rates?.confirmation.den,
+        ),
         delta: rates?.confirmation.delta ?? null,
         deltaUnit: 'pts' as const,
         deltaTooltip:
@@ -5625,8 +5625,6 @@ export function OrdersRichPage() {
           }
         />
       </OrdersHeaderActions>
-
-      {canManageTeam(user) ? <LeadImportsRecent token={token} onChanged={() => void loadOrders()} /> : null}
 
       <SurfaceCard
         className={cn(

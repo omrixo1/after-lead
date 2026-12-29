@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FilterChip, IndexTable as DataTable, toast, WizardProgress, type DataTableColumn } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
@@ -29,6 +30,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   cancelLeadImport,
   fetchLeadImportBatch,
+  fetchLeadImportBatches,
   previewLeadImport,
   retryLeadImportErrors,
   startLeadImport,
@@ -37,7 +39,9 @@ import {
   type LeadPreviewBucket,
   type LeadPreviewRow,
 } from '@/lib/lead-import-api'
+import { queryKeys } from '@/lib/query-keys'
 import { LeadImportUndoConfirm } from '@/pages/orders/LeadImportUndoConfirm'
+import { LeadImportsRecent, visibleLeadImportBatches } from '@/pages/orders/LeadImportsRecent'
 import { tunisToday } from '@/lib/tunis-day'
 import { useQueryScope } from '@/lib/use-query-scope'
 
@@ -107,7 +111,15 @@ export function ImportLeadsDialog({
   const navigate = useNavigate()
   const defaultCampaign = t('leads.campaignToday', { date: campaignDate() })
   const scope = useQueryScope()
+  const qc = useQueryClient()
   const boutiquesQ = useBoutiquesQuery(token, scope)
+  const batchesQ = useQuery({
+    queryKey: scope ? queryKeys.orders.leadImports(scope) : ['orders', 'leadImports', 'off'],
+    queryFn: () => fetchLeadImportBatches(token!),
+    enabled: Boolean(open && token && scope),
+  })
+  const recentCount = visibleLeadImportBatches(batchesQ.data ?? [], false).length
+  const [view, setView] = useState<'import' | 'recent'>('import')
   const shops = boutiquesQ.data?.items ?? []
   const [paste, setPaste] = useState('')
   const [fileRows, setFileRows] = useState<LeadImportRowInput[]>([])
@@ -187,6 +199,7 @@ export function ImportLeadsDialog({
       toast.dismiss(toastIdRef.current)
       toastIdRef.current = null
     }
+    if (!open) setView('import')
   }, [open])
 
   useEffect(() => {
@@ -221,6 +234,7 @@ export function ImportLeadsDialog({
         if (finishedRef.current === batchId) return
         finishedRef.current = batchId
         onDoneRef.current()
+        if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.leadImports(scope) })
         if (toastIdRef.current) {
           toast.dismiss(toastIdRef.current)
           toastIdRef.current = null
@@ -291,7 +305,7 @@ export function ImportLeadsDialog({
     return () => {
       stop = true
     }
-  }, [batchId, token, t, navigate, campaignLabel])
+  }, [batchId, token, t, navigate, campaignLabel, qc, scope])
 
   async function handleFile(next: File) {
     const XLSX = await import('xlsx')
@@ -450,8 +464,29 @@ export function ImportLeadsDialog({
     <>
     <Modal open={open} onOpenChange={onOpenChange}>
       <ModalContent className="max-w-3xl">
-        <ModalHeader title={t('leads.title')} description={t('leads.desc')} />
+        <ModalHeader
+          title={view === 'recent' ? t('leads.recentTitle') : t('leads.title')}
+          description={view === 'recent' ? undefined : t('leads.desc')}
+        >
+          {view === 'recent' ? (
+            <Button type="button" variant="link" size="sm" className="mt-1 px-0" onClick={() => setView('import')}>
+              {t('leads.recentBack')}
+            </Button>
+          ) : (
+            <Button type="button" variant="link" size="sm" className="mt-1 px-0" onClick={() => setView('recent')}>
+              {t('leads.recentLink', { n: recentCount })}
+            </Button>
+          )}
+        </ModalHeader>
         <ModalBody className="flex flex-col gap-3">
+          {view === 'recent' ? (
+            <LeadImportsRecent
+              token={token}
+              onChanged={onDone}
+              onViewLeads={() => onOpenChange(false)}
+            />
+          ) : (
+          <>
           {error ? <p className="text-body-sm text-danger">{error}</p> : null}
           <label className="flex flex-col gap-1 text-body-sm">
             {t('leads.paste')}
@@ -571,12 +606,14 @@ export function ImportLeadsDialog({
               </p>
             </div>
           ) : null}
+          </>
+          )}
         </ModalBody>
         <ModalFooter>
           <Button type="button" variant="secondary" disabled={running} onClick={() => onOpenChange(false)}>
             {t('common.close')}
           </Button>
-          {showErrors ? (
+          {view === 'recent' ? null : showErrors ? (
             <>
               <Button
                 type="button"

@@ -16,6 +16,15 @@ export const ORDERS_KPI_SERIES_KEY: Record<OrdersKpiCardKey, OrdersKpiSeriesKey 
   returns: 'returned',
 }
 
+/** Rate with a 0 denominator is unknown: show « — », never « 0% ». */
+export function formatOrdersKpiRate(
+  value: number | null | undefined,
+  den?: number | null,
+): string {
+  if (den === 0 || value == null || !Number.isFinite(value)) return '—'
+  return `${Math.round(value)}%`
+}
+
 /** Daily confirmation rate; buckets with 0 traitées are gaps, not 0 %. */
 export function ordersKpiSparkValues(
   series: DashboardSeriesPoint[],

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, SkeletonTable, SurfaceCard, toast } from '@afterlead/ui'
+import { Button, SkeletonTable, Switch, toast } from '@afterlead/ui'
 
 import { apiMessageText } from '@/lib/api-text'
 import { appDateLocale, TUNIS_TIME_ZONE } from '@/lib/date-format'
@@ -15,18 +16,32 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { LeadImportUndoConfirm } from '@/pages/orders/LeadImportUndoConfirm'
 
+export const LEAD_IMPORTS_RECENT_LIMIT = 20
+
+export function visibleLeadImportBatches(
+  rows: LeadImportBatchRow[],
+  showEmpty: boolean,
+): LeadImportBatchRow[] {
+  const filtered = showEmpty ? rows : rows.filter((row) => row.created > 0)
+  return filtered.slice(0, LEAD_IMPORTS_RECENT_LIMIT)
+}
+
 export function LeadImportsRecent({
   token,
   onChanged,
+  onViewLeads,
 }: {
   token: string | null
   onChanged: () => void
+  onViewLeads?: () => void
 }) {
   const { t, locale } = useI18n()
+  const navigate = useNavigate()
   const scope = useQueryScope()
   const qc = useQueryClient()
   const [undo, setUndo] = useState<LeadImportBatchRow | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showEmpty, setShowEmpty] = useState(false)
 
   const q = useQuery({
     queryKey: scope ? queryKeys.orders.leadImports(scope) : ['orders', 'leadImports', 'off'],
@@ -34,7 +49,10 @@ export function LeadImportsRecent({
     enabled: Boolean(token && scope),
   })
 
-  const rows = q.data ?? []
+  const rows = useMemo(
+    () => visibleLeadImportBatches(q.data ?? [], showEmpty),
+    [q.data, showEmpty],
+  )
   const showSkeleton = q.isPending && !q.data
 
   async function refresh() {
@@ -73,14 +91,27 @@ export function LeadImportsRecent({
     }
   }
 
-  if (!showSkeleton && rows.length === 0) return null
+  function viewLeads(row: LeadImportBatchRow) {
+    const params = new URLSearchParams({
+      leadImportBatchId: row.id,
+      leadCampaign: row.label,
+      status: 'pending',
+    })
+    onViewLeads?.()
+    navigate(`/app/orders?${params.toString()}`)
+  }
 
   return (
     <>
-      <SurfaceCard className="flex flex-col gap-2 p-3 shadow-card">
-        <h2 className="text-body-md font-semibold text-content">{t('leads.recentTitle')}</h2>
+      <div className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-body-sm text-content">
+          <Switch size="sm" checked={showEmpty} onCheckedChange={(v) => setShowEmpty(v === true)} />
+          {t('leads.recentShowEmpty')}
+        </label>
         {showSkeleton ? (
           <SkeletonTable columns={7} rows={8} />
+        ) : rows.length === 0 ? (
+          <p className="text-body-sm text-content-secondary">{t('leads.recentEmpty')}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-start text-body-sm">
@@ -122,6 +153,11 @@ export function LeadImportsRecent({
                             {t('leads.deleteUntouched')}
                           </Button>
                         ) : null}
+                        {row.created > 0 ? (
+                          <Button type="button" size="sm" variant="secondary" onClick={() => viewLeads(row)}>
+                            {t('leads.viewLeads')}
+                          </Button>
+                        ) : null}
                         {row.canRestore ? (
                           <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void restore(row)}>
                             {t('leads.restore')}
@@ -135,7 +171,7 @@ export function LeadImportsRecent({
             </table>
           </div>
         )}
-      </SurfaceCard>
+      </div>
       <LeadImportUndoConfirm
         open={undo != null}
         campaign={undo?.label ?? ''}
