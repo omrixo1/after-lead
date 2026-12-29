@@ -211,5 +211,7 @@ docker stats after-lead-after-lead-backend-1
 docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate after-lead-backend
 ```
 
-Le workflow `.github/workflows/deploy.yml` automatise pull → backup
-conseillé hors CI → build → up → curls santé sur push `main`.
+Le workflow `.github/workflows/deploy.yml` déploie le SHA vérifié
+(`git checkout --detach`) s’il descend du commit en prod, même si `main`
+a avancé. Il écrit `/var/www/after-lead/DEPLOYED_SHA` ; `GET /health`
+l’expose dans `version`.

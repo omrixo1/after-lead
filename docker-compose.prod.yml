@@ -25,6 +25,9 @@ services:
       RUN_MIGRATIONS: "${RUN_MIGRATIONS:-false}"
     ports:
       - "127.0.0.1:5002:5001"
+    volumes:
+      # Host file written by deploy.yml; /health reads it as `version`.
+      - ./DEPLOYED_SHA:/app/DEPLOYED_SHA:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5001/health"]
       interval: 30s

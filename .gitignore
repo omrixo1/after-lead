@@ -46,3 +46,6 @@ merchant-app/.env.bak.*
 # Local dev API supervisor (logs, pid, stop file)
 backend/logs/
 **/dist-perf/
+
+# Production deploy marker (written on the VPS, mounted into the API)
+DEPLOYED_SHA

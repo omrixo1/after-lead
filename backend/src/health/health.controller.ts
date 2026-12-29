@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs'
+
 import { Controller, Get, ServiceUnavailableException, UseGuards } from '@nestjs/common'
 
 import { SuperAdminOrTenantsManageGuard } from '../apps/guards/super-admin-or-tenants-manage.guard'
@@ -26,7 +28,29 @@ type HealthOkBody = {
   jobsAllowlist: string[]
   connectionLimit: number | null
   db: 'ok'
+  version: string | null
   cached?: boolean
+}
+
+/** Git SHA currently deployed. Prod writes `/var/www/after-lead/DEPLOYED_SHA`. */
+export function readDeployedVersion(): string | null {
+  const fromEnv = process.env.DEPLOYED_SHA?.trim()
+  if (fromEnv) return fromEnv
+  const paths = [
+    process.env.DEPLOYED_SHA_FILE,
+    '/app/DEPLOYED_SHA',
+    '/var/www/after-lead/DEPLOYED_SHA',
+  ]
+  for (const path of paths) {
+    if (!path) continue
+    try {
+      const value = readFileSync(path, 'utf8').trim()
+      if (value) return value
+    } catch {
+      // Missing file is normal in local dev.
+    }
+  }
+  return null
 }
 
 @Controller('health')
@@ -62,9 +86,10 @@ export class HealthController {
     const connectionLimit = readConnectionLimit(url)
     const jobs = describeJobsScope()
     const backgroundJobsDisabled = jobs.jobsScope === 'off'
+    const version = readDeployedVersion()
     const cached = this.okCache
     if (cached && Date.now() - cached.at < 1000) {
-      return { ...cached.body, cached: true }
+      return { ...cached.body, version, cached: true }
     }
 
     try {
@@ -82,6 +107,7 @@ export class HealthController {
         ...jobs,
         db: isPrismaPoolTimeoutError(err) ? 'pool_timeout' : 'unreachable_or_schema_mismatch',
         connectionLimit,
+        version,
         error: message.slice(0, 200),
       })
     }
@@ -94,6 +120,7 @@ export class HealthController {
       ...jobs,
       connectionLimit,
       db: 'ok',
+      version,
     }
     this.okCache = { at: Date.now(), body }
     return body

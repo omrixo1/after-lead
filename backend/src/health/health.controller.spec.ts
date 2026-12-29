@@ -25,6 +25,7 @@ describe('HealthController', () => {
     const res = await ctrl.check()
     expect(res.ok).toBe(true)
     expect(res.db).toBe('ok')
+    expect(res).toHaveProperty('version')
     expect(prisma.$queryRaw).toHaveBeenCalled()
   })
 
