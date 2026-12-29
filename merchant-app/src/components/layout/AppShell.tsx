@@ -118,6 +118,8 @@ import {
 import { sendHeartbeat } from '@/lib/team-api'
 import { useAccountQuery } from '@/lib/me-queries'
 import { useMyAccess } from '@/lib/use-my-access'
+import { readAccessPreview, writeAccessPreview } from '@/lib/access-preview'
+import { useSyncExternalStore } from 'react'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -796,6 +798,7 @@ export function AppShell() {
         ) : null}
         <KeyboardShortcutsHost />
         <ApiDownBanner />
+        <AccessPreviewBanner />
         {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
@@ -889,5 +892,30 @@ export function AppShell() {
         </NavDrawer>
       ) : null}
     </SidebarStateProvider>
+  )
+}
+
+function AccessPreviewBanner() {
+  const { t } = useI18n()
+  const preview = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener('erp-access-preview', onStoreChange)
+      return () => window.removeEventListener('erp-access-preview', onStoreChange)
+    },
+    readAccessPreview,
+    () => null,
+  )
+  if (!preview) return null
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-2 text-body-sm text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+      <span>{t('settings.teams.viewAsBanner', { name: preview.name })}</span>
+      <button
+        type="button"
+        className="font-medium underline-offset-4 hover:underline"
+        onClick={() => writeAccessPreview(null)}
+      >
+        {t('settings.teams.viewAsStop')}
+      </button>
+    </div>
   )
 }

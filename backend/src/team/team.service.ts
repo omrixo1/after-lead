@@ -24,6 +24,7 @@ import { normalizeTunisianPhone } from '../common/tn-phone'
 import {
   computeEffectiveAccess,
   PREPARATEUR_FALLBACK_PERMISSIONS,
+  persistPermissionKeys,
   sanitizePermissionKeys,
   type TeamAccessInput,
 } from './permissions'
@@ -547,6 +548,19 @@ export class TeamService {
       access.permissions = [...new Set([...access.permissions, ...PREPARATEUR_FALLBACK_PERMISSIONS])]
     }
     return access
+  }
+
+  /** Owner / admin: read-only preview of another member's effective access. */
+  async memberAccess(tenantId: string, actorRole: MembershipRole | null | undefined, memberUserId: string) {
+    if (actorRole !== MembershipRole.OWNER && actorRole !== MembershipRole.TENANT_ADMIN) {
+      throw new ForbiddenException(apiMessage('team.insufficientPermission'))
+    }
+    const membership = await this.prisma.membership.findFirst({
+      where: { tenantId, userId: memberUserId },
+      select: { role: true },
+    })
+    if (!membership) throw new NotFoundException(apiMessage('team.unknownMember'))
+    return this.myAccess(tenantId, memberUserId, membership.role)
   }
 
   /** Utilisateurs enrichis pour Réglages → Utilisateurs (équipes, présence, remplaçants). */
@@ -1259,7 +1273,7 @@ export class TeamService {
       teams: teams.map((team) => ({
         id: team.id,
         name: team.name,
-        permissions: sanitizePermissionKeys(team.permissions),
+        permissions: persistPermissionKeys(team.permissions),
         restrictStages: team.restrictStages,
         members: team.members.map((row) => ({ ...row.user, email: publicEmail(row.user.email) ?? '' })),
         stageAccess: team.stageAccess,
@@ -1296,7 +1310,7 @@ export class TeamService {
       })
       if (valid !== stageAccess.length) throw new BadRequestException(apiMessage('team.unknownStage'))
     }
-    const permissions = sanitizePermissionKeys(input.permissions)
+    const permissions = persistPermissionKeys(input.permissions)
     return this.prisma.$transaction(async (tx) => {
       const team = input.id
         ? await tx.workTeam.update({

@@ -29,13 +29,11 @@ import { useI18n } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
 import { useMyAccess } from '@/lib/use-my-access'
 import {
-  ALL_PERMISSION_KEYS,
   PERMISSION_MODULES,
-  grantPermission,
-  permissionDescKey,
-  permissionLabelKey,
   permissionModuleLabelKey,
+  persistPermissionKeys,
 } from '@/lib/team-permissions'
+import { TeamPermissionGrid } from '@/pages/settings/TeamPermissionGrid'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
@@ -63,7 +61,7 @@ function draftFromTeam(team: WorkTeamDetailed): TeamDraft {
     id: team.id,
     name: team.name,
     memberUserIds: team.members.map((member) => member.id),
-    permissions: [...team.permissions],
+    permissions: persistPermissionKeys(team.permissions),
     restrictStages: team.restrictStages,
     stageAccess: Object.fromEntries(
       team.stageAccess.map((row) => [row.stageId, { canView: row.canView, canManage: row.canManage }]),
@@ -154,7 +152,7 @@ export function SettingsTeamsPage() {
         secondary: true,
         cell: (team) => {
           const modules = PERMISSION_MODULES.filter((module) =>
-            module.permissions.some((permission) => team.permissions.includes(permission.key)),
+            module.permissions.some((permission) => persistPermissionKeys(team.permissions).includes(permission.key)),
           )
           return (
             <span className="flex flex-wrap gap-1">
@@ -554,7 +552,7 @@ function TeamDrawer({
         void requestClose()
       }}
     >
-      <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
+      <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[920px]">
         <ModalHeader
           title={draft.id ? t('settings.teams.editTeam') : t('settings.teams.create')}
           description={t('settings.teams.drawerSubtitle')}
@@ -665,76 +663,17 @@ function TeamDrawer({
 
           <Section
             title={t('settings.teams.sectionPermissions')}
-            badge={`${draft.permissions.length}/${ALL_PERMISSION_KEYS.length}`}
+            badge={`${persistPermissionKeys(draft.permissions).length}`}
             open={openSections.permissions}
             onToggle={() => setOpenSections({ ...openSections, permissions: !openSections.permissions })}
           >
-            <label className="mb-2 flex cursor-pointer items-center gap-2 text-label">
-              <input
-                type="checkbox"
-                className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                checked={draft.permissions.length === ALL_PERMISSION_KEYS.length}
-                onChange={(event) => {
-                  onChange({ ...draft, permissions: event.target.checked ? [...ALL_PERMISSION_KEYS] : [] })
-                  setDirty(true)
-                }}
-              />
-              {t('settings.teams.selectAllPerms')}
-            </label>
-            <div className="space-y-3">
-              {PERMISSION_MODULES.map((module) => {
-                const keys = module.permissions.map((permission) => permission.key)
-                const granted = keys.filter((key) => draft.permissions.includes(key)).length
-                const state = granted === 0 ? 'none' : granted === keys.length ? 'all' : 'some'
-                return (
-                  <div key={module.id} className="rounded-xl border border-neutral-200 p-3 dark:border-neutral-700">
-                    <label className="flex cursor-pointer items-center gap-2">
-                      <input
-                        type="checkbox"
-                        className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                        checked={state === 'all'}
-                        ref={(el) => {
-                          if (el) el.indeterminate = state === 'some'
-                        }}
-                        onChange={(event) => {
-                          const next = event.target.checked
-                            ? [...new Set([...draft.permissions, ...keys])]
-                            : draft.permissions.filter((key) => !keys.includes(key))
-                          onChange({ ...draft, permissions: next })
-                          setDirty(true)
-                        }}
-                      />
-                      <span className="flex-1 text-label">{t(permissionModuleLabelKey(module.id))}</span>
-                      <span className="text-body-xs text-neutral-400">
-                        {granted}/{keys.length}
-                      </span>
-                    </label>
-                    <div className="mt-2 space-y-1.5 ps-5">
-                      {module.permissions.map((permission) => (
-                        <label key={permission.key} className="flex cursor-pointer items-start gap-2">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                            checked={draft.permissions.includes(permission.key)}
-                            onChange={(event) => {
-                              const next = event.target.checked
-                                ? grantPermission(draft.permissions, permission.key)
-                                : draft.permissions.filter((key) => key !== permission.key)
-                              onChange({ ...draft, permissions: next })
-                              setDirty(true)
-                            }}
-                          />
-                          <span className="min-w-0">
-                            <span className="block text-label">{t(permissionLabelKey(permission.key))}</span>
-                            <span className="block text-body-xs text-neutral-400">{t(permissionDescKey(permission.key))}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+            <TeamPermissionGrid
+              permissions={draft.permissions}
+              onChange={(permissions) => {
+                onChange({ ...draft, permissions })
+                setDirty(true)
+              }}
+            />
           </Section>
 
           <Section

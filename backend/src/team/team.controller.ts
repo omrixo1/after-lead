@@ -145,6 +145,15 @@ export class TeamController {
 
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @Get('members/:userId/access')
+  async memberAccess(@Req() req: AuthedRequest, @Param('userId') userId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.memberAccess(tenantId, req.user.membershipRole, userId)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
   @RequirePermission('users.manage')
   @Get('users')

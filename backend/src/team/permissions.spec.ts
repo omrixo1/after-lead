@@ -2,7 +2,9 @@ import { PERMISSION_KEYS, computeEffectiveAccess, sanitizePermissionKeys } from 
 
 describe('team permissions', () => {
   it('sanitizes unknown keys', () => {
-    expect(sanitizePermissionKeys(['orders.view', 'nope', 'orders.view', 42])).toEqual(['orders.view'])
+    const sanitized = sanitizePermissionKeys(['orders.view', 'nope', 'orders.view', 42])
+    expect(sanitized).toEqual(expect.arrayContaining(['orders.view', 'home.view', 'calendar.view']))
+    expect(sanitized).not.toContain('nope')
     expect(sanitizePermissionKeys(null)).toEqual([])
   })
 
@@ -26,7 +28,7 @@ describe('team permissions', () => {
       },
       { id: 't2', permissions: ['orders.view_assigned'], restrictStages: true, stageAccess: [] },
     ])
-    expect(access.permissions.sort()).toEqual(['orders.view', 'orders.view_assigned'])
+    expect(access.permissions).toEqual(expect.arrayContaining(['orders.view', 'orders.view_assigned', 'home.view']))
     expect(access.stagesUnrestricted).toBe(false)
     expect(access.stageView?.sort()).toEqual(['s1', 's2'])
     expect(access.stageManage).toEqual(['s2'])

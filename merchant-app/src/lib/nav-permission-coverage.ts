@@ -1,0 +1,142 @@
+import { ALL_MERCHANT_NAV_GROUPS } from '@/lib/merchant-nav'
+import { APP_NAV, POS_NAV } from '@/lib/nav-config'
+
+/** Exactly one view key per sidebar item and tab. */
+export const NAV_VIEW_KEYS: Record<string, string> = {
+  home: 'home.view',
+  calendar: 'calendar.view',
+  orders: 'orders.view',
+  warehouse: 'warehouse.prep.view',
+  shipping: 'shipping.view',
+  products: 'products.view',
+  finance: 'finance.overview',
+  hr: 'hr.view',
+  analytics: 'analytics.overview',
+  'orders.confirmation': 'confirmation.view',
+  'orders.mesPoints': 'confirmation.points',
+  'orders.list': 'orders.view',
+  'orders.list.list': 'orders.view',
+  'orders.list.supervision': 'confirmation.supervise',
+  'warehouse.preparation': 'warehouse.prep.view',
+  'warehouse.preparation.vagues': 'warehouse.prep.view',
+  'warehouse.preparation.commande-seule': 'warehouse.prep.view',
+  'warehouse.preparation.colis-prets': 'warehouse.ready.view',
+  'warehouse.preparation.emballage': 'warehouse.prep.view',
+  'warehouse.handouts': 'warehouse.ready.view',
+  'warehouse.readyBags': 'warehouse.ready.view',
+  'warehouse.toLabel': 'warehouse.prep.view',
+  'warehouse.reception': 'warehouse.reception.view',
+  'warehouse.reception.receptionner': 'warehouse.reception.view',
+  'warehouse.reception.ranger': 'warehouse.putaway.view',
+  'warehouse.move': 'warehouse.movements.view',
+  'warehouse.locations': 'warehouse.locations.view',
+  'shipping.ship': 'shipping.view',
+  'shipping.returns': 'returns.view',
+  'products.catalog': 'products.view',
+  'products.catalog.produits': 'products.view',
+  'products.catalog.packs': 'products.view',
+  'products.catalog.categories': 'products.view',
+  'products.catalog.a-lier': 'products.view',
+  'products.catalog.offres': 'products.view',
+  'products.catalog.conflits': 'products.view',
+  'products.inventory': 'inventory.view',
+  'products.inventory.disponible': 'inventory.view',
+  'products.inventory.mouvements': 'warehouse.movements.view',
+  'products.inventory.comptage': 'warehouse.counts.view',
+  'products.inventory.endommage': 'inventory.view',
+  'products.purchasing': 'procurement.view',
+  'products.purchasing.fournisseurs': 'procurement.view',
+  'products.purchasing.bons': 'procurement.view',
+  'products.internalReleases': 'internal_release.view',
+  'finance.home': 'finance.overview',
+  'finance.home.vue-ensemble': 'finance.overview',
+  'finance.home.encaissements': 'finance.remittances',
+  'finance.home.depenses': 'finance.expenses',
+  'finance.home.salaires': 'finance.payroll',
+  'finance.home.fournisseurs-a-payer': 'finance.payables',
+  'finance.home.rapports': 'finance.reports',
+  'hr.employees': 'hr.view',
+  'hr.leaves': 'hr.view',
+  'hr.payroll': 'hr.payroll',
+  'hr.settings': 'hr.view',
+  'analytics.home': 'analytics.overview',
+  'analytics.home.overview': 'analytics.overview',
+  'analytics.home.commandes': 'analytics.orders',
+  'analytics.home.confirmations': 'analytics.confirmations',
+  'analytics.home.agents': 'analytics.agents',
+  'analytics.home.equipes': 'analytics.teams',
+  'analytics.home.presence': 'analytics.presence',
+  'analytics.home.entrepot': 'analytics.warehouse',
+  'analytics.home.preparation': 'analytics.preparation',
+  'analytics.home.livraison': 'analytics.delivery',
+  'analytics.home.produits': 'analytics.products',
+  'analytics.home.leads': 'analytics.leads',
+  pos: 'pos.sell',
+  'pos.sell': 'pos.sell',
+  'pos.checkout': 'pos.sell',
+  'pos.sales': 'pos.sell',
+  'pos.products': 'pos.sell',
+  'pos.settings': 'pos.settings',
+  settings: 'settings.company',
+  'settings.account': 'home.view',
+  'settings.account.profil': 'home.view',
+  'settings.account.apparence': 'home.view',
+  'settings.account.notifications': 'home.view',
+  'settings.account.securite': 'home.view',
+  'settings.company': 'settings.company',
+  'settings.company.entreprise': 'settings.company',
+  'settings.company.modules': 'settings.company',
+  'settings.brands': 'settings.brands',
+  'settings.brands.marques': 'settings.brands',
+  'settings.brands.canaux': 'settings.brands',
+  'settings.brands.sync-stock': 'settings.brands',
+  'settings.brands.sync-catalogue': 'settings.brands',
+  'settings.team': 'settings.users',
+  'settings.team.users': 'settings.users',
+  'settings.team.teams': 'settings.users',
+  'settings.team.presence': 'settings.users',
+  'settings.workflow': 'settings.workflow',
+  'settings.workflow.stages': 'settings.workflow',
+  'settings.workflow.transporteurs': 'settings.workflow',
+  'settings.workflow.creation': 'settings.workflow',
+  'settings.confirmation': 'settings.confirmation',
+  'settings.confirmation.horaires': 'settings.confirmation',
+  'settings.confirmation.file': 'settings.confirmation',
+  'settings.confirmation.resultats': 'settings.confirmation',
+  'settings.confirmation.priorisation': 'settings.confirmation',
+  'settings.confirmation.points': 'settings.confirmation',
+  'settings.inventory': 'settings.inventory',
+  'settings.inventory.source': 'settings.inventory',
+  'settings.inventory.regles-stock': 'settings.inventory',
+  'settings.inventory.alertes': 'settings.inventory',
+  'settings.inventory.entrepot': 'settings.inventory',
+  'settings.inventory.codes-emplacements': 'settings.inventory',
+  'settings.inventory.entrepots': 'settings.inventory',
+  'settings.shipping': 'settings.shipping',
+  'settings.shipping.options': 'settings.shipping',
+  'settings.shipping.transporteurs': 'settings.shipping',
+  'settings.ai': 'settings.ai',
+  'settings.activity': 'settings.activity',
+  ai: 'ai.use',
+}
+
+export function collectNavCoverageIds(): string[] {
+  const ids = new Set<string>()
+  const walk = (nodes: readonly { id: string; tabs?: readonly { id: string }[]; children?: readonly unknown[] }[]) => {
+    for (const node of nodes) {
+      if (node.id === 'ui' || node.id === 'notFound' || node.id === 'settings.channel' || node.id === 'settings.salesChannelApp' || node.id === 'settings.carrier') {
+        continue
+      }
+      ids.add(node.id)
+      for (const tab of node.tabs ?? []) ids.add(`${node.id}.${tab.id}`)
+      if (node.children) walk(node.children as typeof nodes)
+    }
+  }
+  walk(APP_NAV)
+  walk(POS_NAV)
+  for (const group of ALL_MERCHANT_NAV_GROUPS) {
+    ids.add(group.id)
+    for (const item of group.items) ids.add(item.id)
+  }
+  return [...ids]
+}

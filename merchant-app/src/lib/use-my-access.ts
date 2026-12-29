@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 
 import { CONFIG_GC_MS } from '@/lib/config-queries'
 import { queryKeys } from '@/lib/query-keys'
+import { readAccessPreview } from '@/lib/access-preview'
 import { fetchMyAccess } from '@/lib/team-api'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useSyncExternalStore } from 'react'
 
 export const MY_ACCESS_STALE_MS = 5 * 60_000
 
@@ -24,12 +26,21 @@ export function useMyAccess(token: string | null) {
     refetchOnMount: false,
     refetchOnWindowFocus: false,
   })
-  const access = q.data ?? null
-  const loaded = !q.isPending
+  const preview = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener('erp-access-preview', onStoreChange)
+      return () => window.removeEventListener('erp-access-preview', onStoreChange)
+    },
+    readAccessPreview,
+    () => null,
+  )
+  const access = preview?.access ?? q.data ?? null
+  const loaded = preview ? true : !q.isPending
 
   /** Admin (ou accès indisponible) : tout est permis. */
   const can = (permission: string) => {
-    if (!access || access.isAdmin) return true
+    if (!access) return true
+    if (access.isAdmin && !preview) return true
     return access.permissions.includes(permission)
   }
 

@@ -10,10 +10,12 @@ import { frenchDe } from '@/lib/french-elision'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   enableTeamMember,
+  fetchMemberAccess,
   setMemberAvailability,
   type SettingsInvitationRow,
   type SettingsUserRow,
 } from '@/lib/team-api'
+import { writeAccessPreview } from '@/lib/access-preview'
 import type { AgentScoreRow } from '@/lib/confirmation-api'
 import { cn } from '@/lib/utils'
 import { Avatar } from '@/pages/settings/SettingsUsersPage'
@@ -45,6 +47,7 @@ export function SettingsUsersDataTable({
   storeOptions,
   token,
   isOwner,
+  teamsDetailed = [],
   aiConfig,
   menuFor,
   setMenuFor,
@@ -65,6 +68,7 @@ export function SettingsUsersDataTable({
   storeOptions: Array<{ id: string; name: string; logo?: string | null }>
   token: string | null
   isOwner: boolean
+  teamsDetailed?: Array<{ id: string; name: string; permissions: string[] }>
   aiConfig: AiAccessConfig | null
   menuFor: string | null
   setMenuFor: (v: string | null) => void
@@ -200,20 +204,32 @@ export function SettingsUsersDataTable({
         secondary: true,
         cell: (row) => {
           const teams = row.kind === 'invite' ? row.invitation.teams : row.member.teams
+          const union = [
+            ...new Set(
+              teams.flatMap((team) => teamsDetailed.find((item) => item.id === team.id)?.permissions ?? []),
+            ),
+          ]
           return (
-            <span className="flex max-w-full flex-wrap gap-1">
-              {teams.length ? (
-                teams.map((team) => (
-                  <span
-                    key={team.id}
-                    className="max-w-full truncate rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800"
-                  >
-                    {team.name}
-                  </span>
-                ))
-              ) : (
-                <span className="text-neutral-400">—</span>
-              )}
+            <span className="flex max-w-full flex-col gap-1">
+              <span className="flex max-w-full flex-wrap gap-1">
+                {teams.length ? (
+                  teams.map((team) => (
+                    <span
+                      key={team.id}
+                      className="max-w-full truncate rounded-full bg-neutral-100 px-2 py-0.5 text-body-xs dark:bg-neutral-800"
+                    >
+                      {team.name}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-neutral-400">—</span>
+                )}
+              </span>
+              {union.length ? (
+                <span className="text-body-xs text-neutral-500">
+                  {t('settings.users.permUnion')}: {union.length}
+                </span>
+              ) : null}
             </span>
           )
         },
@@ -327,6 +343,23 @@ export function SettingsUsersDataTable({
                     label: t('settings.users.editRoles'),
                     onClick: () => setDrawer({ mode: 'edit', member: m }),
                   },
+                  ...(isOwner && token
+                    ? [
+                        {
+                          label: t('settings.teams.viewAs'),
+                          onClick: () => {
+                            void fetchMemberAccess(token, m.user.id).then((access) => {
+                              writeAccessPreview({
+                                userId: m.user.id,
+                                name: memberLabel(m, t),
+                                access,
+                              })
+                              window.location.assign('/app')
+                            })
+                          },
+                        },
+                      ]
+                    : []),
                   {
                     label: t('settings.users.pin.a'),
                     onClick: () => pinTier(m.user.id, 'A'),
@@ -387,6 +420,7 @@ export function SettingsUsersDataTable({
     storeOptions,
     token,
     isOwner,
+    teamsDetailed,
     aiConfig,
     menuFor,
     setMenuFor,

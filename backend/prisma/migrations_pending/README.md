@@ -29,6 +29,14 @@ Tenant archive columns. Parked until product OK.
 
 Adds `UpsellPointsMethod.AOV_TIERS` and `UpsellPointsRuleSet.aovTiers` (JSONB, default `[]`). `AMOUNT` stays in the enum. Parked until product OK. No app code uses the new column until this SQL is applied.
 
+### `20261229140000_variant_sellable_alone`
+
+Adds `Variant.sellableAlone` (`BOOLEAN NOT NULL DEFAULT true`). Parked until product OK. No app code reads the column until this SQL is applied.
+
+### `20261229150000_work_team_permission_keys`
+
+Rewrites `WorkTeam.permissions` JSON from the old catalogue keys to the new page keys. Runtime also maps on read. Parked until product OK.
+
 
 ## Applied on new prod (sogddoq) — folders live under `prisma/migrations/`
 

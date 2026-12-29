@@ -302,3 +302,7 @@ export function sendHeartbeat(token: string) {
 export function fetchMyAccess(token: string) {
   return apiFetch<MyAccess>('/team/my-access', { token })
 }
+
+export function fetchMemberAccess(token: string, userId: string) {
+  return apiFetch<MyAccess>(`/team/members/${encodeURIComponent(userId)}/access`, { token })
+}

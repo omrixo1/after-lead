@@ -416,6 +416,7 @@ export function SettingsUsersPage() {
           storeOptions={storeOptions}
           token={token}
           isOwner={isOwner}
+          teamsDetailed={teamsDetailed}
           aiConfig={aiConfig}
           menuFor={menuFor}
           setMenuFor={setMenuFor}

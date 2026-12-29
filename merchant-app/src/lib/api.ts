@@ -131,6 +131,15 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const urlPath = path.startsWith('/') ? path : `/${path}`
   const method = ((options?.method as string | undefined) || 'GET').toString().toUpperCase()
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+    try {
+      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('erp.accessPreview.v1')) {
+        throw new ApiError(403, 'Read-only preview')
+      }
+    } catch (err) {
+      if (err instanceof ApiError) throw err
+    }
+  }
   const mayCoalesce =
     isIdempotentMethod(method) &&
     !options?._transientRetried &&
