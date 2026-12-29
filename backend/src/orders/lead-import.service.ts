@@ -13,10 +13,12 @@ import { ActivityLogService } from '../activity/activity-log.service'
 import { ConfirmationQueueEventsService } from '../confirmation/confirmation-queue-events.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { SalesChannelsService } from '../sales-channels/sales-channels.service'
-import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
+import { randomUUID } from 'crypto'
+
+import { orderEventRows, productIdsFromLines } from './order-domain-events'
 import { firstEnabledStageId } from './order-stages'
 import { OrdersEventsService } from './orders-events.service'
-import { phoneNormalizedOf, samePhoneLookupWhere } from './phone-normalized'
+import { phoneNormalizedOf } from './phone-normalized'
 import { leadImportLines, leadImportProductQuery, leadPhoneBlocksImport } from './lead-import-dedupe'
 import {
   classifyLeadRows,
@@ -29,6 +31,8 @@ import {
 } from './lead-import-classify'
 import { LEAD_QUEUE_PRIORITY, type LeadQueuePriority } from './lead-import-kpi'
 import { isUntouchedLead } from './lead-import-untouched'
+
+export const LEAD_IMPORT_CHUNK = 100
 
 type BatchCounts = {
   status: 'running' | 'done' | 'failed' | 'cancelled'
@@ -356,51 +360,41 @@ export class LeadImportService {
       const stageId = await firstEnabledStageId(this.prisma, tenantId, OrderStatus.PENDING)
       const catalog = await this.loadCatalog(tenantId)
       let imported = counts.imported ?? 0
-      let processed = 0
-      for (const row of rows) {
-        processed += 1
-        try {
-          const created = await this.createLeadOrder({
-            tenantId,
-            actorUserId,
-            batchId,
-            boutiqueId: channel.boutiqueId,
-            salesChannelId: channel.salesChannelId,
-            stageId,
-            label: batch.label,
-            queuePriority: counts.queuePriority,
-            defaultProduct: counts.defaultProduct,
-            importDuplicates: counts.importDuplicates,
-            row,
-            catalog,
-          })
-          if (created) {
-            imported += 1
-            this.ordersEvents.notifyCreated(tenantId, created, { status: 'PENDING', isCod: true })
-            this.queueEvents.notifyOrderAvailable(tenantId, { orderId: created, reason: 'created' })
-          }
-        } catch (err) {
-          if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-            // Same phone already created in this batch (idempotent retry).
-          } else {
-            this.logger.warn(`lead ${row.phone}: ${err instanceof Error ? err.message : String(err)}`)
-          }
+      let processed = Math.min(counts.processed ?? 0, rows.length)
+      for (let offset = processed; offset < rows.length; offset += LEAD_IMPORT_CHUNK) {
+        const chunk = rows.slice(offset, offset + LEAD_IMPORT_CHUNK)
+        const created = await this.createLeadChunk({
+          tenantId,
+          actorUserId,
+          batchId,
+          boutiqueId: channel.boutiqueId,
+          salesChannelId: channel.salesChannelId,
+          stageId,
+          queuePriority: counts.queuePriority,
+          defaultProduct: counts.defaultProduct,
+          importDuplicates: counts.importDuplicates,
+          rows: chunk,
+          catalog,
+        })
+        imported += created
+        processed += chunk.length
+        if (created > 0) {
+          this.ordersEvents.notifyCreatedMany(tenantId, created, { status: 'PENDING', isCod: true })
+          this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'created' })
         }
-        if (processed % 25 === 0 || processed === rows.length) {
-          await this.prisma.leadImportBatch.update({
-            where: { id: batchId },
-            data: {
-              counts: {
-                ...counts,
-                status: 'running',
-                imported,
-                processed,
-                total: rows.length,
-                pendingRows: rows,
-              } as unknown as Prisma.InputJsonValue,
-            },
-          })
-        }
+        await this.prisma.leadImportBatch.update({
+          where: { id: batchId },
+          data: {
+            counts: {
+              ...counts,
+              status: 'running',
+              imported,
+              processed,
+              total: rows.length,
+              pendingRows: rows,
+            } as unknown as Prisma.InputJsonValue,
+          },
+        })
       }
       await this.prisma.leadImportBatch.update({
         where: { id: batchId },
@@ -454,67 +448,127 @@ export class LeadImportService {
     return variants
   }
 
-  private async createLeadOrder(args: {
+  private async createLeadChunk(args: {
     tenantId: string
     actorUserId: string
     batchId: string
     boutiqueId: string
     salesChannelId: string
     stageId: string | null
-    label: string
     queuePriority: LeadQueuePriority
     defaultProduct: string | null
     importDuplicates: boolean
-    row: LeadPreviewRow
+    rows: LeadPreviewRow[]
     catalog: Awaited<ReturnType<LeadImportService['loadCatalog']>>
-  }): Promise<string | null> {
-    const phone = args.row.phone
-    if (!phone) return null
-    const phoneNormalized = phoneNormalizedOf(phone)
-    const name = args.row.name.trim() || 'Lead'
-    const productQuery = leadImportProductQuery(args.row.product, args.defaultProduct)
-    const lines = leadImportLines(args.catalog, productQuery)
-    const linesNet = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0)
-    const snapshot = { name, note: args.row.note, lines }
-    const created = await this.prisma.$interactiveTransaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`lead-phone:${args.tenantId}:${phoneNormalized ?? phone}`}, 0))`
-      const sameBatch = await tx.order.findFirst({
-        where: {
-          tenantId: args.tenantId,
-          leadImportBatchId: args.batchId,
-          phoneNormalized: phoneNormalized ?? phone,
-        },
-        select: { id: true },
+  }): Promise<number> {
+    const prepared = args.rows
+      .map((row) => {
+        const phone = row.phone
+        if (!phone) return null
+        const phoneNormalized = phoneNormalizedOf(phone) ?? phone
+        const name = row.name.trim() || 'Lead'
+        const productQuery = leadImportProductQuery(row.product, args.defaultProduct)
+        const lines = leadImportLines(args.catalog, productQuery)
+        const linesNet = lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0)
+        return { row, phone, phoneNormalized, name, lines, linesNet }
       })
-      if (sameBatch) return null
-      if (!args.importDuplicates) {
-        const hits = await tx.order.findMany({
-          where: { tenantId: args.tenantId, ...samePhoneLookupWhere(phone) },
-          select: { id: true, externalNumber: true, status: true, createdAt: true },
-        })
-        if (leadPhoneBlocksImport(hits, false)) return null
+      .filter((row): row is NonNullable<typeof row> => Boolean(row))
+    if (!prepared.length) return 0
+
+    return this.prisma.$interactiveTransaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`lead-batch:${args.batchId}`}, 0))`
+      const phones = [...new Set(prepared.map((row) => row.phoneNormalized))]
+      const [sameBatch, existing, blocked] = await Promise.all([
+        tx.order.findMany({
+          where: {
+            tenantId: args.tenantId,
+            leadImportBatchId: args.batchId,
+            phoneNormalized: { in: phones },
+          },
+          select: { phoneNormalized: true },
+        }),
+        tx.order.findMany({
+          where: {
+            tenantId: args.tenantId,
+            OR: [
+              { phoneNormalized: { in: phones } },
+              {
+                phoneNormalized: null,
+                OR: phones
+                  .map((phone) => phone.replace(/\D/g, '').slice(-8))
+                  .filter((digits) => digits.length === 8)
+                  .map((digits) => ({ customerPhone: { endsWith: digits } })),
+              },
+            ],
+          },
+          select: { phoneNormalized: true, customerPhone: true, status: true, createdAt: true },
+        }),
+        tx.confirmationAttempt.findMany({
+          where: {
+            tenantId: args.tenantId,
+            outcome: 'do_not_call',
+            undoneAt: null,
+            order: { phoneNormalized: { in: phones } },
+          },
+          select: { order: { select: { phoneNormalized: true } } },
+        }),
+      ])
+      const inBatch = new Set(sameBatch.map((row) => row.phoneNormalized).filter(Boolean) as string[])
+      const blacklist = new Set(
+        blocked.map((row) => row.order.phoneNormalized).filter((phone): phone is string => Boolean(phone)),
+      )
+      const hitsByPhone = new Map<string, Array<{ status: string; createdAt: Date }>>()
+      for (const hit of existing) {
+        const phone = hit.phoneNormalized || phoneNormalizedOf(hit.customerPhone)
+        if (!phone) continue
+        const list = hitsByPhone.get(phone) ?? []
+        list.push({ status: hit.status, createdAt: hit.createdAt })
+        hitsByPhone.set(phone, list)
       }
-      const settings = await tx.tenantInventorySettings.upsert({
-        where: { tenantId: args.tenantId },
-        create: { tenantId: args.tenantId, manualOrderSeq: 1 },
-        update: { manualOrderSeq: { increment: 1 } },
-        select: { manualOrderSeq: true, manualOrderShippingFee: true },
+
+      const seen = new Set<string>()
+      const toCreate = prepared.filter((row) => {
+        if (inBatch.has(row.phoneNormalized) || seen.has(row.phoneNormalized)) return false
+        seen.add(row.phoneNormalized)
+        if (blacklist.has(row.phoneNormalized)) return false
+        if (!args.importDuplicates && leadPhoneBlocksImport(hitsByPhone.get(row.phoneNormalized) ?? [], false)) {
+          return false
+        }
+        return true
       })
+      if (!toCreate.length) return 0
+
+      await tx.tenantInventorySettings.upsert({
+        where: { tenantId: args.tenantId },
+        create: { tenantId: args.tenantId, manualOrderSeq: 0 },
+        update: {},
+      })
+      const reserved = await tx.$queryRaw<Array<{ manualOrderSeq: number; manualOrderShippingFee: Prisma.Decimal }>>`
+        UPDATE "TenantInventorySettings"
+        SET "manualOrderSeq" = "manualOrderSeq" + ${toCreate.length}
+        WHERE "tenantId" = ${args.tenantId}
+        RETURNING "manualOrderSeq", "manualOrderShippingFee"
+      `
+      const lastSeq = reserved[0]?.manualOrderSeq ?? toCreate.length
+      const firstSeq = lastSeq - toCreate.length + 1
       const storeFee = (
         await tx.boutique.findFirst({
           where: { id: args.boutiqueId, tenantId: args.tenantId },
           select: { shippingFeeOverride: true },
         })
       )?.shippingFeeOverride
-      const shippingFee = Number(storeFee ?? settings.manualOrderShippingFee ?? 7)
-      const total = Math.round((linesNet + shippingFee) * 1000) / 1000
-      const row = await tx.order.create({
-        data: {
+      const shippingFee = Number(storeFee ?? reserved[0]?.manualOrderShippingFee ?? 7)
+      const reason = storedReason('manualCreation')
+      const orders = toCreate.map((item, index) => {
+        const id = randomUUID()
+        const total = Math.round((item.linesNet + shippingFee) * 1000) / 1000
+        return {
+          id,
           tenantId: args.tenantId,
           boutiqueId: args.boutiqueId,
           salesChannelId: args.salesChannelId,
           source: 'lead_import',
-          externalNumber: `#M${settings.manualOrderSeq}`,
+          externalNumber: `#M${firstSeq + index}`,
           status: OrderStatus.PENDING,
           stageId: args.stageId,
           currency: 'TND',
@@ -522,51 +576,66 @@ export class LeadImportService {
           shippingFee: new Prisma.Decimal(shippingFee),
           isCod: true,
           paymentMethod: 'COD',
-          customerName: name,
-          customerPhone: phone,
-          phoneNormalized: phoneNormalizedOf(phone),
+          customerName: item.name,
+          customerPhone: item.phone,
+          phoneNormalized: item.phoneNormalized,
           shippingCity: '',
           shippingAddress: '',
-          internalNote: args.row.note,
-          lines: lines as unknown as Prisma.InputJsonValue,
-          originalLines: lines as unknown as Prisma.InputJsonValue,
+          internalNote: item.row.note,
+          lines: item.lines as unknown as Prisma.InputJsonValue,
+          originalLines: item.lines as unknown as Prisma.InputJsonValue,
           isLead: true,
           leadImportBatchId: args.batchId,
           manualPriority: LEAD_QUEUE_PRIORITY[args.queuePriority],
-          raw: { leadImport: snapshot } as unknown as Prisma.InputJsonValue,
-        },
+          raw: { leadImport: { name: item.name, note: item.row.note, lines: item.lines } } as unknown as Prisma.InputJsonValue,
+          totalNumber: total,
+          productIds: productIdsFromLines(item.lines),
+        }
+      })
+
+      await tx.order.createMany({
+        data: orders.map(({ totalNumber: _t, productIds: _p, ...row }) => row),
+        skipDuplicates: true,
+      })
+      const created = await tx.order.findMany({
+        where: { tenantId: args.tenantId, id: { in: orders.map((row) => row.id) } },
         select: { id: true },
       })
-      await tx.orderStatusHistory.create({
-        data: {
+      const createdIds = new Set(created.map((row) => row.id))
+      const kept = orders.filter((row) => createdIds.has(row.id))
+      if (!kept.length) return 0
+      await tx.orderStatusHistory.createMany({
+        data: kept.map((row) => ({
           orderId: row.id,
           fromStatus: null,
           toStatus: OrderStatus.PENDING,
           actorUserId: args.actorUserId,
-          ...storedReason('manualCreation'),
-        },
+          reason: reason.reason,
+          reasonCode: reason.reasonCode,
+        })),
       })
-      await appendOrderEvents(tx, [
-        {
-          type: 'order.created',
-          tenantId: args.tenantId,
-          orderId: row.id,
-          fromStatus: null,
-          toStatus: OrderStatus.PENDING,
-          fromStageId: null,
-          toStageId: args.stageId,
-          actor: { kind: 'user', userId: args.actorUserId },
-          source: 'lead_import',
-          snapshot: {
-            amount: String(total),
-            governorate: null,
-            sourceStore: 'lead_import',
-            productIds: productIdsFromLines(lines),
-          },
-        },
-      ])
-      return row.id
+      await tx.orderEvent.createMany({
+        data: orderEventRows(
+          kept.map((row) => ({
+            type: 'order.created',
+            tenantId: args.tenantId,
+            orderId: row.id,
+            fromStatus: null,
+            toStatus: OrderStatus.PENDING,
+            fromStageId: null,
+            toStageId: args.stageId,
+            actor: { kind: 'user' as const, userId: args.actorUserId },
+            source: 'lead_import',
+            snapshot: {
+              amount: String(row.totalNumber),
+              governorate: null,
+              sourceStore: 'lead_import',
+              productIds: row.productIds,
+            },
+          })),
+        ),
+      })
+      return kept.length
     })
-    return created
   }
 }

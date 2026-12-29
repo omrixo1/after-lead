@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FilterChip, IndexTable as DataTable, toast, WizardProgress, type DataTableColumn } from '@afterlead/ui'
 
@@ -104,6 +104,13 @@ export function ImportLeadsDialog({
     null,
   )
   const [lastBatchId, setLastBatchId] = useState<string | null>(null)
+  const toastIdRef = useRef<string | null>(null)
+  const onDoneRef = useRef(onDone)
+  const onOpenChangeRef = useRef(onOpenChange)
+  const openRef = useRef(open)
+  onDoneRef.current = onDone
+  onOpenChangeRef.current = onOpenChange
+  openRef.current = open
 
   const inputRows = useMemo(() => (fileRows.length ? fileRows : parsePaste(paste)), [fileRows, paste])
 
@@ -131,26 +138,54 @@ export function ImportLeadsDialog({
   }, [boutiqueId, shops])
 
   useEffect(() => {
+    if (open && toastIdRef.current) {
+      toast.dismiss(toastIdRef.current)
+      toastIdRef.current = null
+    }
+  }, [open])
+
+  useEffect(() => {
     if (!batchId || !token) return
     let stop = false
     const tick = async () => {
       const batch = await fetchLeadImportBatch(token, batchId)
       if (stop) return
       const c = batch.counts
-      setProgress({
+      const next = {
         processed: Number(c.processed ?? 0),
         total: Number(c.total ?? 0),
         imported: Number(c.imported ?? 0),
         status: String(c.status ?? ''),
-      })
-      if (c.status === 'running') window.setTimeout(() => void tick(), 800)
-      else onDone()
+      }
+      setProgress(next)
+      const progressLabel = t('leads.progress', { processed: next.processed, total: next.total })
+      if (!openRef.current && next.status === 'running') {
+        if (!toastIdRef.current) toastIdRef.current = toast.loading(progressLabel)
+        else toast.update(toastIdRef.current, { message: progressLabel })
+      }
+      if (next.status === 'running') window.setTimeout(() => void tick(), 500)
+      else {
+        onDoneRef.current()
+        if (toastIdRef.current) {
+          toast.dismiss(toastIdRef.current)
+          toastIdRef.current = null
+        }
+        if (!openRef.current && next.status === 'done') {
+          toast.success(t('leads.done', { imported: next.imported }), {
+            durationMs: 8000,
+            action: {
+              label: t('leads.viewLeads'),
+              onClick: () => onOpenChangeRef.current(true),
+            },
+          })
+        }
+      }
     }
     void tick().catch(fail)
     return () => {
       stop = true
     }
-  }, [batchId, token, onDone])
+  }, [batchId, token, t])
 
   async function handleFile(next: File) {
     const XLSX = await import('xlsx')
@@ -245,12 +280,25 @@ export function ImportLeadsDialog({
   const importCount = !rows
     ? 0
     : rows.filter((r) => r.bucket === 'valid' || (importDuplicates && (r.bucket === 'fileDuplicate' || r.bucket === 'existingDuplicate'))).length
+  const skippedDuplicates =
+    !rows || importDuplicates ? 0 : (counts?.fileDuplicate ?? 0) + (counts?.existingDuplicate ?? 0)
   const missing: MessageKey[] = []
   if (!rows) missing.push('leads.missing.preview')
   if (!boutiqueId) missing.push('leads.missing.boutique')
   if (!label.trim()) missing.push('leads.missing.campaign')
   const importBlocked = busy || missing.length > 0
-  const importLabel = importCount === 1 ? t('leads.startCountOne') : t('leads.startCount', { n: importCount })
+  const importLabel =
+    skippedDuplicates > 0
+      ? importCount === 1
+        ? t('leads.startCountOneSkipped', { skipped: skippedDuplicates })
+        : t('leads.startCountSkipped', { n: importCount, skipped: skippedDuplicates })
+      : importCount === 1
+        ? t('leads.startCountOne')
+        : t('leads.startCount', { n: importCount })
+  const summaryLabel =
+    skippedDuplicates > 0
+      ? t('leads.summarySkipped', { n: importCount, skipped: skippedDuplicates })
+      : t('leads.summary', { n: importCount })
 
   const visible = (rows ?? []).filter((r) => r.bucket === filter)
   const columns: DataTableColumn<LeadPreviewRow>[] = [
@@ -356,6 +404,7 @@ export function ImportLeadsDialog({
             <Checkbox checked={importDuplicates} onCheckedChange={(v) => setImportDuplicates(v === true)} />
             {t('leads.importAnyway')}
           </label>
+          {rows ? <p className="text-body-sm text-content-secondary">{summaryLabel}</p> : null}
           {counts ? (
             <div className="flex flex-wrap gap-1.5">
               {FILTERS.map((id) => (

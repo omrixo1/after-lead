@@ -10,6 +10,8 @@ export type OrdersLivePayload = {
   fromStatus?: string
   isCod?: boolean
   at: string
+  /** Bulk create: number of orders in this ping. Empty orderId means clients refetch once. */
+  count?: number
 }
 
 type LiveExtra = { status?: string; fromStatus?: string; isCod?: boolean }
@@ -52,6 +54,19 @@ export class OrdersEventsService {
       status: extra?.status,
       isCod: extra?.isCod,
       at: new Date().toISOString(),
+    })
+  }
+
+  /** One live ping for a bulk create: clients refetch the list, KPIs and queue once. */
+  notifyCreatedMany(tenantId: string, count: number, extra?: LiveExtra) {
+    this.emit(tenantId, {
+      type: 'orders.created',
+      tenantId,
+      orderId: '',
+      status: extra?.status,
+      isCod: extra?.isCod,
+      at: new Date().toISOString(),
+      count,
     })
   }
 
