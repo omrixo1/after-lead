@@ -380,6 +380,33 @@ export function TabbedWorkspaceSkeleton({
   )
 }
 
+/** Suivi des agents : 6 KPI, file compacte, filtres, tableau. */
+export function SupervisionPageSkeleton() {
+  return (
+    <Root className="space-y-3">
+      <PageHeader actions={1} />
+      <div className="flex flex-wrap items-center gap-2">
+        <Field className="w-44" />
+        <Field className="w-24" />
+        <Field className="w-36" />
+        <Field className="w-40" />
+        <Field className="w-32" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonKpi key={i} index={i} />
+        ))}
+      </div>
+      <SkeletonBar width={320} />
+      <SkeletonTable
+        columns={8}
+        columnWidths={['1.2fr', '1.1fr', '72px', '80px', '64px', '80px', '56px', '88px']}
+        cellKinds={['long', 'medium', 'money', 'money', 'money', 'medium', 'money', 'badge']}
+      />
+    </Root>
+  )
+}
+
 /** Supervision / mes points : KPI + tableau. */
 export function KpiBoardSkeleton({
   kpis = 4,

@@ -2582,6 +2582,9 @@ const messages = {
     'settings.confirmation.file.maxOpen': 'Limite par personne (par étape)',
     'settings.confirmation.file.offlineMin': 'Hors ligne depuis (minutes)',
     'settings.confirmation.file.capacity': 'Max par heure (vide = illimité)',
+    'settings.confirmation.file.implicitPause': 'Pause implicite après (min)',
+    'settings.confirmation.file.implicitPauseHelp':
+      'Un écart plus long entre deux commandes compte comme inactif et sort du temps moyen de traitement.',
     'settings.confirmation.file.sla': 'SLA file confirmation (heures)',
     'settings.confirmation.file.slaHelp':
       'Seuil pour prioriser les PENDING trop longues dans la file d’appels (pas le Late du tableau de bord).',
@@ -6007,6 +6010,9 @@ const messages = {
     'settings.confirmation.file.maxOpen': 'Limit per person (per stage)',
     'settings.confirmation.file.offlineMin': 'Offline for (minutes)',
     'settings.confirmation.file.capacity': 'Max per hour (empty = unlimited)',
+    'settings.confirmation.file.implicitPause': 'Implicit break after (min)',
+    'settings.confirmation.file.implicitPauseHelp':
+      'A longer gap between two orders counts as idle and is left out of average handling time.',
     'settings.confirmation.file.sla': 'Confirmation queue SLA (hours)',
     'settings.confirmation.file.slaHelp':
       'Threshold used to prioritize overdue PENDING orders in the call queue (not the Home Late tile).',
@@ -9429,6 +9435,9 @@ const messages = {
     'settings.confirmation.file.maxOpen': 'الحد لكل شخص (لكل مرحلة)',
     'settings.confirmation.file.offlineMin': 'غير متصل منذ (دقائق)',
     'settings.confirmation.file.capacity': 'الحد في الساعة (فارغ = بلا حد)',
+    'settings.confirmation.file.implicitPause': 'استراحة ضمنية بعد (د)',
+    'settings.confirmation.file.implicitPauseHelp':
+      'الفجوة الأطول بين طلبين تُحتسب خمولاً وتُستبعد من متوسط زمن المعالجة.',
     'settings.confirmation.file.sla': 'SLA طابور التأكيد (ساعات)',
     'settings.confirmation.file.slaHelp':
       'عتبة لإعطاء أولوية لطلبات PENDING المتأخرة في طابور المكالمات (وليست بلاطة Late في الصفحة الرئيسية).',

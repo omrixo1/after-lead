@@ -156,6 +156,25 @@ export function SettingsConfirmationFilePage() {
               />
             </SettingsField>
             <SettingsField
+              label={t('settings.confirmation.file.implicitPause')}
+              tip={t('settings.confirmation.file.implicitPauseHelp')}
+              kind="number"
+            >
+              <input
+                type="number"
+                min={5}
+                max={240}
+                className={sx.control}
+                disabled={!canManage}
+                value={settings.inactiveAfterMinutes ?? 10}
+                onChange={(e) =>
+                  setSettings((s) =>
+                    s ? { ...s, inactiveAfterMinutes: Number(e.target.value) || 10 } : s,
+                  )
+                }
+              />
+            </SettingsField>
+            <SettingsField
               label={t('settings.confirmation.file.sla')}
               tip={t('settings.confirmation.file.slaHelp')}
              kind="number">

@@ -618,13 +618,40 @@ export class ConfirmationController {
     @Query('boutiqueId') boutiqueId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('agentIds') agentIds?: string,
+    @Query('teamId') teamId?: string,
+    @Query('status') status?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const boutiqueIds = this.stores.resolve(
       await this.stores.scopeForRequest(req.user, tenantId),
       boutiqueId,
     )
-    return this.supervisor.board(tenantId, boutiqueIds, { from, to })
+    return this.supervisor.board(tenantId, boutiqueIds, {
+      from,
+      to,
+      agentIds: splitIds(agentIds),
+      teamId,
+      status,
+    })
+  }
+
+  @RequirePermission('supervision.view')
+  @Get('supervisor/agents/:userId')
+  @TenantRoles(...ALL)
+  async supervisorAgent(
+    @Req() req: AuthedRequest,
+    @Param('userId') userId: string,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const boutiqueIds = this.stores.resolve(
+      await this.stores.scopeForRequest(req.user, tenantId),
+      boutiqueId,
+    )
+    return this.supervisor.agentDetail(tenantId, userId, boutiqueIds, { from, to })
   }
 
   @RequirePermission('supervision.view')
@@ -705,6 +732,15 @@ export class ConfirmationController {
 }
 
 const RECALL_OUTCOMES = ['ship_ok', 'reschedule', 'cancel'] as const
+
+function splitIds(raw?: string): string[] | undefined {
+  if (!raw?.trim()) return undefined
+  const ids = raw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean)
+  return ids.length ? ids : undefined
+}
 
 function parseDeliverySchedule(
   raw: { date?: unknown; recallBeforeShip?: unknown; note?: unknown } | undefined,

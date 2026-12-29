@@ -13,6 +13,7 @@ import {
   HomePageSkeleton,
   MyUpsellPointsSkeleton,
   OrdersPageSkeleton,
+  SupervisionPageSkeleton,
   PosSellSkeleton,
   PurchasingWorkspaceSkeleton,
   ReturnsPageSkeleton,
@@ -42,7 +43,12 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
 
   if (path === '/app') return <HomeRouteSkeleton />
   if (path === '/app/calendar') return <CalendarRouteSkeleton />
-  if (path === '/app/orders') return <OrdersPageSkeleton />
+  if (path === '/app/orders/supervision') return <SupervisionPageSkeleton />
+  if (path === '/app/orders') {
+    const tab = new URLSearchParams(_search).get('tab')
+    if (tab === 'supervision') return <SupervisionPageSkeleton />
+    return <OrdersPageSkeleton />
+  }
   if (path === '/app/orders/confirmation') return <ConfirmationQueueSkeleton />
   if (path === '/app/orders/mes-points') return <MyUpsellPointsSkeleton />
   if (path === '/app/orders/expedition') return <ExpeditionPageSkeleton />

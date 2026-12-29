@@ -166,6 +166,10 @@ export const queryKeys = {
     /** Agent « Mes points » ledger + period KPIs. */
     upsellMe: (scope: QueryScope, params: Record<string, unknown>) =>
       ['confirmation', ...scopePrefix(scope), 'upsellMe', params] as const,
+    supervisorBoard: (scope: QueryScope, params: Record<string, unknown>) =>
+      ['confirmation', ...scopePrefix(scope), 'supervisorBoard', params] as const,
+    supervisorAgent: (scope: QueryScope, userId: string, params: Record<string, unknown>) =>
+      ['confirmation', ...scopePrefix(scope), 'supervisorAgent', userId, params] as const,
   },
   dashboard: {
     all: (scope: QueryScope) => ['dashboard', ...scopePrefix(scope)] as const,

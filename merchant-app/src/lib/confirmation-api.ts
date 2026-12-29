@@ -559,44 +559,95 @@ export function fetchMyCallbacks(token: string) {
   }>('/confirmation/my-callbacks', { token })
 }
 
-export function fetchSupervisorBoard(token: string, q?: { from?: string; to?: string }) {
+export type SupervisorBoardQuery = {
+  from?: string
+  to?: string
+  boutiqueId?: string
+  agentIds?: string[]
+  teamId?: string
+  status?: string
+}
+
+function supervisorQuery(q?: SupervisorBoardQuery) {
   const params = new URLSearchParams()
   if (q?.from) params.set('from', q.from)
   if (q?.to) params.set('to', q.to)
-  const qs = params.toString()
+  if (q?.boutiqueId) params.set('boutiqueId', q.boutiqueId)
+  if (q?.agentIds?.length) params.set('agentIds', q.agentIds.join(','))
+  if (q?.teamId) params.set('teamId', q.teamId)
+  if (q?.status) params.set('status', q.status)
+  return params.toString()
+}
+
+export function fetchSupervisorBoard(token: string, q?: SupervisorBoardQuery) {
+  const qs = supervisorQuery(q)
   return apiFetch<SupervisorBoard>(`/confirmation/supervisor/board${qs ? `?${qs}` : ''}`, { token })
 }
 
+export function fetchSupervisorAgent(token: string, userId: string, q?: SupervisorBoardQuery) {
+  const qs = supervisorQuery(q)
+  return apiFetch<SupervisorAgentDetail>(
+    `/confirmation/supervisor/agents/${userId}${qs ? `?${qs}` : ''}`,
+    { token },
+  )
+}
+
+export type SupervisorAgentRow = {
+  userId: string
+  name: string
+  role: string
+  status: string
+  pauseReason: string | null
+  since: string | null
+  currentOrder: {
+    id: string
+    externalNumber: string | null
+    customerName: string
+    lockedAt: string
+    sinceMs: number
+  } | null
+  processedToday: number
+  confirmedToday: number
+  handled?: number
+  confirmationRate: number | null
+  ahtMs?: number | null
+  avgHandleTimeMs: number | null
+  callsPerHour: number
+  ordersPerHour?: number
+  pauseMsToday: number
+  onlineMsToday?: number
+  offlineMsToday?: number
+  idleMsToday?: number
+  agentTier?: AgentTier
+  tierPinned?: boolean
+  agentScore?: number | null
+  deliveryRate?: number | null
+  deliveredCount?: number
+  upsellPoints?: number
+  scoreTrend?: number | null
+  scoreWindowDays?: number | null
+}
+
 export type SupervisorBoard = {
-  agents: Array<{
-    userId: string
-    name: string
-    role: string
-    status: string
-    pauseReason: string | null
-    since: string | null
-    currentOrder: {
-      id: string
-      externalNumber: string | null
-      customerName: string
-      lockedAt: string
-      sinceMs: number
-    } | null
-    processedToday: number
-    confirmedToday: number
+  agents: SupervisorAgentRow[]
+  kpis?: {
+    treated: number
+    confirmed: number
     confirmationRate: number | null
-    avgHandleTimeMs: number | null
-    callsPerHour: number
-    pauseMsToday: number
-    onlineMsToday?: number
-    offlineMsToday?: number
-    agentTier?: AgentTier
-    tierPinned?: boolean
-    agentScore?: number | null
-    deliveryRate?: number | null
-    scoreTrend?: number | null
-    scoreWindowDays?: number | null
-  }>
+    ahtMs: number | null
+    ordersPerHour: number
+    pending: number
+    slaBreaches: number
+    onlineMs: number
+    pauseMs: number
+    idleMs: number
+    deltas: {
+      treated: number | null
+      confirmationRate: number | null
+      ahtMs: number | null
+      ordersPerHour: number | null
+    }
+  }
   queue: {
     pending: number
     awaitingStock: number
@@ -608,8 +659,79 @@ export type SupervisorBoard = {
     etaMinutes: number | null
     onlineAgents: number
   }
-  alerts: Array<{ type: string; message: string; messageCode?: string; messageParams?: Record<string, string | number> }>
+  filters?: {
+    agents: Array<{ userId: string; name: string }>
+    teams: Array<{ id: string; name: string }>
+  }
+  alerts: Array<{
+    type: string
+    message: string
+    messageCode?: string
+    messageParams?: Record<string, string | number>
+    agentUserId?: string
+    orderId?: string
+    lockedAt?: string
+  }>
   at: string
+}
+
+export type SupervisorAgentDetail = {
+  agent: SupervisorAgentRow
+  outcomes: Record<string, number>
+  timeline: Array<{
+    kind: 'event' | 'gap'
+    at: string
+    orderId?: string
+    orderRef?: string
+    outcome?: string
+    durationMs?: number
+    idle?: boolean
+    reason?: string
+  }>
+  orders: Array<{
+    id: string
+    externalNumber: string | null
+    customerName: string
+    status: string | null
+    outcome: string
+    at: string
+  }>
+}
+
+/** SSE supervision — invalidates the board on presence / lock / queue events. */
+export function openSupervisorStream(
+  token: string,
+  handlers: { onEvent: () => void; onError?: (err: unknown) => void },
+  signal: AbortSignal,
+): Promise<void> {
+  const base = getApiFetchBase().replace(/\/$/, '')
+  return (async () => {
+    const res = await fetch(`${base}/confirmation/supervisor/stream`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'text/event-stream',
+      },
+      signal,
+    })
+    if (!res.ok || !res.body) throw new Error(`SSE ${res.status}`)
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    while (!signal.aborted) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += decoder.decode(value, { stream: true })
+      const parts = buf.split('\n')
+      buf = parts.pop() ?? ''
+      for (const line of parts) {
+        if (line.startsWith('data:')) handlers.onEvent()
+      }
+    }
+  })().catch((err) => {
+    if (signal.aborted) return
+    handlers.onError?.(err)
+    throw err
+  })
 }
 
 export function supervisorReleaseLock(token: string, orderId: string) {

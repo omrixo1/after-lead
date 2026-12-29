@@ -23,10 +23,10 @@ export function formatDate(iso: string | Date, locale: AppLocale = 'fr'): string
   return dateFormatter(localeTag(locale), { dateStyle: 'medium' }).format(d)
 }
 
-export const DURATION_UNITS: Record<AppLocale, { min: string; h: string; d: string }> = {
-  fr: { min: 'min', h: 'h', d: 'j' },
-  en: { min: 'min', h: 'h', d: 'd' },
-  ar: { min: 'د', h: 'س', d: 'ي' },
+export const DURATION_UNITS: Record<AppLocale, { min: string; h: string; d: string; s: string }> = {
+  fr: { min: 'min', h: 'h', d: 'j', s: 's' },
+  en: { min: 'min', h: 'h', d: 'd', s: 's' },
+  ar: { min: 'د', h: 'س', d: 'ي', s: 'ث' },
 }
 
 /** Time of day without seconds (« 14:05 »). */
@@ -52,4 +52,21 @@ export function formatDuration(ms: number | null | undefined, locale: AppLocale 
   if (d > 0) return h > 0 ? `${d} ${u.d} ${h} ${u.h}` : `${d} ${u.d}`
   if (h > 0) return m > 0 ? `${h} ${u.h} ${m} ${u.min}` : `${h} ${u.h}`
   return `${m} ${u.min}`
+}
+
+/**
+ * Call-floor duration: « 2 min 35 s », « 17 h », « 4 j 2 h ». Seconds stay under one hour.
+ */
+export function formatCallDuration(ms: number | null | undefined, locale: AppLocale = 'fr'): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return '—'
+  const u = DURATION_UNITS[locale]
+  const totalSec = Math.round(ms / 1000)
+  const d = Math.floor(totalSec / 86_400)
+  const h = Math.floor((totalSec % 86_400) / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  if (d > 0) return h > 0 ? `${d} ${u.d} ${h} ${u.h}` : `${d} ${u.d}`
+  if (h > 0) return m > 0 ? `${h} ${u.h} ${m} ${u.min}` : `${h} ${u.h}`
+  if (m > 0) return s > 0 ? `${m} ${u.min} ${s} ${u.s}` : `${m} ${u.min}`
+  return `${s} ${u.s}`
 }
