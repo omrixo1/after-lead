@@ -23,6 +23,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { normalizeTunisianPhone } from '../common/tn-phone'
 import {
   computeEffectiveAccess,
+  PREPARATEUR_FALLBACK_PERMISSIONS,
   sanitizePermissionKeys,
   type TeamAccessInput,
 } from './permissions'
@@ -541,7 +542,11 @@ export class TeamService {
   async myAccess(tenantId: string, userId: string, role: MembershipRole | null | undefined) {
     const isAdmin = role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
     const teams = isAdmin ? [] : await this.teamsAccessFor(tenantId, userId)
-    return computeEffectiveAccess(isAdmin, teams)
+    const access = computeEffectiveAccess(isAdmin, teams)
+    if (!isAdmin && role === MembershipRole.PREPARATEUR && teams.length === 0) {
+      access.permissions = [...new Set([...access.permissions, ...PREPARATEUR_FALLBACK_PERMISSIONS])]
+    }
+    return access
   }
 
   /** Utilisateurs enrichis pour Réglages → Utilisateurs (équipes, présence, remplaçants). */

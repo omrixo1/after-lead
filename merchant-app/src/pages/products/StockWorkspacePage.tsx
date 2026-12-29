@@ -12,7 +12,7 @@ import { legacyStockTab } from '@/pages/products/stock-tabs'
 /** Produits › Stock — available · movements · counts · damaged (the one stock page). */
 export function StockWorkspacePage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { can } = useMyAccess(token)
   const [params] = useSearchParams()
 
@@ -25,8 +25,8 @@ export function StockWorkspacePage() {
     return <Navigate to={`/app/products/inventory?${next.toString()}`} replace />
   }
 
-  const canView = can('inventory.view') || user?.membershipRole === 'PREPARATEUR'
-  const canCount = can('wms.counts') || can('inventory.adjust') || user?.membershipRole === 'PREPARATEUR'
+  const canView = can('inventory.view')
+  const canCount = can('wms.counts') || can('inventory.adjust')
   const visible = STOCK_PAGE_TABS.filter((tab) => (tab.id === 'comptage' ? canCount : canView))
   const tabs = (visible.length ? visible : STOCK_PAGE_TABS).map((tab) => ({
     id: tab.id,

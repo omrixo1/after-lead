@@ -3,23 +3,34 @@ import { describe, expect, it } from 'vitest'
 import { appLandingPath } from '@/lib/app-landing'
 import type { MyAccess } from '@/lib/team-api'
 
-const financeOnly: MyAccess = {
-  isAdmin: false,
-  permissions: ['finance.view'],
-  stagesUnrestricted: true,
-  stageView: null,
-  stageManage: null,
-  viewAssignedOnly: false,
+function access(permissions: string[], extra?: Partial<MyAccess>): MyAccess {
+  return {
+    isAdmin: false,
+    permissions,
+    stagesUnrestricted: true,
+    stageView: null,
+    stageManage: null,
+    viewAssignedOnly: false,
+    ...extra,
+  }
 }
 
+const financeOnly = access(['finance.view'])
+
 describe('appLandingPath', () => {
-  it('sends packers to preparation and agents to confirmation', () => {
-    expect(appLandingPath({ platformRole: null, membershipRole: 'PREPARATEUR' })).toBe(
-      '/app/wms/preparation',
-    )
-    expect(appLandingPath({ platformRole: null, membershipRole: 'AGENT' })).toBe(
-      '/app/orders/confirmation',
-    )
+  it('lands on the first page the team permissions allow', () => {
+    expect(
+      appLandingPath(
+        { platformRole: null, membershipRole: 'PREPARATEUR' },
+        access(['orders.view', 'confirmation.view']),
+      ),
+    ).toBe('/app/orders')
+    expect(
+      appLandingPath({ platformRole: null, membershipRole: 'AGENT' }, access(['confirmation.view'])),
+    ).toBe('/app/orders/confirmation')
+    expect(
+      appLandingPath({ platformRole: null, membershipRole: 'PREPARATEUR' }, access(['wms.pack', 'inventory.view'])),
+    ).toBe('/app/wms/preparation')
   })
 
   it('keeps owners on Accueil', () => {

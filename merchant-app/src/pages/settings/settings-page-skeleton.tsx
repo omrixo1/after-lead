@@ -56,7 +56,7 @@ function SettingsSectionSkeleton({
             <Skeleton variant="line" className="w-64 max-w-full" />
           </div>
         ) : variant === 'team' ? (
-          <SkeletonTable rows={5} columns={2} columnWidths={['1fr', '120px']} />
+          <SkeletonTable rows={5} columns={4} columnWidths={['1fr', '120px', '140px', '120px']} />
         ) : (
           <SkeletonForm fields={4} />
         )}

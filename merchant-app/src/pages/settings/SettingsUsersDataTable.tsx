@@ -138,6 +138,33 @@ export function SettingsUsersDataTable({
           ),
       },
       {
+        id: 'role',
+        header: t('settings.users.col.role'),
+        cell: (row) => {
+          if (row.kind === 'invite') {
+            return (
+              <span className="text-body-sm text-neutral-600 dark:text-neutral-300">
+                {t(`workspace.role.${row.invitation.role}` as MessageKey)}
+              </span>
+            )
+          }
+          const role = row.member.role
+          const showOverride = role === 'PREPARATEUR' && row.member.teams.length > 0
+          return (
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-body-sm text-neutral-700 dark:text-neutral-200">
+                {t(`workspace.role.${role}` as MessageKey)}
+              </span>
+              {showOverride ? (
+                <span className="w-fit max-w-full rounded-full bg-amber-100 px-1.5 py-0.5 text-body-xs text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+                  {t('settings.users.roleOverride.preparateur')}
+                </span>
+              ) : null}
+            </span>
+          )
+        },
+      },
+      {
         id: 'phone',
         header: t('settings.users.col.phone'),
         cell: (row) =>

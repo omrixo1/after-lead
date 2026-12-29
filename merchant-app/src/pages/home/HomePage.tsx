@@ -134,14 +134,12 @@ export function HomePage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [ordersGroupBy, setOrdersGroupBy] = useState<ChartGroupBy>('status')
 
-  const roleLanding =
-    user?.membershipRole === 'PREPARATEUR'
-      ? 'packer'
-      : user?.membershipRole === 'AGENT'
-        ? 'agent'
-        : accessLoaded
-          ? shouldRedirectAwayFromHome(user, access)
-          : null
+  const isManager = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const roleLanding = isManager
+    ? null
+    : accessLoaded
+      ? shouldRedirectAwayFromHome(user, access)
+      : 'pending'
 
   const dashFilters = useMemo(
     () => ({
@@ -155,7 +153,7 @@ export function HomePage() {
     }),
     [preset, range.from, range.to, dateBase, memberIds, shopId, channel],
   )
-  const skipDashboard = roleLanding === 'packer' || roleLanding === 'agent' || Boolean(roleLanding)
+  const skipDashboard = Boolean(roleLanding)
   const attentionQ = useDashboardAttentionQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const dashQ = useDashboardOverviewQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const invQ = useInventorySettingsQuery(skipDashboard ? null : token, queryScope)
@@ -298,8 +296,8 @@ export function HomePage() {
       ]
     : []
 
-  if (roleLanding === 'packer') return <PackerStationsHome />
-  if (roleLanding === 'agent') return <Navigate to="/app/orders/confirmation" replace />
+  if (roleLanding === 'pending') return <HomePageSkeleton />
+  if (roleLanding === '/app/wms/preparation') return <PackerStationsHome />
   if (typeof roleLanding === 'string') return <Navigate to={roleLanding} replace />
 
   // One first-paint skeleton (sticky + body) until attention + charts resolve — avoids shell CLS

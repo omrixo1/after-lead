@@ -10,7 +10,7 @@ import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
 import { PrismaService } from '../../prisma/prisma.service'
-import { sanitizePermissionKeys } from '../../team/permissions'
+import { PREPARATEUR_FALLBACK_PERMISSIONS, sanitizePermissionKeys } from '../../team/permissions'
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
 import { REQUIRE_PERMISSION_KEY } from '../decorators/require-permission.decorator'
 import { TenantContextService } from '../tenant/tenant-context.service'
@@ -21,6 +21,7 @@ import { TenantContextService } from '../tenant/tenant-context.service'
  * - OWNER / TENANT_ADMIN → bypass total.
  * - Sinon : permissions effectives = union des équipes du membre (WorkTeamMember).
  *   Une seule des clés demandées suffit (sémantique OU du décorateur).
+ *   Un préparateur sans aucune équipe garde le jeu plancher historique.
  */
 @Injectable()
 export class TenantPermissionGuard implements CanActivate {
@@ -55,25 +56,6 @@ export class TenantPermissionGuard implements CanActivate {
     if (membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN) {
       return true
     }
-    // Préparateur WMS : inventaire sol + permissions wms.* sans équipe dédiée.
-    const preparateurOk = new Set([
-      'inventory.view',
-      'inventory.adjust',
-      'wms.view',
-      'wms.putaway',
-      'wms.pick',
-      'wms.pack',
-      'wms.labels',
-      'wms.move',
-      'wms.counts',
-    ])
-    if (
-      membership.role === MembershipRole.PREPARATEUR &&
-      required.every((k) => preparateurOk.has(k))
-    ) {
-      return true
-    }
-
     const cacheKey = `${user.sub}:${membership.tenantId}`
     let effective = this.permCache.get(cacheKey)
     if (!effective || Date.now() - effective.at >= TenantPermissionGuard.PERM_TTL_MS) {
@@ -81,10 +63,12 @@ export class TenantPermissionGuard implements CanActivate {
         where: { userId: user.sub, team: { tenantId: membership.tenantId } },
         select: { team: { select: { permissions: true } } },
       })
-      effective = {
-        at: Date.now(),
-        keys: new Set(rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions))),
+      const keys = new Set(rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions)))
+      // Existing packers with no team keep today's floor set. A team replaces the role.
+      if (membership.role === MembershipRole.PREPARATEUR && rows.length === 0) {
+        for (const key of PREPARATEUR_FALLBACK_PERMISSIONS) keys.add(key)
       }
+      effective = { at: Date.now(), keys }
       this.permCache.set(cacheKey, effective)
     }
     if (required.some((key) => effective!.keys.has(key))) return true

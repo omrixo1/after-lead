@@ -110,6 +110,16 @@ describe('TenantPermissionGuard', () => {
     )
   })
 
+  it('préparateur avec équipe : les droits viennent de l’équipe, pas du rôle', async () => {
+    ;(globalThis as any).__required = ['orders.view']
+    const guard = makeGuard([['orders.view', 'confirmation.view']], MembershipRole.PREPARATEUR)
+    await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).resolves.toBe(true)
+    ;(globalThis as any).__required = ['wms.pack']
+    await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    )
+  })
+
   it('confirmation manuelle : inventory.adjust ne suffit pas', async () => {
     ;(globalThis as any).__required = ['wms.pack.manual_confirm']
     const guard = makeGuard([['inventory.adjust', 'wms.pack']], MembershipRole.AGENT)

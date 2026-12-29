@@ -148,6 +148,19 @@ export type EffectiveAccess = {
   viewAssignedOnly: boolean
 }
 
+/** Packers with no team keep today's floor permissions until they are put on a team. */
+export const PREPARATEUR_FALLBACK_PERMISSIONS = [
+  'inventory.view',
+  'inventory.adjust',
+  'wms.view',
+  'wms.putaway',
+  'wms.pick',
+  'wms.pack',
+  'wms.labels',
+  'wms.move',
+  'wms.counts',
+] as const
+
 /** Permissions effectives = union des équipes. Admin = tout, sans restriction. */
 export function computeEffectiveAccess(isAdmin: boolean, teams: TeamAccessInput[]): EffectiveAccess {
   if (isAdmin) {

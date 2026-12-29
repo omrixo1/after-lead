@@ -390,14 +390,6 @@ export function AppShell() {
   const canSee = (permission?: string) => {
     if (!permission || !access || access.isAdmin) return true
     if (access.permissions.includes(permission)) return true
-    if (
-      user?.membershipRole === 'PREPARATEUR' &&
-      (permission === 'inventory.view' ||
-        permission === 'inventory.adjust' ||
-        permission?.startsWith('wms.'))
-    ) {
-      return true
-    }
     if (permission === 'orders.view' && access.viewAssignedOnly) return true
     if (
       permission === 'confirmation.view' &&
@@ -408,7 +400,6 @@ export function AppShell() {
     return false
   }
 
-  const isPreparateur = user?.membershipRole === 'PREPARATEUR'
   const effectiveWms = wmsEnabled
 
   const filterMerchant = useCallback(
@@ -425,43 +416,22 @@ export function AppShell() {
     [access, effectiveWms, parcelOnly, lotsEnabled, canSupervise, user?.membershipRole, sidebarModules],
   )
 
-  const ordersChildren = useMemo(
-    () => (isPreparateur ? [] : filterMerchant(ORDERS_NAV)),
-    [filterMerchant, isPreparateur],
-  )
-  const shippingChildren = useMemo(
-    () => (isPreparateur ? [] : filterMerchant(SHIPPING_NAV)),
-    [filterMerchant, isPreparateur],
-  )
-  const productsChildren = useMemo(
-    () => (isPreparateur ? [] : filterMerchant(PRODUCTS_NAV)),
-    [filterMerchant, isPreparateur],
-  )
+  const ordersChildren = useMemo(() => filterMerchant(ORDERS_NAV), [filterMerchant])
+  const shippingChildren = useMemo(() => filterMerchant(SHIPPING_NAV), [filterMerchant])
+  const productsChildren = useMemo(() => filterMerchant(PRODUCTS_NAV), [filterMerchant])
   const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
-  const analyticsChildren = useMemo(() => {
-    // Preparers only see Analytique when explicitly granted analytics.view (wms.* is for stations).
-    if (
-      isPreparateur &&
-      !access?.isAdmin &&
-      !access?.permissions.includes('analytics.view') &&
-      !access?.permissions.includes('wms.team.view') &&
-      !access?.permissions.includes('wms.all_warehouses')
-    ) {
-      return []
-    }
-    return filterMerchant(ANALYTICS_NAV)
-  }, [filterMerchant, isPreparateur, access])
+  const analyticsChildren = useMemo(() => filterMerchant(ANALYTICS_NAV), [filterMerchant])
   const financeChildren = useMemo(
-    () => (isPreparateur || !canSee('finance.view') ? [] : filterMerchant(FINANCE_NAV)),
+    () => (!canSee('finance.view') ? [] : filterMerchant(FINANCE_NAV)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filterMerchant, isPreparateur, access],
+    [filterMerchant, access],
   )
   const hrChildren = useMemo(() => {
-    if (!HR_MODULE_ENABLED || isPreparateur) return []
+    if (!HR_MODULE_ENABLED) return []
     return filterMerchant(HR_NAV).filter(
       (item) => !item.hrPayrollOnly || canViewHrPayroll(user),
     )
-  }, [filterMerchant, isPreparateur, user])
+  }, [filterMerchant, user])
 
   const countsFilters = useMemo(
     () => (storeId ? { boutiqueId: storeId } : {}),
@@ -753,7 +723,7 @@ export function AppShell() {
       </div>
       {rail ? (
         <div className={cn('mt-[8px] shrink-0 border-t border-white/[0.06] pt-2', railStackClass)}>
-          {moduleEnabled('pos') && !isPreparateur ? (
+          {moduleEnabled('pos') && canSee('pos.sell') ? (
             <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
           ) : null}
           <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
@@ -764,7 +734,7 @@ export function AppShell() {
         </div>
       ) : (
         <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
-          {moduleEnabled('pos') && !isPreparateur ? (
+          {moduleEnabled('pos') && canSee('pos.sell') ? (
             <NavLink to="/app/pos" className={() => shellNavClass({ isActive: resolvedNav.menuItemId === 'pos' })}>
               <Store />
               <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>

@@ -152,10 +152,16 @@ function PresenceDot({ presence }: { presence: 'ONLINE' | 'PAUSE' | 'OFFLINE' })
 type EmployeeRole = 'AGENT' | 'PREPARATEUR' | 'COURIER' | 'TENANT_ADMIN'
 
 const EMPLOYEE_ROLE_OPTIONS: Array<{ value: EmployeeRole; label: MessageKey }> = [
-  { value: 'AGENT', label: 'settings.employee.role.agent' },
+  { value: 'AGENT', label: 'settings.employee.role.member' },
   { value: 'PREPARATEUR', label: 'settings.employee.role.preparateur' },
   { value: 'COURIER', label: 'settings.employee.role.courier' },
   { value: 'TENANT_ADMIN', label: 'settings.employee.role.admin' },
+]
+
+const EDIT_ROLE_OPTIONS: Array<{ value: Exclude<EmployeeRole, 'TENANT_ADMIN'>; label: MessageKey }> = [
+  { value: 'AGENT', label: 'settings.employee.role.member' },
+  { value: 'PREPARATEUR', label: 'settings.employee.role.preparateur' },
+  { value: 'COURIER', label: 'settings.employee.role.courier' },
 ]
 
 type DrawerState =
@@ -669,6 +675,7 @@ function UserDrawer({
   const [password, setPassword] = useState('')
   const [mustChange, setMustChange] = useState(true)
   const [newRole, setNewRole] = useState<EmployeeRole>('AGENT')
+  const [editRole, setEditRole] = useState<Exclude<EmployeeRole, 'TENANT_ADMIN'>>('AGENT')
   const [isAdmin, setIsAdmin] = useState(false)
   const [teamIds, setTeamIds] = useState<string[]>([])
   const [newTeamName, setNewTeamName] = useState('')
@@ -708,6 +715,11 @@ function UserDrawer({
       setPhone(state.member.user.phone ?? '')
       setEmail(state.member.user.email ?? '')
       setIsAdmin(state.member.role === 'OWNER' || state.member.role === 'TENANT_ADMIN')
+      setEditRole(
+        state.member.role === 'PREPARATEUR' || state.member.role === 'COURIER'
+          ? state.member.role
+          : 'AGENT',
+      )
       setTeamIds(state.member.teams.map((team) => team.id))
       setRestrictStores(state.member.restrictStores === true)
       setAllowedStoreIds(state.member.storeBoutiqueIds ?? [])
@@ -811,7 +823,7 @@ function UserDrawer({
             : 'TENANT_ADMIN'
           : wasAdmin
             ? 'AGENT'
-            : target.role
+            : editRole
         if (role !== target.role) await updateTeamRole(token, target.id, role)
         if (!isAdmin && storeOptions.length > 0) {
           const sameIds =
@@ -977,6 +989,25 @@ function UserDrawer({
                 </div>
               ) : null}
 
+              {member && !isAdmin && member.role !== 'OWNER' ? (
+                <label className="block">
+                  <span className={sx.label}>{t('settings.employee.role')}</span>
+                  <select
+                    className={cn(sx.control, 'mt-1.5')}
+                    value={editRole}
+                    onChange={(event) =>
+                      setEditRole(event.target.value as Exclude<EmployeeRole, 'TENANT_ADMIN'>)
+                    }
+                  >
+                    {EDIT_ROLE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {t(opt.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
               {member && member.user.hasAppAccess && aiConfig ? (
                 <label className="block">
                   <span className={sx.label}>{t('settings.employee.aiAccess')}</span>
@@ -991,7 +1022,7 @@ function UserDrawer({
                           t,
                           resolveRoleTeamAccess(
                             aiConfig,
-                            isAdmin ? 'TENANT_ADMIN' : member.role,
+                            isAdmin ? 'TENANT_ADMIN' : editRole,
                             teamIds,
                           ),
                         ),
