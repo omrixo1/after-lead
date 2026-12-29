@@ -44,6 +44,7 @@ import {
 } from './shipment-prepare-queue.service'
 import { MOCK_CARRIER_KEY } from './carrier-guard'
 import { hasIntigoNid, intigoBordereauIsCurrent } from './intigo-ready'
+import { parseIntigoSettings, pickupIndexForWarehouse } from './intigo/intigo-settings'
 import { ShipmentService } from './shipment.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
@@ -861,6 +862,7 @@ export class ScanDispatchService implements OnModuleInit {
         shipmentSyncedAt: true,
         shipmentLastError: true,
         assignedCarrierAccountId: true,
+        carrierAccountId: true,
         warehouseId: true,
         shippingGov: true,
         shippingCity: true,
@@ -873,6 +875,19 @@ export class ScanDispatchService implements OnModuleInit {
       },
     })
     const resolved = await this.orderCarriers.resolveMany(tenantId, rows)
+    const [intigoAccounts, defaultWh] = await Promise.all([
+      this.prisma.carrierAccount.findMany({
+        where: { tenantId, carrierKey: 'intigo' },
+        select: { id: true, settingsJson: true },
+      }),
+      this.prisma.warehouse.findFirst({
+        where: { tenantId, isDefault: true, active: true },
+        select: { id: true },
+      }),
+    ])
+    const pickupByAccount = new Map(
+      intigoAccounts.map((a) => [a.id, parseIntigoSettings(a.settingsJson).pickupByWarehouse]),
+    )
     const fresh: string[] = []
     const stale: string[] = []
     for (const r of rows) {
@@ -908,6 +923,13 @@ export class ScanDispatchService implements OnModuleInit {
         trackingNumber: r.trackingNumber,
         shipmentLastError: r.shipmentLastError,
         shipmentSyncedAt: r.shipmentSyncedAt?.toISOString() ?? null,
+        intigoPickupConfigured:
+          carrier?.carrierKey === 'intigo'
+            ? pickupIndexForWarehouse(
+                { pickupByWarehouse: pickupByAccount.get(carrier.id) ?? {} },
+                r.warehouseId ?? defaultWh?.id ?? null,
+              ) != null
+            : false,
         cod: orderCod(r).total,
         currency: r.currency,
         /** Printed before, for an older version of the label (carrier changed since). */

@@ -1697,7 +1697,7 @@ export function ExpeditionPage() {
                   {(toPrint?.items ?? []).slice(0, 5).map((item) => (
                     <li
                       key={item.orderId}
-                      className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3.5 py-2 text-body-sm"
+                      className="grid grid-cols-[auto_minmax(0,1fr)_minmax(8rem,14rem)] items-start gap-2 px-3.5 py-2 text-body-sm"
                     >
                       <span className="font-mono font-medium" dir="ltr">
                         #{cleanRef(item.ref)}
@@ -1706,12 +1706,13 @@ export function ExpeditionPage() {
                         <span className="truncate">{item.customerName}</span>
                         <BrandChip boutique={item.boutique} />
                       </span>
-                      <span className="flex max-w-[11rem] flex-col items-end gap-1 truncate text-content-secondary">
+                      <span className="flex min-w-0 flex-col items-end gap-1 text-content-secondary">
                         <span className="truncate">{item.carrierName || '—'}</span>
                         <IntigoParcelChip
                           carrierKey={item.carrierKey}
                           trackingNumber={item.trackingNumber}
                           shipmentLastError={item.shipmentLastError}
+                          intigoPickupConfigured={item.intigoPickupConfigured}
                           onRetry={
                             item.shipmentLastError && token
                               ? () => {

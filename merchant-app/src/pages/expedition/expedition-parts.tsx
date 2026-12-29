@@ -308,6 +308,7 @@ export function ToPrintSheet({
                   carrierKey={i.carrierKey}
                   trackingNumber={i.trackingNumber}
                   shipmentLastError={i.shipmentLastError}
+                  intigoPickupConfigured={i.intigoPickupConfigured}
                 />
               </div>
             ))

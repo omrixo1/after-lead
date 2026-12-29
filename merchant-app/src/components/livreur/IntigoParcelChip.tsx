@@ -1,5 +1,6 @@
 import { Badge, Button } from '@afterlead/ui'
 
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 
@@ -10,16 +11,26 @@ export function isIntigoNid(tracking: string | null | undefined): boolean {
   return Boolean(t) && !AL_TRACKING.test(t)
 }
 
+/** Stored Intigo create/print errors caused by a missing or invalid pickup address. */
+export function isIntigoPickupConfigError(reason: string | null | undefined): boolean {
+  if (!reason) return false
+  return /ramassage Intigo|pickup address is not configured|عنوان الاستلام لدى Intigo|enlèvement \(pickup\)|pickup\) invalide|Adresse d['’]enlèvement/i.test(
+    reason,
+  )
+}
+
 export function IntigoParcelChip({
   carrierKey,
   trackingNumber,
   shipmentLastError,
+  intigoPickupConfigured,
   onRetry,
   retrying,
 }: {
   carrierKey?: string | null
   trackingNumber?: string | null
   shipmentLastError?: string | null
+  intigoPickupConfigured?: boolean
   onRetry?: () => void
   retrying?: boolean
 }) {
@@ -33,11 +44,27 @@ export function IntigoParcelChip({
     )
   }
   if (shipmentLastError) {
+    const reason = localizeStoredReason({ reason: shipmentLastError }, t)
+    const configFixed = Boolean(intigoPickupConfigured) && isIntigoPickupConfigError(shipmentLastError)
+    const text = configFixed ? t('ordersUi.intigo.configFixed') : t('ordersUi.intigo.error', { reason })
     return (
-      <span className="inline-flex max-w-full flex-wrap items-center gap-1">
-        <Badge variant="critical" className="max-w-full">
-          {t('ordersUi.intigo.error', { reason: localizeStoredReason({ reason: shipmentLastError }, t) })}
-        </Badge>
+      <span className="inline-flex max-w-full flex-col items-end gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className={
+                configFixed
+                  ? 'line-clamp-2 max-w-full whitespace-normal text-end text-body-xs text-success-strong'
+                  : 'line-clamp-2 max-w-full whitespace-normal text-end text-body-xs text-critical-strong'
+              }
+            >
+              {text}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-start">
+            {configFixed ? reason : text}
+          </TooltipContent>
+        </Tooltip>
         {onRetry ? (
           <Button type="button" variant="ghost" size="sm" className="h-6 px-2" loading={retrying} onClick={onRetry}>
             {t('ordersUi.intigo.retry')}

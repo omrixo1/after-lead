@@ -161,6 +161,8 @@ export type ScanToPrint = {
     trackingNumber?: string | null
     shipmentLastError?: string | null
     shipmentSyncedAt?: string | null
+    /** Warehouse now has an Intigo pickup index (Ramassage linked). */
+    intigoPickupConfigured?: boolean
     cod: number
     currency: string
     /** Printed before for an older version of the label. */
