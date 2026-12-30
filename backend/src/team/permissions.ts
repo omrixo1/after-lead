@@ -16,6 +16,7 @@ export {
   mapStoredPermissionKeys,
   applyPermissionToggle,
   type PermissionDef,
+  type PermissionPresetId,
 } from '@afterlead/shared'
 
 import {

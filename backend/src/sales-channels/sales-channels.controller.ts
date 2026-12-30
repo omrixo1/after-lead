@@ -164,7 +164,7 @@ export class SalesChannelsController {
 
   // ── Options (filtres + création manuelle) ────────────────────────────────
 
-  @RequirePermission('settings.brands')
+  @RequirePermission('home.view', 'orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned', 'settings.brands')
   @Get('options')
   @TenantRoles(...ALL)
   async options(@Req() req: AuthedRequest) {

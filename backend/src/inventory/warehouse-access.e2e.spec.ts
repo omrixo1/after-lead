@@ -126,6 +126,25 @@ describe('Warehouse-scoped WMS access', () => {
 
     await prisma.warehouseStaff.create({ data: { tenantId, warehouseId: whA, userId: staffId } })
     await prisma.warehouseStaff.create({ data: { tenantId, warehouseId: whA, userId: managerId } })
+    const floorPerms = [
+      'warehouse.locations.view',
+      'warehouse.prep.view',
+      'warehouse.prep.pick',
+      'warehouse.prep.pack',
+      'warehouse.putaway.view',
+      'warehouse.movements.view',
+      'warehouse.movements.move',
+      'inventory.view',
+    ]
+    const floorTeam = await prisma.workTeam.create({
+      data: { tenantId, name: `Floor ${stamp}`, permissions: floorPerms },
+    })
+    await prisma.workTeamMember.createMany({
+      data: [
+        { teamId: floorTeam.id, userId: staffId },
+        { teamId: floorTeam.id, userId: looseId },
+      ],
+    })
     const team = await prisma.workTeam.create({
       data: { tenantId, name: `Managers ${stamp}`, permissions: ['warehouse.locations.view', 'warehouse.prep.view', 'warehouse.prep.pick', 'warehouse.all_warehouses'] },
     })

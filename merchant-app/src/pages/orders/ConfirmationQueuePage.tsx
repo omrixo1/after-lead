@@ -175,7 +175,12 @@ import {
 } from '@/pages/orders/pending-outcomes'
 import { shouldIgnoreSchedulePopoverOutsideClick } from '@/pages/orders/confirmation-decision-schedule'
 import { describeConfirmationOrderChanges } from '@/pages/orders/confirmation-order-changes'
-import { isOrderChangedByOtherError } from '@/pages/orders/confirmation-outcome-errors'
+import {
+  isLockConflictError,
+  isOrderChangedByOtherError,
+  lockTakenNameFromError,
+  missingPermissionFromError,
+} from '@/pages/orders/confirmation-outcome-errors'
 import { useConfirmationOrderTabLock } from '@/lib/confirmation-tab-lock'
 import { PendingSyncChip } from '@/pages/orders/PendingSyncChip'
 import { ResponsiveHeaderActions } from '@/components/layout/responsive-header-actions'
@@ -1716,6 +1721,32 @@ export function ConfirmationQueuePage() {
     [locale, t],
   )
 
+  const outcomeFailureText = useCallback(
+    (err: unknown) => {
+      const missing = missingPermissionFromError(err)
+      if (missing) return t('confirmationQueue.missingAccess', { key: missing })
+      if (err instanceof ApiError && err.status >= 500) return t('confirmationQueue.outcomeRetry')
+      if (isLockConflictError(err)) {
+        return t('confirmationQueue.lockTaken.banner', {
+          name: lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown'),
+          time: new Date().toLocaleTimeString(locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-FR', {
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false,
+            timeZone: TUNIS_TIME_ZONE,
+          }),
+        })
+      }
+      return apiMessageText(
+        err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
+        getAppLocale(),
+        t,
+        err instanceof Error ? err.message : t('confirmationQueue.outcomeRetry'),
+      )
+    },
+    [locale, t],
+  )
+
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE' || !order) return
     let stopped = false
@@ -1759,7 +1790,7 @@ export function ConfirmationQueuePage() {
       window.removeEventListener('online', kick)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [token, state?.state, order?.id, loadNext, showLockTaken, t])
+  }, [token, state?.state, order?.id, recallCustom, loadNext, showLockTaken, t])
 
   // Multi-tab presence: only the last tab releases locks on close/refresh.
   useEffect(() => {
@@ -1839,20 +1870,17 @@ export function ConfirmationQueuePage() {
       await flushLineOps()
       await op()
     } catch (err) {
-      let msg = err instanceof Error ? err.message : t('common.error')
+      let msg = outcomeFailureText(err)
       // Jamais d’enums bruts (POSTPONED → UNREACHABLE, etc.)
-      if (
-        /Transition invalide|→\s*[A-Z_]+|[A-Z_]{3,}\s*→|OrderStatus/i.test(msg) ||
-        (err instanceof ApiError && err.status >= 500)
-      ) {
+      if (/Transition invalide|→\s*[A-Z_]+|[A-Z_]{3,}\s*→|OrderStatus/i.test(msg)) {
         msg = t('confirmationQueue.saveOutcomeFailed')
       }
       setError(msg)
+      toast.error(msg)
       // Commande sortie de file / reprise par un autre agent → suivante
       // Échec outcome : on garde la carte (lock intact pour réessayer).
-      if (err instanceof ApiError && err.status === 409 && !isOrderChangedByOtherError(err)) {
-        const body = err.body && typeof err.body === 'object' ? (err.body as { messageParams?: { name?: string } }) : null
-        showLockTaken(body?.messageParams?.name || t('confirmationQueue.lockTaken.unknown'))
+      if (isLockConflictError(err)) {
+        showLockTaken(lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown'))
         void loadNext()
       } else if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
         setOrder(null)
@@ -2237,16 +2265,20 @@ export function ConfirmationQueuePage() {
               onClick: () => void flushOutcomeRetries(),
             },
           })
-        } else {
-          const msg = apiMessageText(
-            err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
-            getAppLocale(),
-            t,
-            err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
-          )
+        } else if (isLockConflictError(err)) {
           commitOutcomeQueue(
             outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
           )
+          const name = lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown')
+          showLockTaken(name)
+          toast.error(outcomeFailureText(err))
+          void loadNext()
+        } else {
+          const msg = outcomeFailureText(err)
+          commitOutcomeQueue(
+            outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
+          )
+          toast.error(msg)
           rejectBlockRef.current.add(current.id)
           if (isOrderChangedByOtherError(err)) {
             const fresh = await healOrder(current.id)

@@ -104,6 +104,15 @@ describe('TenantPermissionGuard', () => {
     await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).resolves.toBe(true)
   })
 
+  it('ancienne clé confirmation.view_assigned reste lisible avant la migration JSON', async () => {
+    ;(globalThis as any).__required = ['confirmation.view_assigned']
+    const guard = makeGuard([['confirmation.view_assigned']], MembershipRole.AGENT)
+    await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).resolves.toBe(true)
+    ;(globalThis as any).__required = ['confirmation.act']
+    const actor = makeGuard([['confirmation.view_assigned', 'confirmation.act']], MembershipRole.AGENT)
+    await expect(actor.canActivate(contextFor(MembershipRole.AGENT))).resolves.toBe(true)
+  })
+
   it('sémantique OU : une clé parmi plusieurs suffit', async () => {
     ;(globalThis as any).__required = ['orders.view', 'orders.view_assigned']
     const guard = makeGuard([['orders.view_assigned']], MembershipRole.AGENT)

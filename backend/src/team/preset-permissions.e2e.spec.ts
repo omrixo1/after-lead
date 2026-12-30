@@ -5,7 +5,7 @@ import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
-import { PERMISSION_PRESETS, type PermissionPresetId } from './permissions'
+import { PERMISSION_PRESETS, sanitizePermissionKeys, type PermissionPresetId } from './permissions'
 
 jest.setTimeout(120_000)
 
@@ -106,15 +106,17 @@ describe('Preset permission e2e', () => {
   for (const preset of PRESET_IDS) {
     it(`${preset}: allowed pages 200, others 403`, async () => {
       const token = tokens.get(preset)!
-      const keys = new Set(PERMISSION_PRESETS[preset])
+      const keys = new Set(sanitizePermissionKeys([...PERMISSION_PRESETS[preset]]))
       for (const page of PAGES) {
         const res = await call(page.path, token)
         const allowed =
           keys.has(page.key) ||
-          (page.key === 'orders.view' && keys.has('orders.view_assigned')) ||
+          (page.key === 'orders.view' && (keys.has('orders.view_assigned') || keys.has('returns.view'))) ||
           (page.key === 'confirmation.view' && keys.has('confirmation.view_assigned')) ||
           (page.key === 'warehouse.prep.view' &&
-            (keys.has('warehouse.locations.view') || keys.has('inventory.view')))
+            (keys.has('warehouse.locations.view') || keys.has('inventory.view') || keys.has('shipping.print'))) ||
+          (page.key === 'analytics.overview' &&
+            [...keys].some((key) => key.startsWith('analytics.') && key !== 'analytics.view_costs'))
         if (allowed) expect([200, 201]).toContain(res.status)
         else expect(res.status).toBe(403)
       }

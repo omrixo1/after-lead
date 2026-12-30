@@ -8,3 +8,27 @@ export function isOrderChangedByOtherError(err: unknown): boolean {
   const body = err.body as ApiMessageSource | null | undefined
   return isApiMessageCode(body?.messageCode) && body.messageCode === 'confirmation.orderChangedByOther'
 }
+
+export function isLockConflictError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 409 && !isOrderChangedByOtherError(err)
+}
+
+export function lockTakenNameFromError(err: unknown): string | null {
+  if (!(err instanceof ApiError)) return null
+  const body = err.body as { messageParams?: { name?: unknown }; message?: unknown } | null | undefined
+  const named = body?.messageParams?.name
+  if (typeof named === 'string' && named.trim()) return named.trim()
+  const message = typeof body?.message === 'string' ? body.message : err.message
+  const match = /(?:reprise par|taken by|استلم(?: الطلب)?)\s+(.+?)(?:\s+à|\s+at|$)/i.exec(message)
+  return match?.[1]?.trim() || null
+}
+
+export function missingPermissionFromError(err: unknown): string | null {
+  if (!(err instanceof ApiError) || err.status !== 403) return null
+  const body = err.body as { messageParams?: { key?: unknown }; message?: unknown } | null | undefined
+  const keyed = body?.messageParams?.key
+  if (typeof keyed === 'string' && keyed.trim()) return keyed.trim()
+  const message = typeof body?.message === 'string' ? body.message : err.message
+  const match = /\(([^)]+)\)/.exec(message)
+  return match?.[1]?.trim() || null
+}

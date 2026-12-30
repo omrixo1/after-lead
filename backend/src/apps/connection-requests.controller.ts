@@ -50,7 +50,7 @@ export class ConnectionRequestsController {
     return this.notifications.markRead(req.user.sub, id)
   }
 
-  @RequirePermission('settings.brands')
+  @RequirePermission('home.view', 'settings.brands')
   @Get(':provider/request')
   async getRequest(@Req() req: AuthedRequest, @Param('provider') provider: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

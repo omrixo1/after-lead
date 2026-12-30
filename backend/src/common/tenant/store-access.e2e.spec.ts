@@ -33,6 +33,7 @@ const PERMS = [
   'shipping.handover',
   'shipping.transmit',
   'settings.users',
+  'settings.activity',
 ]
 
 describe('Store (boutique) access inside a workspace', () => {

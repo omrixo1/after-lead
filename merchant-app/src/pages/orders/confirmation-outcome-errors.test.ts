@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '@/lib/api'
 
-import { isOrderChangedByOtherError } from './confirmation-outcome-errors'
+import {
+  isLockConflictError,
+  isOrderChangedByOtherError,
+  lockTakenNameFromError,
+  missingPermissionFromError,
+} from './confirmation-outcome-errors'
 
 describe('isOrderChangedByOtherError', () => {
   it('detects confirmation.orderChangedByOther on 409', () => {
@@ -17,5 +22,25 @@ describe('isOrderChangedByOtherError', () => {
     expect(isOrderChangedByOtherError(new ApiError(409, 'x', { messageCode: 'orders.statusChanged' }))).toBe(
       false,
     )
+  })
+})
+
+describe('call-screen outcome failures', () => {
+  it('reads the holder name from a lock 409', () => {
+    const err = new ApiError(409, 'Commande reprise par Tasnim', {
+      message: 'Commande reprise par Tasnim',
+      messageCode: 'confirmation.orderTakenBy',
+      messageParams: { name: 'Tasnim' },
+    })
+    expect(isLockConflictError(err)).toBe(true)
+    expect(lockTakenNameFromError(err)).toBe('Tasnim')
+  })
+
+  it('reads the missing permission key from a 403', () => {
+    const err = new ApiError(403, 'Vous n’avez pas la permission requise (confirmation.act).', {
+      message: 'Vous n’avez pas la permission requise (confirmation.act).',
+      messageParams: { key: 'confirmation.act' },
+    })
+    expect(missingPermissionFromError(err)).toBe('confirmation.act')
   })
 })

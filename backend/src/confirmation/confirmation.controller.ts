@@ -430,7 +430,7 @@ export class ConfirmationController {
   }
 
   /** Lecture OK pour agents (allowAgentFilters, slaHours…). */
-  @RequirePermission('settings.confirmation')
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'settings.confirmation')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

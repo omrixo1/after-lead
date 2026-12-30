@@ -80,7 +80,7 @@ export class TenantPermissionGuard implements CanActivate {
     if (membership.role === MembershipRole.OWNER) {
       return true
     }
-    const cacheKey = `${user.sub}:${membership.tenantId}`
+    const cacheKey = `${user.sub}:${membership.tenantId}:${membership.role}`
     let effective = this.permCache.get(cacheKey)
     if (!effective || Date.now() - effective.at >= TenantPermissionGuard.PERM_TTL_MS) {
       const rows = await this.prisma.workTeamMember.findMany({
@@ -97,8 +97,10 @@ export class TenantPermissionGuard implements CanActivate {
     }
     if (required.some((key) => effective!.keys.has(key))) return true
 
-    throw new ForbiddenException(
-      `Vous n’avez pas la permission requise (${required.join(' ou ')}).`,
-    )
+    const key = required.join(' ou ')
+    throw new ForbiddenException({
+      message: `Vous n’avez pas la permission requise (${key}).`,
+      messageParams: { key },
+    })
   }
 }

@@ -53,7 +53,7 @@ export class ScanController {
     @Optional() private readonly stores?: StoreAccessService,
   ) {}
 
-  @RequirePermission('shipping.scan')
+  @RequirePermission('shipping.scan', 'shipping.handover', 'orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned', 'warehouse.prep.pack', 'warehouse.prep.view')
   @Post('scan/resolve')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
