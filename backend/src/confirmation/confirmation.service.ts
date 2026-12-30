@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -60,6 +61,7 @@ import { KitCandidatesService } from '../inventory/kit-candidates.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { firstEnabledStageId } from '../orders/order-stages'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { WmsPrepackService } from '../inventory/wms-prepack.service'
 import { RECALL_TASK_SELECT, dayOf, isRecallTask, isScheduleHeld } from '../orders/scheduled-delivery'
 import type { RecallOutcome, ScheduledDeliveryService, SchedulePlan } from '../shipping/scheduled-delivery.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -1849,26 +1851,18 @@ export class ConfirmationService {
       throw new ConflictException(apiMessage('confirmation.orderTakenBy', { name }))
     }
 
-    const targetIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
-    if (!targetIds.includes(lock.orderId)) targetIds.unshift(lock.orderId)
-
-    // All targets must be CURRENT or SIBLING owned by this agent on this session.
-    if (targetIds.length === 1 && targetIds[0] === lock.orderId) {
-      // Primary CURRENT already verified — skip extra lock round-trip.
-    } else {
-      const owned = await this.prisma.confirmationLock.findMany({
-        where: {
-          orderId: { in: targetIds },
-          agentUserId: args.agentUserId,
-          sessionId: session.id,
-          kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
-          expiresAt: { gt: new Date() },
-        },
-      })
-      if (owned.length !== targetIds.length) {
-        throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
-      }
-    }
+    const requestedIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
+    if (!requestedIds.includes(lock.orderId)) requestedIds.unshift(lock.orderId)
+    const skippedSiblings: Array<{ id: string; reason: 'cancelled' | 'unlocked' | 'other_phone' }> = []
+    const targetIds = await this.lockOutcomeSiblings({
+      tenantId: args.tenantId,
+      agentUserId: args.agentUserId,
+      sessionId: session.id,
+      currentOrderId: lock.orderId,
+      currentPhone: lock.order?.customerPhone ?? lock.phoneNormalized,
+      requestedIds,
+      skippedSiblings,
+    })
 
     if (lock.order && lock.order.status === OrderStatus.CONFIRMED && isScheduleHeld(lock.order)) {
       throw new BadRequestException(apiMessage('scheduledDelivery.useRecallOutcome'))
@@ -2000,7 +1994,8 @@ export class ConfirmationService {
       let appliedStatus = planned.nextStatus
       const needsStockTransition =
         planned.nextStatus === OrderStatus.CONFIRMED ||
-        planned.nextStatus === OrderStatus.AWAITING_STOCK
+        planned.nextStatus === OrderStatus.AWAITING_STOCK ||
+        planned.nextStatus === OrderStatus.CANCELLED
 
       if (planned.nextStatus !== order.status && needsStockTransition) {
         const tr = await this.prisma.$interactiveTransaction(async (tx) => {
@@ -2011,15 +2006,22 @@ export class ConfirmationService {
             sessionId: session.id,
             allowSibling: order.id !== lock.orderId,
           })
-          return this.transitions.transition(order.id, planned.nextStatus, {
+          const moved = await this.transitions.transition(order.id, planned.nextStatus, {
             tenantId: args.tenantId,
             actorUserId: args.agentUserId,
             reason: planned.reason || storedReason('callOutcome', { outcome }).reason,
             source: 'queue',
             orderPatch,
-            expectedUpdatedAt: args.expectedUpdatedAt,
+            expectedUpdatedAt: order.id === lock.orderId ? args.expectedUpdatedAt : undefined,
             deferReserve: scheduled,
+            ...(planned.nextStatus === OrderStatus.CANCELLED
+              ? { cancelReason: parseLeanCancelReason(planned.reason), tx }
+              : {}),
           })
+          if (planned.nextStatus === OrderStatus.CANCELLED) {
+            await this.releaseCancelledBags(args.tenantId, order.id, tx)
+          }
+          return moved
         })
         appliedStatus = tr.appliedStatus
         if (scheduled && schedule?.releaseDue && appliedStatus === OrderStatus.CONFIRMED) {
@@ -2456,6 +2458,7 @@ export class ConfirmationService {
         stockShortages,
         undo,
         replayed: false as const,
+        skippedSiblings,
       }
     }
 
@@ -2509,6 +2512,7 @@ export class ConfirmationService {
       prefetchedOrderId: next.prefetch?.id ?? prefetchedOrderId,
       stockShortages,
       undo,
+      skippedSiblings,
     }
     } catch (err) {
       // Keep the lock so the agent can retry. Surface coded reasons — never a bare generic 400.
@@ -4146,6 +4150,90 @@ export class ConfirmationService {
   }
 
   /**
+   * Apply-all: take SIBLING locks for same-phone open orders in one transaction.
+   * Cancelled / gone siblings are skipped; a sibling we cannot lock is skipped, never a 409 for the whole outcome.
+   */
+  private async lockOutcomeSiblings(args: {
+    tenantId: string
+    agentUserId: string
+    sessionId: string
+    currentOrderId: string
+    currentPhone: string | null | undefined
+    requestedIds: string[]
+    skippedSiblings: Array<{ id: string; reason: 'cancelled' | 'unlocked' | 'other_phone' }>
+  }): Promise<string[]> {
+    const siblingIds = args.requestedIds.filter((id) => id !== args.currentOrderId)
+    if (!siblingIds.length) return [args.currentOrderId]
+    const phone = phoneNormalizedOf(args.currentPhone)
+    const locked = [args.currentOrderId]
+    await this.prisma.$transaction(async (tx) => {
+      for (const id of siblingIds) {
+        const order = await tx.order.findFirst({
+          where: { id, tenantId: args.tenantId },
+          select: { id: true, status: true, customerPhone: true },
+        })
+        if (!order || (order.status !== OrderStatus.PENDING && order.status !== OrderStatus.POSTPONED)) {
+          args.skippedSiblings.push({ id, reason: 'cancelled' })
+          await tx.confirmationLock.deleteMany({ where: { orderId: id, tenantId: args.tenantId } })
+          continue
+        }
+        if (!phone || phoneNormalizedOf(order.customerPhone) !== phone) {
+          args.skippedSiblings.push({ id, reason: 'other_phone' })
+          continue
+        }
+        const row = await atomicUpsertOrderLock(tx, {
+          orderId: id,
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          sessionId: args.sessionId,
+          kind: ConfirmationLockKind.SIBLING,
+          phoneNormalized: phone,
+          ttlMs: LOCK_TTL_MS,
+        })
+        if (!row) {
+          args.skippedSiblings.push({ id, reason: 'unlocked' })
+          continue
+        }
+        locked.push(id)
+      }
+    })
+    return locked
+  }
+
+  private async releaseCancelledBags(
+    tenantId: string,
+    orderId: string,
+    tx: Prisma.TransactionClient,
+  ) {
+    const prepack = this.moduleRef?.get(WmsPrepackService, { strict: false })
+    if (!prepack) return
+    await prepack.releaseForOrder(tenantId, orderId, tx)
+  }
+
+  logRejectedOutcome(
+    args: { tenantId: string; agentUserId: string; outcome: string; orderIds?: string[] },
+    err: unknown,
+  ) {
+    const orderId = args.orderIds?.[0] ?? ''
+    let code = 'n/a'
+    let message = err instanceof Error ? err.message : String(err)
+    if (err instanceof HttpException) {
+      const body = err.getResponse()
+      if (typeof body === 'object' && body && 'messageCode' in body) {
+        code = String((body as { messageCode?: unknown }).messageCode ?? err.getStatus())
+      } else {
+        code = String(err.getStatus())
+      }
+      if (typeof body === 'object' && body && 'message' in body) {
+        message = String((body as { message?: unknown }).message ?? message)
+      }
+    }
+    this.logger.warn(
+      `outcome rejected order=${orderId} outcome=${args.outcome} agent=${args.agentUserId} tenant=${args.tenantId} code=${code} ${message}`,
+    )
+  }
+
+  /**
    * Cancel one same-phone sibling as a duplicate. The current call stays locked;
    * no extra lock is taken.
    */
@@ -4188,12 +4276,16 @@ export class ConfirmationService {
     if (!this.sameProductsWithin48h(current.order, sibling)) {
       throw new BadRequestException(apiMessage('confirmation.notDuplicateSibling'))
     }
-    await this.transitions.transition(sibling.id, OrderStatus.CANCELLED, {
-      tenantId,
-      actorUserId: agentUserId,
-      reason: storedReason('callOutcome', { outcome: 'duplicate' }).reason,
-      source: 'queue',
-      cancelReason: OrderCancelReason.DUPLICATE,
+    await this.prisma.$interactiveTransaction(async (tx) => {
+      await this.transitions.transition(sibling.id, OrderStatus.CANCELLED, {
+        tenantId,
+        actorUserId: agentUserId,
+        reason: storedReason('callOutcome', { outcome: 'duplicate' }).reason,
+        source: 'queue',
+        cancelReason: OrderCancelReason.DUPLICATE,
+        tx,
+      })
+      await this.releaseCancelledBags(tenantId, sibling.id, tx)
     })
     await this.prisma.confirmationAttempt.create({
       data: {

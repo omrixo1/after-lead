@@ -2245,16 +2245,21 @@ export function ConfirmationQueuePage() {
       } catch (err) {
         bumpStats(-1)
         justPromotedIdRef.current = null
-        setOrder(current)
-        setPrefetch(nextCard && !rejectBlockRef.current.has(nextCard.id) ? nextCard : null)
-        if (bundled?.orderId === current.id) {
-          applyStockPreview(stockPreviewKey(current), bundled.stock)
-          setUpsellPreview(bundled.upsell)
+        const lockLost = isLockConflictError(err)
+        if (!lockLost) {
+          setOrder(current)
+          setPrefetch(nextCard && !rejectBlockRef.current.has(nextCard.id) ? nextCard : null)
+          if (bundled?.orderId === current.id) {
+            applyStockPreview(stockPreviewKey(current), bundled.stock)
+            setUpsellPreview(bundled.upsell)
+          }
         }
 
         const network = classifyOutcomeError(err) === 'network'
 
         if (network) {
+          setOrder(current)
+          setPrefetch(nextCard && !rejectBlockRef.current.has(nextCard.id) ? nextCard : null)
           // Persist for offline retry — badge only for network failures.
           const pendingItem: PendingOutcomeItem = {
             id: `${current.id}-${clientMutationId}`,
@@ -2277,20 +2282,25 @@ export function ConfirmationQueuePage() {
               onClick: () => void flushOutcomeRetries(),
             },
           })
-        } else if (isLockConflictError(err)) {
+        } else if (lockLost) {
           commitOutcomeQueue(
             outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
           )
           const name = lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown')
           showLockTaken(name)
           toast.error(outcomeFailureText(err))
+          setOrder(null)
           void loadNext()
         } else {
           const msg = outcomeFailureText(err)
           commitOutcomeQueue(
             outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
           )
-          toast.error(msg)
+          toast.error(
+            outcome === 'cancelled'
+              ? t('confirmationQueue.cancelRejected', { reason: msg })
+              : t('confirmationQueue.outcomeRejected', { reason: msg }),
+          )
           rejectBlockRef.current.add(current.id)
           if (isOrderChangedByOtherError(err)) {
             const fresh = await healOrder(current.id)

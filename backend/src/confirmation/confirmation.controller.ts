@@ -382,20 +382,28 @@ export class ConfirmationController {
     if (body.orderIds?.length) {
       await this.stores.assertOrders(await this.stores.scopeForRequest(req.user, tenantId), tenantId, body.orderIds)
     }
-    return this.confirmation.applyOutcome({
-      tenantId,
-      agentUserId: req.user.sub,
-      outcome: body.outcome,
-      reason: body.reason,
-      recallPreset: body.recallPreset,
-      callbackAt: body.callbackAt,
-      confirmStatus,
-      deliverySchedule: parseDeliverySchedule(body.deliverySchedule),
-      orderIds: body.orderIds,
-      skipNext: body.skipNext === true,
-      clientMutationId: body.clientMutationId,
-      expectedUpdatedAt: body.expectedUpdatedAt,
-    })
+    try {
+      return await this.confirmation.applyOutcome({
+        tenantId,
+        agentUserId: req.user.sub,
+        outcome: body.outcome,
+        reason: body.reason,
+        recallPreset: body.recallPreset,
+        callbackAt: body.callbackAt,
+        confirmStatus,
+        deliverySchedule: parseDeliverySchedule(body.deliverySchedule),
+        orderIds: body.orderIds,
+        skipNext: body.skipNext === true,
+        clientMutationId: body.clientMutationId,
+        expectedUpdatedAt: body.expectedUpdatedAt,
+      })
+    } catch (err) {
+      this.confirmation.logRejectedOutcome(
+        { tenantId, agentUserId: req.user.sub, outcome: body.outcome, orderIds: body.orderIds },
+        err,
+      )
+      throw err
+    }
   }
 
   @RequirePermission('confirmation.act')
