@@ -1529,7 +1529,7 @@ export class InventoryController {
     return this.products.listForStockPolicies(tenantId, q)
   }
 
-  @RequirePermission('products.view', 'inventory.view', 'orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned', 'confirmation.edit_lines', 'warehouse.prep.view', 'warehouse.ready.view')
+  @RequirePermission('products.view', 'inventory.view', 'orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned', 'confirmation.act', 'confirmation.edit_lines', 'warehouse.prep.view', 'warehouse.ready.view')
   @Get('variants/search')
   @TenantRoles(...ALL)
   async searchVariants(
@@ -2451,7 +2451,7 @@ export class InventoryController {
     return Object.fromEntries(map)
   }
 
-  @RequirePermission('inventory.view', 'inventory.adjust')
+  @RequirePermission('inventory.view', 'inventory.adjust', 'confirmation.act', 'confirmation.view', 'confirmation.view_assigned', 'orders.view', 'orders.view_assigned')
   @Post('stock/preview')
   @TenantRoles(...ALL)
   async previewStock(

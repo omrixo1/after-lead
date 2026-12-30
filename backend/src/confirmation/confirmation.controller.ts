@@ -537,7 +537,7 @@ export class ConfirmationController {
     return this.confirmation.listUnreachable(tenantId, boutiqueIds)
   }
 
-  @RequirePermission('confirmation.view', 'confirmation.supervise')
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'confirmation.supervise')
   @Get('orders/:id/attempts')
   async attempts(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
