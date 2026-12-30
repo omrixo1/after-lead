@@ -422,6 +422,15 @@ export class ConfirmationController {
     throw new GoneException(apiMessage('confirmation.skipRetired'))
   }
 
+  /** Cancel one same-phone sibling as a duplicate; the current call stays open. */
+  @RequirePermission('confirmation.act')
+  @Post('siblings/:orderId/cancel-duplicate')
+  async cancelSiblingDuplicate(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, orderId)
+    return this.confirmation.cancelSiblingDuplicate(tenantId, req.user.sub, orderId)
+  }
+
   @RequirePermission('confirmation.act')
   @Post('undo/:attemptId')
   async undo(@Req() req: AuthedRequest, @Param('attemptId') attemptId: string) {

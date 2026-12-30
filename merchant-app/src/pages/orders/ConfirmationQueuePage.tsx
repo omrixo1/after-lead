@@ -110,6 +110,7 @@ import {
   startConfirmationSession,
   startConfirmationTabPresence,
   submitConfirmationOutcome,
+  cancelSiblingDuplicate,
   undoConfirmationAttempt,
   whatsappUrl,
   writePendingOutcomes,
@@ -144,7 +145,8 @@ import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
 import { OrderNotesPair } from '@/pages/orders/OrderNotesPair'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
-import { formatOrderRef } from '@/lib/format-order-ref'
+import { formatOrderNumber, formatOrderRef } from '@/lib/format-order-ref'
+import { RelatedOrdersCard } from '@/pages/orders/RelatedOrdersCard'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
   fetchUpsellPreview,
@@ -2084,8 +2086,10 @@ export function ConfirmationQueuePage() {
 
     const nextCard = prefetchRef.current
     const bundled = prefetchBundleRef.current
-    const orderIds = includeRelated
-      ? [current.id, ...(current.relatedOrders ?? []).map((r) => r.id)]
+    const appliedRelated = includeRelated
+    const relatedSnapshot = current.relatedOrders ?? []
+    const orderIds = appliedRelated
+      ? [current.id, ...relatedSnapshot.map((r) => r.id)]
       : [current.id]
     const clientMutationId = newOutcomeMutationId()
     const body = {
@@ -2207,7 +2211,15 @@ export function ConfirmationQueuePage() {
                 ? t(outcomeKey)
                 : outcome,
             res.undo.expiresAt,
-            extra?.deliverySchedule || outcome === 'confirmed' ? '' : outcomeSaveHint(outcome),
+            appliedRelated
+              ? t('confirmationQueue.related.updated', {
+                  orders: [current, ...relatedSnapshot]
+                    .map((o) => formatOrderNumber(o.externalNumber))
+                    .join(', '),
+                })
+              : extra?.deliverySchedule || outcome === 'confirmed'
+                ? ''
+                : outcomeSaveHint(outcome),
           )
         }
         if (inboundRef.current?.parked) {
@@ -3618,27 +3630,26 @@ export function ConfirmationQueuePage() {
               />
 
               {(order.relatedOrders?.length ?? 0) > 0 ? (
-                <div className="rounded-lg border-0 bg-warning-soft/80 px-3 py-2">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-body-md">
-                    <span className="font-medium text-warning-strong">
-                      {t('confirmationQueue.related.title')}
-                    </span>
-                    {order.relatedOrders!.map((r) => (
-                      <span key={r.id} className="tabular-nums text-warning-strong">
-                        {formatOrderRef(r.externalNumber, r.id)} · {r.total} {r.currency}
-                      </span>
-                    ))}
-                    <label className="ms-auto inline-flex items-center gap-1.5 text-label">
-                      <input
-                        type="checkbox"
-                        checked={includeRelated}
-                        onChange={(e) => setIncludeRelated(e.target.checked)}
-                        className="size-4 accent-inverse"
-                      />
-                      {t('confirmationQueue.related.applyAll', { count: (order.relatedCount ?? 0) + 1 })}
-                    </label>
-                  </div>
-                </div>
+                <RelatedOrdersCard
+                  orders={order.relatedOrders!}
+                  includeRelated={includeRelated}
+                  onIncludeRelatedChange={setIncludeRelated}
+                  cancelBusy={busy}
+                  onCancelDuplicate={(siblingId) => {
+                    void run(async () => {
+                      const res = await cancelSiblingDuplicate(token!, siblingId)
+                      const ref = formatOrderNumber(
+                        order.relatedOrders?.find((r) => r.id === siblingId)?.externalNumber,
+                      )
+                      setOrder((prev) =>
+                        prev && prev.id === order.id
+                          ? { ...prev, relatedOrders: res.relatedOrders, relatedCount: res.relatedCount }
+                          : prev,
+                      )
+                      toast.success(t('confirmationQueue.related.cancelledDuplicate', { ref }))
+                    })
+                  }}
+                />
               ) : null}
 
               {order.hasUndefinedKit ? (

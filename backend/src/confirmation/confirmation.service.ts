@@ -1247,15 +1247,38 @@ export class ConfirmationService {
       try {
         if (claimed.leanRow?.status) {
           const card = this.leanCardFromClaimRow(claimed.leanRow)
-          const siblingIds = claimed.siblingOrderIds ?? []
+          let siblingIds = claimed.siblingOrderIds ?? []
           const leanLines = Array.isArray(claimed.leanRow.lines_json)
             ? (claimed.leanRow.lines_json as StoredOrderLine[])
             : []
           const cardT0 = Date.now()
-          const [undefinedKit, history, recentSamePhone] = await Promise.all([
+          const leanCreatedAt =
+            claimed.leanRow.created_at instanceof Date
+              ? claimed.leanRow.created_at
+              : new Date(claimed.leanRow.created_at ?? Date.now())
+          if (!siblingIds.length) {
+            const phoneNorm = phoneNormalizedOf(claimed.leanRow.customer_phone)
+            const siblingLocks = await this.prisma.confirmationLock.findMany({
+              where: {
+                tenantId,
+                agentUserId,
+                kind: ConfirmationLockKind.SIBLING,
+                expiresAt: { gt: new Date() },
+                ...(phoneNorm ? { phoneNormalized: phoneNorm } : {}),
+              },
+              select: { orderId: true },
+            })
+            siblingIds = siblingLocks.map((s) => s.orderId)
+          }
+          const [undefinedKit, history, recentSamePhone, relatedOrders] = await Promise.all([
             this.hasUndefinedKit(tenantId, leanLines),
             this.sameNumberHistory(tenantId, card.order.id, claimed.leanRow.customer_phone),
             this.recentSamePhone(tenantId, card.order.id, claimed.leanRow.customer_phone),
+            this.relatedOrdersPayload(
+              tenantId,
+              { id: card.order.id, createdAt: leanCreatedAt, lines: leanLines },
+              siblingIds,
+            ),
           ])
           // Boutique label is no longer shown on the card (one store per workspace).
           // Warm the boutiques cache in the background; never block first paint on it.
@@ -1269,8 +1292,8 @@ export class ConfirmationService {
               ...card.order,
               hasUndefinedKit: undefinedKit,
               boutique: null,
-              relatedOrders: siblingIds.map((id) => ({ id })),
-              relatedCount: siblingIds.length,
+              relatedOrders,
+              relatedCount: relatedOrders.length,
               ...this.phoneDupPayload(recentSamePhone),
               history,
             },
@@ -4016,6 +4039,193 @@ export class ConfirmationService {
     }
   }
 
+  private lineFingerprint(lines: unknown): string {
+    const arr = Array.isArray(lines) ? (lines as StoredOrderLine[]) : []
+    return arr
+      .map((l) => {
+        const key = (l.variantId || l.productId || l.title || '').trim().toLowerCase()
+        return key ? `${key}×${Number(l.quantity) || 0}` : ''
+      })
+      .filter(Boolean)
+      .sort()
+      .join('|')
+  }
+
+  private sameProductsWithin48h(
+    current: { createdAt: Date; lines: unknown },
+    sibling: { createdAt: Date; lines: unknown },
+  ): boolean {
+    if (this.lineFingerprint(current.lines) !== this.lineFingerprint(sibling.lines)) return false
+    return Math.abs(current.createdAt.getTime() - sibling.createdAt.getTime()) <= 48 * 60 * 60 * 1000
+  }
+
+  /** Same-phone siblings locked with the current call: number, source, lines, address, duplicate flag. */
+  private async relatedOrdersPayload(
+    tenantId: string,
+    current: { id: string; createdAt: Date; lines: unknown },
+    siblingIds: string[],
+  ) {
+    if (!siblingIds.length) return []
+    const rows = await this.prisma.order.findMany({
+      where: { id: { in: siblingIds }, tenantId },
+      select: {
+        id: true,
+        externalNumber: true,
+        status: true,
+        total: true,
+        currency: true,
+        createdAt: true,
+        source: true,
+        isLead: true,
+        leadImportBatch: { select: { label: true } },
+        lines: true,
+        shippingAddress: true,
+        shippingGov: true,
+        shippingCity: true,
+        shippingLocality: true,
+        shippingLandmark: true,
+      },
+    })
+    const attempts = await this.prisma.confirmationAttempt.findMany({
+      where: { tenantId, orderId: { in: siblingIds }, undoneAt: null },
+      orderBy: { createdAt: 'desc' },
+      take: 40,
+      select: {
+        id: true,
+        orderId: true,
+        outcome: true,
+        reason: true,
+        callbackAt: true,
+        createdAt: true,
+      },
+    })
+    const attemptsByOrder = new Map<string, typeof attempts>()
+    for (const row of attempts) {
+      const list = attemptsByOrder.get(row.orderId) ?? []
+      if (list.length < 8) list.push(row)
+      attemptsByOrder.set(row.orderId, list)
+    }
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    return siblingIds.flatMap((id) => {
+      const r = byId.get(id)
+      if (!r) return []
+      const lines = Array.isArray(r.lines) ? (r.lines as StoredOrderLine[]) : []
+      return [
+        {
+          id: r.id,
+          externalNumber: r.externalNumber,
+          status: r.status,
+          total: Number(r.total),
+          currency: r.currency,
+          createdAt: r.createdAt.toISOString(),
+          source: r.source,
+          isLead: r.isLead === true,
+          leadCampaign: r.leadImportBatch?.label ?? null,
+          probableDuplicate: this.sameProductsWithin48h(current, r),
+          shippingAddress: r.shippingAddress,
+          shippingGov: r.shippingGov,
+          shippingCity: r.shippingCity,
+          shippingLocality: r.shippingLocality,
+          shippingLandmark: r.shippingLandmark,
+          lines: lines.map((l) => ({
+            title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
+            variantTitle: l.variantTitle ?? null,
+            quantity: l.quantity,
+            unitPrice: Number(l.unitPrice),
+          })),
+          attempts: (attemptsByOrder.get(r.id) ?? []).map((a) => ({
+            id: a.id,
+            outcome: a.outcome,
+            reason: a.reason,
+            callbackAt: a.callbackAt?.toISOString() ?? null,
+            createdAt: a.createdAt.toISOString(),
+          })),
+        },
+      ]
+    })
+  }
+
+  /**
+   * Cancel one same-phone sibling as a duplicate. The current call stays locked;
+   * no extra lock is taken.
+   */
+  async cancelSiblingDuplicate(tenantId: string, agentUserId: string, siblingOrderId: string) {
+    const session = await this.requireActiveSession(tenantId, agentUserId)
+    if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
+    const current = await this.prisma.confirmationLock.findFirst({
+      where: {
+        tenantId,
+        agentUserId,
+        sessionId: session.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: { gt: new Date() },
+      },
+      include: { order: true },
+    })
+    if (!current?.order) throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
+    const siblingLock = await this.prisma.confirmationLock.findFirst({
+      where: {
+        tenantId,
+        agentUserId,
+        sessionId: session.id,
+        orderId: siblingOrderId,
+        kind: ConfirmationLockKind.SIBLING,
+        expiresAt: { gt: new Date() },
+      },
+    })
+    const sibling = await this.prisma.order.findFirst({
+      where: { id: siblingOrderId, tenantId },
+    })
+    if (!sibling) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    if (sibling.id === current.order.id) throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
+    const samePhone =
+      phoneNormalizedOf(sibling.customerPhone) &&
+      phoneNormalizedOf(sibling.customerPhone) === phoneNormalizedOf(current.order.customerPhone)
+    if (!siblingLock && !samePhone) throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
+    if (sibling.status !== OrderStatus.PENDING && sibling.status !== OrderStatus.POSTPONED) {
+      throw new BadRequestException(apiMessage('confirmation.alreadyStatusLeftQueue', { orderStatus: sibling.status }))
+    }
+    if (!this.sameProductsWithin48h(current.order, sibling)) {
+      throw new BadRequestException(apiMessage('confirmation.notDuplicateSibling'))
+    }
+    await this.transitions.transition(sibling.id, OrderStatus.CANCELLED, {
+      tenantId,
+      actorUserId: agentUserId,
+      reason: storedReason('callOutcome', { outcome: 'duplicate' }).reason,
+      source: 'queue',
+      cancelReason: OrderCancelReason.DUPLICATE,
+    })
+    await this.prisma.confirmationAttempt.create({
+      data: {
+        orderId: sibling.id,
+        tenantId,
+        sessionId: session.id,
+        agentUserId,
+        outcome: 'duplicate',
+        reason: 'duplicate',
+        contactMade: true,
+        previousStatus: sibling.status,
+        previousCallbackAt: sibling.callbackAt,
+        previousAttemptCount: sibling.attemptCount,
+        previousUnreachableAt: sibling.unreachableAt,
+        nextStatus: OrderStatus.CANCELLED,
+      },
+    })
+    await this.prisma.confirmationLock.deleteMany({ where: { orderId: sibling.id, tenantId } })
+    const remaining = await this.prisma.confirmationLock.findMany({
+      where: {
+        tenantId,
+        agentUserId,
+        sessionId: session.id,
+        kind: ConfirmationLockKind.SIBLING,
+        expiresAt: { gt: new Date() },
+      },
+      select: { orderId: true },
+    })
+    const relatedOrders = await this.relatedOrdersPayload(tenantId, current.order, remaining.map((s) => s.orderId))
+    return { relatedOrders, relatedCount: relatedOrders.length }
+  }
+
   /** Card extras (history + 48 h duplicates) must stay under 150 ms p95. */
   private logCardBudget(kind: string, startedAt: number) {
     const ms = Date.now() - startedAt
@@ -4123,11 +4333,27 @@ export class ConfirmationService {
       const money = this.orderMoney(order, lines)
       const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
       const cardT0 = Date.now()
-      const [undefinedKit, history, recentSamePhone] = await Promise.all([
+      const phoneNorm = phoneNormalizedOf(order.customerPhone)
+      const [undefinedKit, history, recentSamePhone, siblingLocks] = await Promise.all([
         this.hasUndefinedKit(tenantId, lines),
         this.sameNumberHistory(tenantId, order.id, order.customerPhone),
         this.recentSamePhone(tenantId, order.id, order.customerPhone),
+        this.prisma.confirmationLock.findMany({
+          where: {
+            tenantId,
+            agentUserId,
+            kind: ConfirmationLockKind.SIBLING,
+            expiresAt: { gt: new Date() },
+            ...(phoneNorm ? { phoneNormalized: phoneNorm } : {}),
+          },
+          select: { orderId: true },
+        }),
       ])
+      const relatedOrders = await this.relatedOrdersPayload(
+        tenantId,
+        order,
+        siblingLocks.map((s) => s.orderId),
+      )
       this.logCardBudget('lean-card', cardT0)
       return {
         empty: false as const,
@@ -4200,8 +4426,8 @@ export class ConfirmationService {
           shippingFee: money.shippingFee,
           shippingFeeEdited: (order.tags ?? []).includes(SHIPPING_EDITED_TAG),
           total: money.total,
-          relatedOrders: [],
-          relatedCount: 0,
+          relatedOrders,
+          relatedCount: relatedOrders.length,
           ...this.phoneDupPayload(recentSamePhone),
           history,
         },
@@ -4353,20 +4579,11 @@ export class ConfirmationService {
       }
     }
 
-    const relatedOrders = siblingLocks.length
-      ? await this.prisma.order.findMany({
-          where: { id: { in: siblingLocks.map((s) => s.orderId) }, tenantId },
-          select: {
-            id: true,
-            externalNumber: true,
-            status: true,
-            total: true,
-            currency: true,
-            lines: true,
-            createdAt: true,
-          },
-        })
-      : []
+    const relatedOrders = await this.relatedOrdersPayload(
+      tenantId,
+      order,
+      siblingLocks.map((s) => s.orderId),
+    )
 
     /** Au moins une autre commande même numéro en 48 h → alerte agent (même sans overlap produit). */
     const phoneDup = this.phoneDupPayload(recentSamePhone)
@@ -4477,14 +4694,7 @@ export class ConfirmationService {
         shippingFee: money.shippingFee,
         shippingFeeEdited: (order.tags ?? []).includes(SHIPPING_EDITED_TAG),
         total: money.total,
-        relatedOrders: relatedOrders.map((r) => ({
-          id: r.id,
-          externalNumber: r.externalNumber,
-          status: r.status,
-          total: Number(r.total),
-          currency: r.currency,
-          createdAt: r.createdAt.toISOString(),
-        })),
+        relatedOrders,
         relatedCount: relatedOrders.length,
         probableDuplicate: phoneDup.probableDuplicate,
         phoneOrdersIn48h: phoneDup.phoneOrdersIn48h,

@@ -397,6 +397,28 @@ export type ConfirmationOrderCard = {
     total: number
     currency: string
     createdAt: string
+    source?: string
+    isLead?: boolean
+    leadCampaign?: string | null
+    probableDuplicate?: boolean
+    shippingAddress?: string | null
+    shippingGov?: string | null
+    shippingCity?: string | null
+    shippingLocality?: string | null
+    shippingLandmark?: string | null
+    lines?: Array<{
+      title: string
+      variantTitle: string | null
+      quantity: number
+      unitPrice: number
+    }>
+    attempts?: Array<{
+      id: string
+      outcome: string
+      reason: string | null
+      callbackAt: string | null
+      createdAt: string
+    }>
   }>
   relatedCount?: number
   probableDuplicate?: boolean
@@ -971,6 +993,17 @@ export function submitConfirmationOutcome(
     method: 'POST',
     token,
     body: JSON.stringify(body),
+  })
+}
+
+export function cancelSiblingDuplicate(token: string, orderId: string) {
+  return apiFetch<{
+    relatedOrders: NonNullable<ConfirmationOrderCard['relatedOrders']>
+    relatedCount: number
+  }>(`/confirmation/siblings/${encodeURIComponent(orderId)}/cancel-duplicate`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify({}),
   })
 }
 

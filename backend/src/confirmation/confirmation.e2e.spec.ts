@@ -1107,13 +1107,18 @@ describe('Confirmation queue', () => {
     expect(next.status).toBe(200)
     const card = next.body.order as {
       id: string
-      relatedOrders?: Array<{ id: string }>
+      relatedOrders?: Array<{ id: string; externalNumber?: string | null; probableDuplicate?: boolean }>
       relatedCount?: number
     }
     expect([o1.id, o2.id]).toContain(card.id)
     const relatedIds = (card.relatedOrders ?? []).map((r) => r.id)
     expect(relatedIds.length + 1).toBeGreaterThanOrEqual(2)
     expect(new Set([card.id, ...relatedIds])).toEqual(new Set([o1.id, o2.id]))
+    for (const related of card.relatedOrders ?? []) {
+      expect(related.externalNumber).toBeTruthy()
+      expect(related.externalNumber).not.toBe(related.id)
+      expect(related.probableDuplicate).toBe(true)
+    }
 
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const b = await call('GET', '/confirmation/next', undefined, agentBToken)
@@ -1121,6 +1126,36 @@ describe('Confirmation queue', () => {
     const bId = (b.body.order as { id?: string } | null)?.id
     expect(bId).not.toBe(o1.id)
     expect(bId).not.toBe(o2.id)
+  })
+
+  it('cancel sibling as duplicate leaves the current call locked', async () => {
+    const phone = `+21697${stamp.slice(-6)}`
+    const o1 = await seedOrder(tenantId, { phone })
+    const o2 = await seedOrder(tenantId, { phone })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect(next.status).toBe(200)
+    const card = next.body.order as { id: string; relatedOrders?: Array<{ id: string }> }
+    const siblingId = (card.relatedOrders ?? [])[0]?.id
+    expect(siblingId).toBeTruthy()
+    const cancelled = await call(
+      'POST',
+      `/confirmation/siblings/${siblingId}/cancel-duplicate`,
+      {},
+      agentAToken,
+    )
+    expect(cancelled.status).toBeLessThan(300)
+    expect((cancelled.body.relatedOrders as unknown[] | undefined)?.length ?? 0).toBe(0)
+    const sibling = await prisma.order.findUnique({ where: { id: siblingId! } })
+    expect(sibling?.status).toBe(OrderStatus.CANCELLED)
+    const current = await prisma.order.findUnique({ where: { id: card.id } })
+    expect(current?.status).toBe(OrderStatus.PENDING)
+    const locks = await prisma.confirmationLock.findMany({
+      where: { agentUserId: agentAId, expiresAt: { gt: new Date() } },
+    })
+    expect(locks.some((l) => l.orderId === card.id)).toBe(true)
+    expect(locks.some((l) => l.orderId === siblingId)).toBe(false)
+    expect([o1.id, o2.id]).toContain(card.id)
   })
 
   it('pause releases CURRENT + PREFETCH locks', async () => {

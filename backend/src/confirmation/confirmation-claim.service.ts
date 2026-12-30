@@ -361,7 +361,18 @@ export class ConfirmationClaimService {
       schedule_released_at: order.scheduleReleasedAt,
       recall_before_ship: order.recallBeforeShip,
     }
-    return { currentOrderId: order.id, prefetchedOrderId: null, leanRow, siblingOrderIds: [] }
+    let siblingOrderIds: string[] = []
+    if (phone) {
+      siblingOrderIds = await this.findSiblingIds(args.tenantId, order.id, phone)
+      void this.lockSiblingsInBackground({
+        tenantId: args.tenantId,
+        agentUserId: args.agentUserId,
+        sessionId: args.session.id,
+        primaryOrderId: order.id,
+        phoneNormalized: phone,
+      })
+    }
+    return { currentOrderId: order.id, prefetchedOrderId: null, leanRow, siblingOrderIds }
   }
 
   async claimNext(args: {

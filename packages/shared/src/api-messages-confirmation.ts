@@ -135,6 +135,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Order not locked by you',
     ar: 'الطلب غير مقفل من قبلك',
   },
+  'confirmation.notDuplicateSibling': {
+    fr: 'Cette commande n’est pas un doublon des mêmes produits dans les 48 h',
+    en: 'This order is not a duplicate of the same products within 48 h',
+    ar: 'هذا الطلب ليس تكرارًا لنفس المنتجات خلال 48 ساعة',
+  },
   'confirmation.shopifyPackLowerReasonRequired': {
     fr: 'Indiquez la raison pour réduire les unités d’une ligne Shopify',
     en: 'Give a reason to lower units on a Shopify line',
