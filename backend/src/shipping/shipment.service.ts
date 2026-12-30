@@ -1745,7 +1745,7 @@ export class ShipmentService {
     }
 
     // « À étiqueter »: every parcel has a carrier BEFORE its label is printed (the label shows it).
-    // Print never creates the carrier parcel — transmit / retry does that.
+    // Intigo print never creates a parcel. Other label-first carriers still create before the label.
     if (this.orderCarriers && (await this.isParcelOnly(tenantId))) {
       await this.prepareCarriersForPrint(tenantId, requested)
       requested = await this.prisma.order.findMany({
@@ -1857,8 +1857,9 @@ export class ShipmentService {
 
   /**
    * Before printing in « À étiqueter »: assigns the carrier of every order that has none (an order that still has none
-   * blocks the print: « Choisissez un transporteur »). Print never creates a carrier parcel.
-   * Intigo: the NID must already exist (transmit / retry). Missing NID stops the print.
+   * blocks the print: « Choisissez un transporteur »), then creates the parcel at non-Intigo carriers that require
+   * their own label / tracking barcode. Idempotent: an order already created at its carrier is left alone.
+   * Intigo: print never creates. The NID must already exist (transmit / retry). Missing NID stops the print.
    */
   private async prepareCarriersForPrint(tenantId: string, orders: LabelOrder[]) {
     const service = this.orderCarriers
@@ -1873,20 +1874,60 @@ export class ShipmentService {
     if (without.length) {
       throw new BadRequestException(apiMessage('shipping.printNeedsCarrier'))
     }
-    const intigoNeeding = eligible.filter((o) => refs.get(o.id)!.carrierKey === 'intigo')
-    if (!intigoNeeding.length) return
-    const fresh = await this.prisma.order.findMany({
-      where: { tenantId, id: { in: intigoNeeding.map((o) => o.id) } },
-      select: { id: true, trackingNumber: true, shipmentLastError: true, externalNumber: true },
-    })
-    const missing = fresh.filter((o) => !hasIntigoNid(o.trackingNumber))
-    if (missing.length) {
-      const first = missing[0]!
-      throw new BadRequestException(
-        first.shipmentLastError
-          ? apiMessage('shipping.intigoNidRequired', { reason: first.shipmentLastError })
-          : apiMessage('shipping.intigoCreatePending'),
-      )
+    const needing = eligible.filter((o) => refs.get(o.id)!.labelFirst)
+    if (!needing.length) return
+    const settings = await this.settings.getSettings(tenantId)
+    const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
+
+    const intigoNeeding = needing.filter((o) => refs.get(o.id)!.carrierKey === 'intigo')
+    const otherNeeding = needing.filter((o) => refs.get(o.id)!.carrierKey !== 'intigo')
+
+    if (intigoNeeding.length) {
+      const fresh = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: intigoNeeding.map((o) => o.id) } },
+        select: { id: true, trackingNumber: true, shipmentLastError: true, externalNumber: true },
+      })
+      const missing = fresh.filter((o) => !hasIntigoNid(o.trackingNumber))
+      if (missing.length) {
+        const first = missing[0]!
+        throw new BadRequestException(
+          first.shipmentLastError
+            ? apiMessage('shipping.intigoNidRequired', { reason: first.shipmentLastError })
+            : apiMessage('shipping.intigoCreatePending'),
+        )
+      }
+    }
+
+    for (const o of otherNeeding) {
+      const carrier = refs.get(o.id)!
+      const atCarrier = Boolean(o.shipmentSyncedAt && o.trackingNumber && o.carrier && o.carrier !== CARRIER_NONE)
+      if (atCarrier) continue
+      try {
+        await this.syncOne(tenantId, o.id, {
+          carrierAccountId: carrier.id,
+          pickupDate,
+          settings,
+          allowStatuses: [OrderStatus.CONFIRMED],
+          replaceProvisional: true,
+          viaScanSend: true,
+        })
+      } catch (err) {
+        const reason = (err instanceof Error ? err.message : String(err)).slice(0, 300)
+        throw new BadRequestException(
+          apiMessage('shipping.printPrecreateFailed', {
+            carrier: carrier.name,
+            ref: o.externalNumber?.trim() || o.id.slice(0, 8),
+            reason,
+          }),
+        )
+      }
+      await this.prisma.order.updateMany({
+        where: { id: o.id, tenantId },
+        data: {
+          labelPrecreatedAt: new Date(),
+          ...(o.labelPrintedAt && o.carrier === CARRIER_NONE ? { labelVersion: { increment: 1 } } : {}),
+        },
+      })
     }
   }
 
