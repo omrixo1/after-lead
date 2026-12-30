@@ -1,0 +1,244 @@
+import { ConflictException } from '@nestjs/common'
+import { ConfirmationLockKind, type Prisma } from '@prisma/client'
+
+import { apiMessage } from '../common/api-text'
+import { LOCK_TTL_MS, PREFETCH_TTL_MS } from './confirmation.types'
+
+/** Postgres clock — lock expiry never uses the Node process clock. */
+export const LOCK_SQL_NOW = 'NOW()'
+
+export function lockTtlMs(kind: ConfirmationLockKind | string): number {
+  return kind === ConfirmationLockKind.PREFETCH || kind === 'PREFETCH' ? PREFETCH_TTL_MS : LOCK_TTL_MS
+}
+
+export function lockExpirySql(ttlMs: number): string {
+  const ms = Math.max(1, Math.round(ttlMs))
+  return `(NOW() + (${ms}::int * INTERVAL '1 millisecond'))`
+}
+
+type SqlClient = {
+  $queryRawUnsafe: Prisma.TransactionClient['$queryRawUnsafe']
+  $executeRawUnsafe: Prisma.TransactionClient['$executeRawUnsafe']
+}
+
+export type AtomicLockRow = {
+  orderId: string
+  agentUserId: string
+  sessionId: string
+  kind: ConfirmationLockKind
+  expiresAt: Date
+  phoneNormalized: string | null
+}
+
+export type LiveLockRow = AtomicLockRow & {
+  tenantId: string
+  live: boolean
+  holderName: string | null
+  holderEmail: string | null
+  dbNow: Date
+}
+
+export type HeartbeatLockStatus = 'held' | 'renewed' | 'lost' | 'taken'
+
+export type HeartbeatLockResult = {
+  orderId: string
+  kind: ConfirmationLockKind | string
+  status: HeartbeatLockStatus
+  takenBy?: string
+  takenByName?: string
+  takenAt?: string
+}
+
+function holderDisplayName(name: string | null | undefined, email: string | null | undefined): string {
+  return name?.trim() || email?.split('@')[0] || 'un autre agent'
+}
+
+export async function atomicUpsertOrderLock(
+  db: SqlClient,
+  args: {
+    orderId: string
+    tenantId: string
+    agentUserId: string
+    sessionId: string
+    kind: ConfirmationLockKind
+    phoneNormalized: string | null
+    ttlMs: number
+  },
+): Promise<AtomicLockRow | null> {
+  const rows = await db.$queryRawUnsafe<AtomicLockRow[]>(
+    `
+    INSERT INTO "ConfirmationLock" (
+      "orderId", "tenantId", "agentUserId", "sessionId", kind, "phoneNormalized", "expiresAt", "createdAt"
+    ) VALUES (
+      $1, $2, $3, $4, $5::"ConfirmationLockKind", $6, ${lockExpirySql(args.ttlMs)}, NOW()
+    )
+    ON CONFLICT ("orderId") DO UPDATE
+      SET "tenantId" = EXCLUDED."tenantId",
+          "agentUserId" = EXCLUDED."agentUserId",
+          "sessionId" = EXCLUDED."sessionId",
+          kind = EXCLUDED.kind,
+          "phoneNormalized" = EXCLUDED."phoneNormalized",
+          "expiresAt" = EXCLUDED."expiresAt"
+      WHERE "ConfirmationLock"."agentUserId" = EXCLUDED."agentUserId"
+         OR "ConfirmationLock"."expiresAt" < NOW()
+    RETURNING "orderId", "agentUserId", "sessionId", kind, "expiresAt", "phoneNormalized"
+    `,
+    args.orderId,
+    args.tenantId,
+    args.agentUserId,
+    args.sessionId,
+    args.kind,
+    args.phoneNormalized,
+  )
+  return rows[0] ?? null
+}
+
+export async function atomicUpsertPhoneLock(
+  db: SqlClient,
+  args: {
+    tenantId: string
+    phoneNormalized: string
+    agentUserId: string
+    sessionId: string
+    ttlMs: number
+  },
+): Promise<boolean> {
+  if (!args.phoneNormalized) return true
+  const rows = await db.$queryRawUnsafe<Array<{ id: string }>>(
+    `
+    INSERT INTO "ConfirmationPhoneLock" (
+      id, "tenantId", "phoneNormalized", "agentUserId", "sessionId", "expiresAt", "createdAt"
+    ) VALUES (
+      gen_random_uuid()::text, $1, $2, $3, $4, ${lockExpirySql(args.ttlMs)}, NOW()
+    )
+    ON CONFLICT ("tenantId", "phoneNormalized") DO UPDATE
+      SET "agentUserId" = EXCLUDED."agentUserId",
+          "sessionId" = EXCLUDED."sessionId",
+          "expiresAt" = EXCLUDED."expiresAt"
+      WHERE "ConfirmationPhoneLock"."agentUserId" = EXCLUDED."agentUserId"
+         OR "ConfirmationPhoneLock"."expiresAt" < NOW()
+    RETURNING id
+    `,
+    args.tenantId,
+    args.phoneNormalized,
+    args.agentUserId,
+    args.sessionId,
+  )
+  return Boolean(rows[0]?.id)
+}
+
+export async function selectLockForUpdate(db: SqlClient, orderId: string): Promise<LiveLockRow | null> {
+  const rows = await db.$queryRawUnsafe<LiveLockRow[]>(
+    `
+    SELECT cl."orderId", cl."tenantId", cl."agentUserId", cl."sessionId", cl.kind,
+           cl."expiresAt", cl."phoneNormalized",
+           (cl."expiresAt" > NOW()) AS live,
+           u."fullName" AS "holderName",
+           u.email AS "holderEmail",
+           NOW() AS "dbNow"
+    FROM "ConfirmationLock" cl
+    LEFT JOIN "User" u ON u.id = cl."agentUserId"
+    WHERE cl."orderId" = $1
+    FOR UPDATE OF cl
+    `,
+    orderId,
+  )
+  return rows[0] ?? null
+}
+
+export async function readLockHolder(db: SqlClient, orderId: string): Promise<LiveLockRow | null> {
+  const rows = await db.$queryRawUnsafe<LiveLockRow[]>(
+    `
+    SELECT cl."orderId", cl."tenantId", cl."agentUserId", cl."sessionId", cl.kind,
+           cl."expiresAt", cl."phoneNormalized",
+           (cl."expiresAt" > NOW()) AS live,
+           u."fullName" AS "holderName",
+           u.email AS "holderEmail",
+           NOW() AS "dbNow"
+    FROM "ConfirmationLock" cl
+    LEFT JOIN "User" u ON u.id = cl."agentUserId"
+    WHERE cl."orderId" = $1
+    `,
+    orderId,
+  )
+  return rows[0] ?? null
+}
+
+export function takenByMessage(row: LiveLockRow | null) {
+  const name = holderDisplayName(row?.holderName, row?.holderEmail)
+  return apiMessage('confirmation.orderTakenBy', { name })
+}
+
+/**
+ * Live CURRENT (or SIBLING) lock on THIS orderId owned by the caller.
+ * Must run inside the same transaction as the write.
+ */
+export async function assertLiveCurrentLock(
+  db: SqlClient,
+  args: {
+    tenantId: string
+    agentUserId: string
+    orderId: string
+    sessionId?: string
+    allowSibling?: boolean
+  },
+): Promise<LiveLockRow> {
+  const row = await selectLockForUpdate(db, args.orderId)
+  const kindOk =
+    row &&
+    (row.kind === ConfirmationLockKind.CURRENT ||
+      (args.allowSibling === true && row.kind === ConfirmationLockKind.SIBLING))
+  const owned =
+    row &&
+    row.tenantId === args.tenantId &&
+    row.agentUserId === args.agentUserId &&
+    row.live &&
+    kindOk &&
+    (!args.sessionId || row.sessionId === args.sessionId)
+  if (!owned) {
+    throw new ConflictException(takenByMessage(row?.live ? row : row))
+  }
+  return row
+}
+
+export async function renewOrReacquireLock(
+  db: SqlClient,
+  args: {
+    orderId: string
+    tenantId: string
+    agentUserId: string
+    sessionId: string
+    kind: ConfirmationLockKind
+    phoneNormalized: string | null
+    ttlMs: number
+  },
+): Promise<HeartbeatLockResult> {
+  const before = await readLockHolder(db, args.orderId)
+  const upserted = await atomicUpsertOrderLock(db, args)
+  if (upserted) {
+    const wasLive =
+      before &&
+      before.agentUserId === args.agentUserId &&
+      before.live &&
+      before.kind === args.kind
+    return {
+      orderId: args.orderId,
+      kind: args.kind,
+      status: wasLive ? 'renewed' : before?.agentUserId === args.agentUserId ? 'held' : 'renewed',
+    }
+  }
+  const after = await readLockHolder(db, args.orderId)
+  if (after && after.live && after.agentUserId !== args.agentUserId) {
+    return {
+      orderId: args.orderId,
+      kind: args.kind,
+      status: 'taken',
+      takenBy: after.agentUserId,
+      takenByName: holderDisplayName(after.holderName, after.holderEmail),
+      takenAt: after.dbNow.toISOString(),
+    }
+  }
+  return { orderId: args.orderId, kind: args.kind, status: 'lost' }
+}
+
+export { holderDisplayName }

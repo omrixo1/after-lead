@@ -435,6 +435,17 @@ export class ConfirmationSupervisorService {
         ...apiMessage('confirmation.alertSlaGrowing', { count: slaBreaches }),
       })
     }
+    const dual = await this.dualHandledOrders(tenantId, 24)
+    for (const row of dual.orders.slice(0, 8)) {
+      alerts.push({
+        type: 'dual_handled',
+        orderId: row.orderId,
+        ...apiMessage('confirmation.alertDualHandled', {
+          orderRef: row.orderRef,
+          agents: row.agents.map((a) => a.name).join(', '),
+        }),
+      })
+    }
 
     return {
       agents: filtered.map(({ prev: _prev, lastHourAttempts: _h, teamIds: _t, ...row }) => row),
@@ -477,6 +488,92 @@ export class ConfirmationSupervisorService {
       alerts,
       at: now.toISOString(),
     }
+  }
+
+  /** Read-only: orders touched by 2+ agents on the call screen less than 20 minutes apart. */
+  async dualHandledOrders(tenantId: string, hours = 48) {
+    const windowHours = Math.min(168, Math.max(1, Math.round(hours)))
+    const rows = await this.prisma.$queryRawUnsafe<
+      Array<{
+        orderId: string
+        externalNumber: string | null
+        agentUserId: string
+        agentName: string | null
+        agentEmail: string | null
+        outcome: string
+        createdAt: Date
+      }>
+    >(
+      `
+      WITH events AS (
+        SELECT a."orderId",
+               a."tenantId",
+               a."agentUserId",
+               a.outcome,
+               a."createdAt"
+        FROM "ConfirmationAttempt" a
+        WHERE a."tenantId" = $1
+          AND a."undoneAt" IS NULL
+          AND a."createdAt" >= NOW() - ($2::int * INTERVAL '1 hour')
+        UNION ALL
+        SELECT h."orderId",
+               o."tenantId",
+               h."actorUserId",
+               COALESCE(h.reason, h."toStatus"::text),
+               h."enteredAt"
+        FROM "OrderStatusHistory" h
+        JOIN "Order" o ON o.id = h."orderId"
+        WHERE o."tenantId" = $1
+          AND h."actorUserId" IS NOT NULL
+          AND h."enteredAt" >= NOW() - ($2::int * INTERVAL '1 hour')
+          AND (h."reasonParams"->>'changeSource') = 'queue'
+      )
+      SELECT e."orderId",
+             o."externalNumber",
+             e."agentUserId",
+             u."fullName" AS "agentName",
+             u.email AS "agentEmail",
+             e.outcome,
+             e."createdAt"
+      FROM events e
+      JOIN "Order" o ON o.id = e."orderId"
+      JOIN "User" u ON u.id = e."agentUserId"
+      WHERE EXISTS (
+        SELECT 1
+        FROM events b
+        WHERE b."orderId" = e."orderId"
+          AND b."agentUserId" <> e."agentUserId"
+          AND ABS(EXTRACT(EPOCH FROM (b."createdAt" - e."createdAt"))) < 20 * 60
+      )
+      ORDER BY e."orderId", e."createdAt" ASC
+      `,
+      tenantId,
+      windowHours,
+    )
+    const byOrder = new Map<
+      string,
+      {
+        orderId: string
+        orderRef: string
+        agents: Array<{ userId: string; name: string; at: string; outcome: string }>
+      }
+    >()
+    for (const row of rows) {
+      const name = row.agentName?.trim() || row.agentEmail?.split('@')[0] || row.agentUserId
+      const cur = byOrder.get(row.orderId) ?? {
+        orderId: row.orderId,
+        orderRef: formatOrderRef(row.externalNumber, row.orderId),
+        agents: [],
+      }
+      cur.agents.push({
+        userId: row.agentUserId,
+        name,
+        at: row.createdAt.toISOString(),
+        outcome: row.outcome,
+      })
+      byOrder.set(row.orderId, cur)
+    }
+    return { hours: windowHours, windowMinutes: 20, orders: [...byOrder.values()] }
   }
 
   async agentDetail(

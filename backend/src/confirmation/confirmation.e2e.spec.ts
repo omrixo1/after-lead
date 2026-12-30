@@ -1081,7 +1081,7 @@ describe('Confirmation queue', () => {
   })
 
   it('exposes lock TTL constant', () => {
-    expect(LOCK_TTL_MS).toBe(2 * 60 * 1000)
+    expect(LOCK_TTL_MS).toBe(10 * 60 * 1000)
   })
 
   it('release-locks frees order for another agent (tab-close path)', async () => {
@@ -1535,6 +1535,115 @@ describe('Confirmation queue', () => {
 
     const ownerStats = await call('GET', '/confirmation/stats', undefined, ownerToken)
     expect(Number(ownerStats.body.waiting)).toBeGreaterThanOrEqual(1)
+  })
+
+  it('2 agents claimNext 50 times in parallel never share an order', async () => {
+    for (let i = 0; i < 60; i++) {
+      await seedOrder(tenantId, {
+        phone: `+21696${String(100000 + i).padStart(6, '0')}`,
+      })
+    }
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const jobs = [
+      ...Array.from({ length: 50 }, () => call('GET', '/confirmation/next', undefined, agentAToken)),
+      ...Array.from({ length: 50 }, () => call('GET', '/confirmation/next', undefined, agentBToken)),
+    ]
+    const results = await Promise.all(jobs)
+    const idsA = new Set(
+      results.slice(0, 50).map((r) => (r.body.order as { id?: string } | null)?.id).filter(Boolean),
+    )
+    const idsB = new Set(
+      results.slice(50).map((r) => (r.body.order as { id?: string } | null)?.id).filter(Boolean),
+    )
+    for (const id of idsA) expect(idsB.has(id)).toBe(false)
+    const live = await prisma.confirmationLock.findMany({
+      where: { tenantId, kind: ConfirmationLockKind.CURRENT },
+    })
+    const owners = new Map<string, string>()
+    for (const lock of live) {
+      const prev = owners.get(lock.orderId)
+      expect(prev === undefined || prev === lock.agentUserId).toBe(true)
+      owners.set(lock.orderId, lock.agentUserId)
+    }
+  }, 90_000)
+
+  it('heartbeat missed for 3 min keeps the CURRENT lock (TTL 10 min)', async () => {
+    const order = await seedOrder(tenantId)
+    await seedOrder(tenantId, { phone: '+216961110001' })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    expect((next.body.order as { id: string }).id).toBe(order.id)
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationLock" SET "expiresAt" = NOW() + INTERVAL '7 minutes' WHERE "orderId" = $1`,
+      order.id,
+    )
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((b.body.order as { id?: string } | null)?.id).not.toBe(order.id)
+    const hb = await call('POST', '/confirmation/heartbeat', { orderId: order.id }, agentAToken)
+    expect(hb.status).toBeLessThan(300)
+    const current = hb.body.current as { status?: string } | null
+    expect(['held', 'renewed']).toContain(current?.status)
+    const lock = await prisma.confirmationLock.findUnique({ where: { orderId: order.id } })
+    expect(lock?.agentUserId).toBe(agentAId)
+    expect(lock!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 8 * 60_000)
+  })
+
+  it('expired lock taken by B → A outcome is 409', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    const card = next.body.order as { id: string; updatedAt?: string }
+    expect(card.id).toBe(order.id)
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationLock" SET "expiresAt" = NOW() - INTERVAL '1 second' WHERE "orderId" = $1`,
+      order.id,
+    )
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationPhoneLock" SET "expiresAt" = NOW() - INTERVAL '1 second' WHERE "tenantId" = $1`,
+      tenantId,
+    )
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await nextNonEmpty(agentBToken)
+    expect((b.body.order as { id: string }).id).toBe(order.id)
+    const stolen = await call(
+      'POST',
+      '/confirmation/outcome',
+      {
+        outcome: 'no_answer',
+        orderIds: [order.id],
+        expectedUpdatedAt: card.updatedAt,
+        clientMutationId: `stolen-${stamp}`,
+      },
+      agentAToken,
+    )
+    expect(stolen.status).toBe(409)
+    const hb = await call('POST', '/confirmation/heartbeat', { orderId: order.id }, agentAToken)
+    const current = hb.body.current as { status?: string; takenByName?: string } | null
+    expect(current?.status).toBe('taken')
+    expect(current?.takenByName).toBeTruthy()
+  })
+
+  it('claimSpecific vs claimNext race: exactly one agent wins', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const [specific, next] = await Promise.all([
+      call('GET', `/confirmation/next?order=${encodeURIComponent(order.id)}`, undefined, agentAToken),
+      call('GET', '/confirmation/next', undefined, agentBToken),
+    ])
+    const idA = (specific.body.order as { id?: string } | null)?.id
+    const idB = (next.body.order as { id?: string } | null)?.id
+    const winners = [idA, idB].filter((id) => id === order.id)
+    expect(winners).toHaveLength(1)
+    if (specific.status === 409) {
+      expect(idB).toBe(order.id)
+    }
+    const locks = await prisma.confirmationLock.findMany({
+      where: { orderId: order.id, kind: ConfirmationLockKind.CURRENT },
+    })
+    expect(locks).toHaveLength(1)
   })
 
   // silence unused if tree-shaken

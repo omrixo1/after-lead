@@ -928,11 +928,27 @@ export function openConfirmationStream(
   })
 }
 
-export function confirmationHeartbeat(token: string) {
-  return apiFetch<{ ok: boolean; renewed: number; dropped?: boolean }>(
-    '/confirmation/heartbeat',
-    { method: 'POST', token },
-  )
+export type ConfirmationHeartbeatLock = {
+  orderId: string
+  kind: string
+  status: 'held' | 'renewed' | 'lost' | 'taken'
+  takenBy?: string
+  takenByName?: string
+  takenAt?: string
+}
+
+export function confirmationHeartbeat(token: string, orderId?: string | null) {
+  return apiFetch<{
+    ok: boolean
+    renewed: number
+    dropped?: boolean
+    locks?: ConfirmationHeartbeatLock[]
+    current?: ConfirmationHeartbeatLock | null
+  }>('/confirmation/heartbeat', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(orderId ? { orderId } : {}),
+  })
 }
 
 export function submitConfirmationOutcome(
@@ -1041,7 +1057,10 @@ export type DeliverySchedule = { date: string; recallBeforeShip: boolean; note?:
 export type RecallOutcome = 'ship_ok' | 'reschedule' | 'cancel'
 
 /** « Rappel avant envoi » outcome, then the next card (same shape as skip). */
-export function submitRecallOutcome(token: string, body: { outcome: RecallOutcome; date?: string; reason?: string }) {
+export function submitRecallOutcome(
+  token: string,
+  body: { outcome: RecallOutcome; date?: string; reason?: string; orderId?: string },
+) {
   return apiFetch<ConfirmationNextResponse>('/confirmation/recall-outcome', {
     method: 'POST',
     token,

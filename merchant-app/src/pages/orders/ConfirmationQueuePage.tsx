@@ -1090,7 +1090,7 @@ export function ConfirmationQueuePage() {
   const { token } = useAuth()
   const canDefinePacks = hasUiPermission('products.kits')
   const carrierEditable = hasUiPermission('orders.change_carrier')
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const wantedOrderId = searchParams.get('order')
@@ -1174,6 +1174,9 @@ export function ConfirmationQueuePage() {
   const [loading, setLoading] = useState(true)
   const bootTokenRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [lockTaken, setLockTaken] = useState<{ name: string; at: string } | null>(null)
+  const lockTakenRef = useRef(lockTaken)
+  lockTakenRef.current = lockTaken
   const [pendingOutcome, setPendingOutcome] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -1510,8 +1513,10 @@ export function ConfirmationQueuePage() {
         }
         if (opts?.announce && !orderRef.current) announceArrival(res.order)
         else setOrder(res.order)
+        setLockTaken(null)
       } else if (!opts?.keepOrderIfMissing) {
         setOrder(null)
+        setLockTaken(null)
       }
     },
     [announceArrival],
@@ -1696,17 +1701,65 @@ export function ConfirmationQueuePage() {
     }
   }, [token, error, claimLoadError, applySession, applyNextPayload, sourcesQ, confSettingsQ, t])
 
+  const showLockTaken = useCallback(
+    (name: string, at?: string) => {
+      const when = at && !Number.isNaN(new Date(at).getTime()) ? new Date(at) : new Date()
+      const time = when.toLocaleTimeString(locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-FR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+        timeZone: TUNIS_TIME_ZONE,
+      })
+      setLockTaken({ name: name.trim() || t('confirmationQueue.lockTaken.unknown'), at: time })
+      setBusy(true)
+    },
+    [locale, t],
+  )
+
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE' || !order) return
-    const id = window.setInterval(() => {
-      void confirmationHeartbeat(token)
+    let stopped = false
+    let timer = 0
+    let backoffMs = 1_000
+    const beat = () => {
+      if (stopped || lockTakenRef.current) return
+      void confirmationHeartbeat(token, order.id)
         .then((res) => {
-          if (res.dropped) void loadNext()
+          if (stopped) return
+          backoffMs = 1_000
+          const current = res.current
+          if (res.dropped || current?.status === 'lost' || current?.status === 'taken') {
+            showLockTaken(current?.takenByName || t('confirmationQueue.lockTaken.unknown'), current?.takenAt)
+            void loadNext()
+            return
+          }
+          timer = window.setTimeout(beat, 20_000)
         })
-        .catch(() => undefined)
-    }, 60_000)
-    return () => window.clearInterval(id)
-  }, [token, state?.state, order?.id, loadNext])
+        .catch(() => {
+          if (stopped) return
+          timer = window.setTimeout(beat, backoffMs)
+          backoffMs = Math.min(backoffMs * 2, 20_000)
+        })
+    }
+    const kick = () => {
+      window.clearTimeout(timer)
+      beat()
+    }
+    beat()
+    const onVis = () => {
+      if (document.visibilityState === 'visible') kick()
+    }
+    window.addEventListener('focus', kick)
+    window.addEventListener('online', kick)
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', kick)
+      window.removeEventListener('online', kick)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [token, state?.state, order?.id, loadNext, showLockTaken, t])
 
   // Multi-tab presence: only the last tab releases locks on close/refresh.
   useEffect(() => {
@@ -1797,10 +1850,11 @@ export function ConfirmationQueuePage() {
       setError(msg)
       // Commande sortie de file / reprise par un autre agent → suivante
       // Échec outcome : on garde la carte (lock intact pour réessayer).
-      if (
-        /sortie de file|plus confirmable|déjà en |reprise par/i.test(msg) ||
-        (err instanceof ApiError && err.status === 409)
-      ) {
+      if (err instanceof ApiError && err.status === 409 && !isOrderChangedByOtherError(err)) {
+        const body = err.body && typeof err.body === 'object' ? (err.body as { messageParams?: { name?: string } }) : null
+        showLockTaken(body?.messageParams?.name || t('confirmationQueue.lockTaken.unknown'))
+        void loadNext()
+      } else if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
         setOrder(null)
         void loadNext()
       }
@@ -1943,7 +1997,7 @@ export function ConfirmationQueuePage() {
       deliverySchedule?: DeliverySchedule
     },
   ) {
-    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly) return
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation + exact address (the card is already open on the missing field).
@@ -2002,10 +2056,9 @@ export function ConfirmationQueuePage() {
 
     const nextCard = prefetchRef.current
     const bundled = prefetchBundleRef.current
-    const orderIds =
-      includeRelated
-        ? [current.id, ...(current.relatedOrders ?? []).map((r) => r.id)]
-        : undefined
+    const orderIds = includeRelated
+      ? [current.id, ...(current.relatedOrders ?? []).map((r) => r.id)]
+      : [current.id]
     const clientMutationId = newOutcomeMutationId()
     const body = {
       outcome,
@@ -2217,7 +2270,7 @@ export function ConfirmationQueuePage() {
     if (!token || !order) return
     const day = date ?? order.deliveryNotBefore ?? ''
     await run(async () => {
-      const res = await submitRecallOutcome(token, { outcome, ...(date ? { date } : {}) })
+      const res = await submitRecallOutcome(token, { outcome, orderId: order.id, ...(date ? { date } : {}) })
       toast.success(
         outcome === 'cancel'
           ? t('scheduledDelivery.recall.done.cancelled')
@@ -2320,7 +2373,7 @@ export function ConfirmationQueuePage() {
   /** PATCH partiel de la commande en cours (édition inline de la colonne
    * commande) ; la carte renvoyée par le serveur fait foi pour les totaux. */
   async function patchCurrent(patch: Record<string, unknown>) {
-    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly) return
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
     await run(async () => {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
@@ -2328,7 +2381,7 @@ export function ConfirmationQueuePage() {
   }
 
   async function saveCallNote(patch: { deliveryNote?: string | null; internalNote?: string | null }) {
-    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly) {
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) {
       throw new Error('locked')
     }
     const prevDelivery = order.deliveryNote?.trim() || order.shippingNotes?.trim() || ''
@@ -2477,7 +2530,14 @@ export function ConfirmationQueuePage() {
       toast.error(lineErrorText(err))
       // Roll back the optimistic pack; never call /next on a 409 lock miss (that would reclaim and enable a rewrite).
       if (orderRef.current?.id === v.orderId) setLocalOrder(v.prev)
-      if (err instanceof ApiError && err.status === 409) return
+      if (err instanceof ApiError && err.status === 409) {
+        if (!isOrderChangedByOtherError(err)) {
+          const body = err.body && typeof err.body === 'object' ? (err.body as { messageParams?: { name?: string } }) : null
+          showLockTaken(body?.messageParams?.name || t('confirmationQueue.lockTaken.unknown'))
+          void loadNext()
+        }
+        return
+      }
       void healOrder(v.orderId)
     },
   })
@@ -2526,7 +2586,7 @@ export function ConfirmationQueuePage() {
    */
   function removeLine(index: number) {
     const cur = orderRef.current
-    if (!token || !cur || orderTabForeign || inboundRef.current?.readOnly) return
+    if (!token || !cur || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
     const line = cur.lines[index]
     if (!line) return
     const prevPreview = stockPreview
@@ -2571,7 +2631,7 @@ export function ConfirmationQueuePage() {
 
   /** Offer chip of a line: only after a click/key (never on mount). Shopify unit lowers ask for a reason first. */
   function changeLineOffer(index: number, offer: ComputedOffer) {
-    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2587,7 +2647,7 @@ export function ConfirmationQueuePage() {
   }
 
   function applyLineOffer(index: number, offer: ComputedOffer, reason?: string) {
-    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2616,7 +2676,7 @@ export function ConfirmationQueuePage() {
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
   function addProduct(pick: AddProductPick) {
-    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
     const cur = orderRef.current
     if (!cur) return
     const line: CartLineView = {
@@ -2750,7 +2810,7 @@ export function ConfirmationQueuePage() {
         setHelpOpen((v) => !v)
         return
       }
-      if (inField || !order || state?.state !== 'ACTIVE' || busy || searchCardPending || inboundRef.current?.locking) return
+      if (inField || !order || state?.state !== 'ACTIVE' || busy || searchCardPending || inboundRef.current?.locking || lockTakenRef.current) return
       // « Livrer plus tard » panel: its own keys (1–5, Entrée).
       if (chipPanel === 'schedule' && (/^[0-9]$/.test(e.key) || e.key === 'Enter')) return
       // « Rappel avant envoi »: only its three actions (on the card) and the phone copy.
@@ -3339,6 +3399,17 @@ export function ConfirmationQueuePage() {
         </div>
       ) : null}
 
+      {lockTaken && order ? (
+        <div
+          data-testid="confirmation-lock-taken-banner"
+          className="flex h-8 shrink-0 items-center bg-critical-soft px-4 text-body-sm text-critical-strong"
+        >
+          <span className="min-w-0 truncate">
+            {t('confirmationQueue.lockTaken.banner', { name: lockTaken.name, time: lockTaken.at })}
+          </span>
+        </div>
+      ) : null}
+
       {orderTabForeign && order ? (
         <div
           data-testid="confirmation-readonly-bar"
@@ -3483,7 +3554,7 @@ export function ConfirmationQueuePage() {
             <div
               className={cn(
                 'flex flex-col gap-[10px]',
-                (orderTabForeign || inbound?.readOnly) && 'pointer-events-none select-none opacity-80',
+                (orderTabForeign || inbound?.readOnly || lockTaken) && 'pointer-events-none select-none opacity-80',
               )}
             >
               {order.boutique?.confirmationScript ? (
@@ -3583,7 +3654,7 @@ export function ConfirmationQueuePage() {
                     onRemove={removeLine}
                     onAdd={addProduct}
                     onFeeChange={
-                      orderTabForeign || inboundRef.current?.readOnly ? undefined : (fee) => void changeFee(fee)
+                      orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current ? undefined : (fee) => void changeFee(fee)
                     }
                     carrierFee={carrierFee}
                     addOpen={addOpen}
@@ -3710,7 +3781,7 @@ export function ConfirmationQueuePage() {
                 <OrderNotesPair
                   deliveryNote={deliveryNote}
                   internalNote={internalNote}
-                  disabled={busy || orderTabForeign || Boolean(inbound?.readOnly)}
+                  disabled={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(lockTaken)}
                   courierNotSent={courierNoteSync === 'not_sent'}
                   onDeliveryChange={setDeliveryNote}
                   onInternalChange={setInternalNote}
@@ -3732,8 +3803,8 @@ export function ConfirmationQueuePage() {
             <DecisionPanel
               okFlash={okFlash}
               order={order}
-              busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking)}
-              active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking}
+              busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || Boolean(lockTaken)}
+              active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !lockTaken}
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               confirmAwaitsStock={confirmAwaitsStockNow}
@@ -3891,8 +3962,8 @@ export function ConfirmationQueuePage() {
               <DecisionPanel
                 okFlash={okFlash}
                 order={order}
-                busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || searchCardPending}
-                active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !searchCardPending}
+                busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || searchCardPending || Boolean(lockTaken)}
+                active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !searchCardPending && !lockTaken}
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 confirmAwaitsStock={confirmAwaitsStockNow}
@@ -4121,7 +4192,7 @@ export function ConfirmationQueuePage() {
                 onRemove={removeLine}
                 onAdd={addProduct}
                 onFeeChange={
-                  orderTabForeign || inboundRef.current?.readOnly ? undefined : (fee) => void changeFee(fee)
+                  orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current ? undefined : (fee) => void changeFee(fee)
                 }
                 feeBadge={
                   order.source !== 'manual' || order.shippingFeeEdited ? (

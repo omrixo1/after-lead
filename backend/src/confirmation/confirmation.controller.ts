@@ -14,6 +14,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
+import { SkipThrottle } from '@nestjs/throttler'
 import { AgentPresenceStatus, MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -260,6 +261,7 @@ export class ConfirmationController {
     )
   }
 
+  @SkipThrottle()
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('search/open')
   async searchOpen(@Req() req: AuthedRequest, @Body() body: { orderId?: string; parkedOrderId?: string }) {
@@ -284,6 +286,7 @@ export class ConfirmationController {
     return this.confirmation.returnFromSearch(tenantId, req.user.sub)
   }
 
+  @SkipThrottle()
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('next')
   async next(@Req() req: AuthedRequest, @Query('orderId') orderId?: string, @Query('order') order?: string) {
@@ -311,6 +314,7 @@ export class ConfirmationController {
   }
 
   /** The next order after the current one, reserved and fully loaded (the app calls it while the agent works). */
+  @SkipThrottle()
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('prefetch')
   async prefetch(@Req() req: AuthedRequest) {
@@ -318,11 +322,12 @@ export class ConfirmationController {
     return this.confirmation.prefetchCard(tenantId, req.user.sub)
   }
 
+  @SkipThrottle()
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('heartbeat')
-  async heartbeat(@Req() req: AuthedRequest) {
+  async heartbeat(@Req() req: AuthedRequest, @Body() body?: { orderId?: string }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.heartbeat(tenantId, req.user.sub)
+    return this.confirmation.heartbeat(tenantId, req.user.sub, body?.orderId)
   }
 
   /** Rappels programmés — supervision uniquement (KPIs / diagnostic). */
@@ -397,7 +402,7 @@ export class ConfirmationController {
   @Post('recall-outcome')
   async recallOutcome(
     @Req() req: AuthedRequest,
-    @Body() body: { outcome?: unknown; date?: unknown; reason?: unknown },
+    @Body() body: { outcome?: unknown; date?: unknown; reason?: unknown; orderId?: unknown },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const outcome = RECALL_OUTCOMES.find((o) => o === body.outcome)
@@ -406,6 +411,7 @@ export class ConfirmationController {
       outcome,
       date: typeof body.date === 'string' ? body.date : undefined,
       reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined,
+      orderId: typeof body.orderId === 'string' ? body.orderId : undefined,
     })
   }
 
@@ -610,6 +616,18 @@ export class ConfirmationController {
   }
 
   // ─── Supervision ─────────────────────────────────────────────
+
+  @RequirePermission('confirmation.supervise')
+  @Get('supervisor/dual-handled')
+  @TenantRoles(...ALL)
+  async supervisorDualHandled(
+    @Req() req: AuthedRequest,
+    @Query('hours') hours?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const h = Math.min(168, Math.max(1, Number(hours) || 48))
+    return this.supervisor.dualHandledOrders(tenantId, h)
+  }
 
   @RequirePermission('confirmation.supervise')
   @Get('supervisor/board')

@@ -158,6 +158,8 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.orderChanged.delegation': 'Délégation : {before} → {after}',
     'confirmationQueue.orderChanged.address': 'Adresse modifiée',
     'confirmationQueue.orderChanged.deliveryDay': 'Livraison : {before} → {after}',
+    'confirmationQueue.lockTaken.banner': 'Commande reprise par {name} à {time} — passez à la suivante',
+    'confirmationQueue.lockTaken.unknown': 'un autre agent',
     'confirmationQueue.tabLock.bar': 'Commande ouverte dans un autre onglet — lecture seule ici.',
     'confirmationQueue.tabLock.title': 'Ouverte dans une autre fenêtre',
     'confirmationQueue.tabLock.hint':
@@ -515,6 +517,8 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.orderChanged.delegation': 'Delegation: {before} → {after}',
     'confirmationQueue.orderChanged.address': 'Address changed',
     'confirmationQueue.orderChanged.deliveryDay': 'Delivery: {before} → {after}',
+    'confirmationQueue.lockTaken.banner': 'Order taken by {name} at {time} — move on to the next one',
+    'confirmationQueue.lockTaken.unknown': 'another agent',
     'confirmationQueue.tabLock.bar': 'Order open in another tab — read only here.',
     'confirmationQueue.tabLock.title': 'Open in another window',
     'confirmationQueue.tabLock.hint':
@@ -872,6 +876,8 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.orderChanged.delegation': 'المعتمدية: {before} → {after}',
     'confirmationQueue.orderChanged.address': 'تم تعديل العنوان',
     'confirmationQueue.orderChanged.deliveryDay': 'التسليم: {before} → {after}',
+    'confirmationQueue.lockTaken.banner': 'استلم {name} الطلب في {time} — انتقل إلى الطلب التالي',
+    'confirmationQueue.lockTaken.unknown': 'وكيل آخر',
     'confirmationQueue.tabLock.bar': 'الطلب مفتوح في تبويب آخر — للقراءة فقط هنا.',
     'confirmationQueue.tabLock.title': 'مفتوحة في نافذة أخرى',
     'confirmationQueue.tabLock.hint':

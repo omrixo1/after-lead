@@ -185,6 +185,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: '{count} orders past SLA',
     ar: '{count} طلبات تجاوزت اتفاقية مستوى الخدمة',
   },
+  'confirmation.alertDualHandled': {
+    fr: '{orderRef} traitée par 2 agents en moins de 20 min ({agents})',
+    en: '{orderRef} handled by 2 agents within 20 min ({agents})',
+    ar: '{orderRef} عولج من وكيلين خلال أقل من 20 دقيقة ({agents})',
+  },
   'confirmation.outcomeSaveFailed': {
     fr: 'Impossible d’enregistrer ce résultat — réessayez ou contactez votre responsable',
     en: 'Could not save this outcome — try again or contact your manager',
