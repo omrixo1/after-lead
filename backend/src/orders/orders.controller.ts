@@ -22,7 +22,7 @@ import { apiMessage, localizeApiResponse, requestLocale } from '../common/api-te
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
-import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { PAGE_VIEW_READ_KEYS, RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
@@ -307,7 +307,7 @@ export class OrdersController {
     return publicLifecycle()
   }
 
-@RequirePermission('orders.view', 'orders.view_assigned')
+@RequirePermission(...PAGE_VIEW_READ_KEYS)
   @Get('sources')
   async sources(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

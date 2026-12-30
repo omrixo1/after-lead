@@ -22,7 +22,7 @@ import { localizeApiResponse, requestLocale, apiMessage } from '../common/api-te
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
-import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { PAGE_VIEW_READ_KEYS, RequirePermission } from '../common/decorators/require-permission.decorator'
 import { assertWmsVisualDesignerOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { storedReason } from '../common/stored-reason'
@@ -1081,7 +1081,7 @@ export class InventoryController {
     }
   }
 
-  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view', 'shipping.print')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.ready.view', 'inventory.view', 'products.view', 'shipping.print')
   @Get('wms/my-warehouses')
   @TenantRoles(...WMS_OPS)
   async wmsMyWarehouses(@Req() req: AuthedRequest) {
@@ -1135,7 +1135,7 @@ export class InventoryController {
     return res.send(pdf)
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS)
   @Get('warehouses')
   @TenantRoles(...ALL)
   async listWarehouses(
@@ -1359,7 +1359,7 @@ export class InventoryController {
     return this.products.stats(tenantId)
   }
 
-  @RequirePermission('products.view')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS)
   @Get('products/unmapped-count')
   @TenantRoles(...ALL)
   async productUnmappedCount(@Req() req: AuthedRequest) {
@@ -1529,7 +1529,7 @@ export class InventoryController {
     return this.products.listForStockPolicies(tenantId, q)
   }
 
-  @RequirePermission('products.view', 'inventory.view', 'orders.view')
+  @RequirePermission('products.view', 'inventory.view', 'orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned', 'confirmation.edit_lines', 'warehouse.prep.view', 'warehouse.ready.view')
   @Get('variants/search')
   @TenantRoles(...ALL)
   async searchVariants(
@@ -2112,7 +2112,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view', 'settings.inventory')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.inventory')
   @Get('settings')
   @TenantRoles(...ALL)
   async settings(@Req() req: AuthedRequest) {

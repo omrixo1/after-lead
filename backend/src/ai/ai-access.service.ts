@@ -255,7 +255,7 @@ export class AiAccessService {
     role: MembershipRole | null,
     permissions: string[],
   ): AiDataScopes {
-    const isAdmin = role === MembershipRole.OWNER
+    const isAdmin = role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
     const has = (key: string) => isAdmin || permissions.includes('*') || permissions.includes(key)
 
     const next = { ...scopes }

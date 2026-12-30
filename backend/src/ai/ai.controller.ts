@@ -11,7 +11,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
-import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { PAGE_VIEW_READ_KEYS, RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole, Prisma } from '@prisma/client'
 import type { Request, Response } from 'express'
 import {
@@ -125,7 +125,7 @@ export class AiController {
   ) {}
 
   /** Statut IA public (features + accès utilisateur). */
-  @RequirePermission('ai.use')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'ai.use')
   @Get('status')
   @TenantRoles(...ALL)
   async getStatus(@Req() req: AuthedRequest) {

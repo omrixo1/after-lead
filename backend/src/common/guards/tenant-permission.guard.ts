@@ -11,7 +11,7 @@ import type { Request } from 'express'
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_ADMIN } from '../../auth/token-audience'
 import { PrismaService } from '../../prisma/prisma.service'
-import { PERMISSION_PRESETS, expandPermissionKeys, sanitizePermissionKeys } from '../../team/permissions'
+import { sanitizePermissionKeys } from '../../team/permissions'
 import { OWNER_ONLY_KEY } from '../decorators/owner-only.decorator'
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
 import { REQUIRE_PERMISSION_KEY } from '../decorators/require-permission.decorator'
@@ -23,8 +23,8 @@ import { TenantContextService } from '../tenant/tenant-context.service'
  * - Platform admin tokens are gated by the platform guards, not tenant keys.
  * - @OwnerOnly is tenant OWNER only.
  * - Missing @RequirePermission is 403 (fail closed).
- * - OWNER bypasses permission keys.
- * - TENANT_ADMIN with no team gets the sub-admin preset.
+ * - OWNER and TENANT_ADMIN bypass permission keys.
+ * - A restricted admin is a normal member on the Sous-admin preset team.
  * - Every member gets home.view.
  */
 @Injectable()
@@ -77,7 +77,7 @@ export class TenantPermissionGuard implements CanActivate {
     if (!required?.length) {
       throw new ForbiddenException('Vous n’avez pas la permission requise.')
     }
-    if (membership.role === MembershipRole.OWNER) {
+    if (membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN) {
       return true
     }
     const cacheKey = `${user.sub}:${membership.tenantId}:${membership.role}`
@@ -89,9 +89,6 @@ export class TenantPermissionGuard implements CanActivate {
       })
       const keys = new Set(rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions)))
       keys.add('home.view')
-      if (membership.role === MembershipRole.TENANT_ADMIN && rows.length === 0) {
-        for (const key of expandPermissionKeys([...PERMISSION_PRESETS.sub_admin])) keys.add(key)
-      }
       effective = { at: Date.now(), keys }
       this.permCache.set(cacheKey, effective)
     }

@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common'
-import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { PAGE_VIEW_READ_KEYS, RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -31,9 +31,9 @@ export class SalesChannelsController {
 
   // ── Boutiques ────────────────────────────────────────────────────────────
 
-  @RequirePermission('settings.brands')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.brands')
   @Get('boutiques')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...ALL)
   async boutiques(@Req() req: AuthedRequest) {
     return this.channels.listBoutiques(await this.tenantContext.resolveTenantId(req.user))
   }
@@ -76,7 +76,7 @@ export class SalesChannelsController {
 
   // ── Canaux de vente ──────────────────────────────────────────────────────
 
-  @RequirePermission('settings.brands')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.brands')
   @Get('channels')
   @TenantRoles(...MANAGERS)
   async channelsList(@Req() req: AuthedRequest, @Query('archived') archived?: string) {
@@ -164,7 +164,7 @@ export class SalesChannelsController {
 
   // ── Options (filtres + création manuelle) ────────────────────────────────
 
-  @RequirePermission('home.view', 'orders.view', 'orders.view_assigned', 'confirmation.view', 'confirmation.view_assigned', 'settings.brands')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.brands')
   @Get('options')
   @TenantRoles(...ALL)
   async options(@Req() req: AuthedRequest) {

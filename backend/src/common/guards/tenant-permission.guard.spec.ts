@@ -14,6 +14,7 @@ function makeGuard(teamsPermissions: string[][], role: MembershipRole) {
   const reflector = {
     getAllAndOverride: (key: string) => {
       if (key === 'require_permission') return (globalThis as any).__required as string[]
+      if (key === 'owner_only') return (globalThis as any).__ownerOnly as string | undefined
       return undefined
     },
   }
@@ -54,6 +55,7 @@ for (const def of PERMISSIONS) {
 describe('TenantPermissionGuard', () => {
   afterEach(() => {
     delete (globalThis as any).__required
+    delete (globalThis as any).__ownerOnly
   })
 
   it('refuse un handler sans @RequirePermission', async () => {
@@ -68,11 +70,19 @@ describe('TenantPermissionGuard', () => {
     await expect(guard.canActivate(contextFor(MembershipRole.OWNER))).resolves.toBe(true)
   })
 
-  it('TENANT_ADMIN sans équipe garde le préréglage sous-admin', async () => {
+  it('TENANT_ADMIN passe comme OWNER, même avec une équipe vide', async () => {
     ;(globalThis as any).__required = ['orders.delete']
-    const guard = makeGuard([], MembershipRole.TENANT_ADMIN)
-    await expect(guard.canActivate(contextFor(MembershipRole.TENANT_ADMIN))).resolves.toBe(true)
+    const emptyTeam = makeGuard([[]], MembershipRole.TENANT_ADMIN)
+    await expect(emptyTeam.canActivate(contextFor(MembershipRole.TENANT_ADMIN))).resolves.toBe(true)
     ;(globalThis as any).__required = ['settings.users']
+    const noTeam = makeGuard([], MembershipRole.TENANT_ADMIN)
+    await expect(noTeam.canActivate(contextFor(MembershipRole.TENANT_ADMIN))).resolves.toBe(true)
+  })
+
+  it('TENANT_ADMIN reste bloqué sur @OwnerOnly', async () => {
+    ;(globalThis as any).__ownerOnly = 'workspace security'
+    ;(globalThis as any).__required = ['home.view']
+    const guard = makeGuard([], MembershipRole.TENANT_ADMIN)
     await expect(guard.canActivate(contextFor(MembershipRole.TENANT_ADMIN))).rejects.toBeInstanceOf(ForbiddenException)
   })
 

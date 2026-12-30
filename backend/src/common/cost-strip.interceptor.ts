@@ -10,7 +10,7 @@ import { Observable, from, switchMap } from 'rxjs'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { PrismaService } from '../prisma/prisma.service'
-import { PERMISSION_PRESETS, expandPermissionKeys, sanitizePermissionKeys } from '../team/permissions'
+import { sanitizePermissionKeys } from '../team/permissions'
 import { TenantContextService } from './tenant/tenant-context.service'
 
 const COST_KEY =
@@ -64,7 +64,7 @@ export class CostStripInterceptor implements NestInterceptor {
   private async keysFor(user: JwtPayloadUser): Promise<Set<string>> {
     try {
       const membership = await this.tenantContext.requireActiveMembership(user)
-      if (membership.role === 'OWNER') {
+      if (membership.role === 'OWNER' || membership.role === 'TENANT_ADMIN') {
         return new Set(['analytics.view_costs', 'home.view_amounts'])
       }
       const rows = await this.prisma.workTeamMember.findMany({
@@ -72,9 +72,6 @@ export class CostStripInterceptor implements NestInterceptor {
         select: { team: { select: { permissions: true } } },
       })
       const keys = new Set(rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions)))
-      if (membership.role === 'TENANT_ADMIN' && rows.length === 0) {
-        for (const key of expandPermissionKeys([...PERMISSION_PRESETS.sub_admin])) keys.add(key)
-      }
       return keys
     } catch {
       return new Set()

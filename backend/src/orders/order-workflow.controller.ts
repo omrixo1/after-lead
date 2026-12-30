@@ -7,7 +7,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
-import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { PAGE_VIEW_READ_KEYS, RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { OrderWorkflowService } from './order-workflow.service'
@@ -28,7 +28,7 @@ export class OrderWorkflowController {
   ) {}
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.view', 'orders.view_assigned', 'settings.workflow', 'confirmation.view')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.workflow')
   @Get('stages')
   async stages(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

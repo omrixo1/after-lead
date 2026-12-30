@@ -27,7 +27,7 @@ import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
-import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { PAGE_VIEW_READ_KEYS, RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
@@ -136,7 +136,7 @@ export class ShippingController {
     return partitionByExpectedStatus(this.prisma, tenantId, ids, parseExpectedStatusMap(expectedStatus))
   }
 
-  @RequirePermission('shipping.view', 'settings.shipping')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.shipping')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -175,13 +175,13 @@ export class ShippingController {
     )
   }
 
-  @RequirePermission('shipping.view', 'settings.shipping')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.shipping')
   @Get('adapters')
   listAdapters() {
     return { adapters: this.accounts.listAdapters() }
   }
 
-  @RequirePermission('shipping.view', 'settings.shipping')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.shipping')
   @Get('accounts')
   async listAccounts(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -401,7 +401,7 @@ export class ShippingController {
    * Delivery fee to prefill on a manual order: the store's own fee if set, else the tariff of the livreur the order
    * would go to (for its gouvernorat / délégation), else the workspace default.
    */
-  @RequirePermission('shipping.view', 'settings.shipping', 'orders.view')
+  @RequirePermission(...PAGE_VIEW_READ_KEYS, 'settings.shipping')
   @Get('tariffs/default-fee')
   async defaultManualFee(
     @Req() req: AuthedRequest,
