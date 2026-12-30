@@ -50,7 +50,7 @@ export class DashboardController {
    * Accueil — 4 cartes « À traiter » uniquement (rapide).
    * AGENT : limité à ses propres commandes.
    */
-  @RequirePermission('orders.view')
+  @RequirePermission('home.view')
   @Get('attention')
   @TenantRoles(...ALL)
   async attention(
@@ -89,7 +89,7 @@ export class DashboardController {
    * Définitions : docs/METRICS.md (une seule source, côté serveur).
    * AGENT : limité à ses propres statistiques.
    */
-  @RequirePermission('orders.view')
+  @RequirePermission('home.view')
   @Get('overview')
   @TenantRoles(...ALL)
   async overview(

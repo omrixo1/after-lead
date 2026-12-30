@@ -9,6 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole, UpsellPointsMethod, UpsellValidateOn } from '@prisma/client'
 import type { Request } from 'express'
 import {
@@ -151,6 +152,7 @@ export class UpsellPointsController {
     private readonly points: UpsellPointsService,
   ) {}
 
+  @RequirePermission('confirmation.points')
   @Get('me')
   @TenantRoles(...ALL)
   async me(
@@ -163,6 +165,7 @@ export class UpsellPointsController {
     return this.points.myHistory(tenantId, req.user.sub, { from, to, status })
   }
 
+  @RequirePermission('confirmation.points')
   @Get('me/summary')
   @TenantRoles(...ALL)
   async summary(@Req() req: AuthedRequest) {
@@ -174,6 +177,7 @@ export class UpsellPointsController {
     return { ...usage, ...rank }
   }
 
+  @RequirePermission('confirmation.points')
   @Get('preview/:orderId')
   @TenantRoles(...ALL)
   async preview(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -181,6 +185,7 @@ export class UpsellPointsController {
     return this.points.preview(tenantId, req.user.sub, orderId)
   }
 
+  @RequirePermission('confirmation.points')
   @Get('offers')
   @TenantRoles(...ALL)
   async offers(
@@ -208,6 +213,7 @@ export class UpsellPointsController {
     return this.points.listOffers(tenantId, ids)
   }
 
+  @RequirePermission('settings.confirmation')
   @Get('rules')
   @TenantRoles(...MANAGERS)
   async rules(@Req() req: AuthedRequest) {
@@ -222,6 +228,7 @@ export class UpsellPointsController {
     }
   }
 
+  @RequirePermission('settings.confirmation')
   @Post('rules')
   @TenantRoles(...MANAGERS)
   async publish(@Req() req: AuthedRequest, @Body() dto: PublishRulesDto) {
@@ -235,6 +242,7 @@ export class UpsellPointsController {
     return this.points.serializeRules(row)
   }
 
+  @RequirePermission('confirmation.points')
   @Get('leaderboard')
   @TenantRoles(...MANAGERS)
   async leaderboard(@Req() req: AuthedRequest) {
@@ -242,6 +250,7 @@ export class UpsellPointsController {
     return this.points.leaderboard(tenantId)
   }
 
+  @RequirePermission('settings.confirmation')
   @Post('adjust')
   @TenantRoles(...MANAGERS)
   async adjust(@Req() req: AuthedRequest, @Body() dto: AdjustDto) {
@@ -256,6 +265,7 @@ export class UpsellPointsController {
     })
   }
 
+  @RequirePermission('settings.confirmation')
   @Post('offers')
   @TenantRoles(...MANAGERS)
   async upsertOffer(@Req() req: AuthedRequest, @Body() dto: OfferDto) {
@@ -263,6 +273,7 @@ export class UpsellPointsController {
     return this.points.upsertOffer(tenantId, dto)
   }
 
+  @RequirePermission('confirmation.points')
   @Get('suggestions')
   @TenantRoles(...ALL)
   async suggestions(@Req() req: AuthedRequest, @Query('orderId') orderId?: string) {
@@ -271,6 +282,7 @@ export class UpsellPointsController {
     return this.points.suggestionsForOrder(tenantId, orderId.trim())
   }
 
+  @RequirePermission('confirmation.points')
   @Post('events')
   @TenantRoles(...ALL)
   async offerEvent(@Req() req: AuthedRequest, @Body() dto: OfferEventDto) {
@@ -281,6 +293,7 @@ export class UpsellPointsController {
     })
   }
 
+  @RequirePermission('confirmation.points')
   @Get('analytics')
   @TenantRoles(...MANAGERS)
   async analytics(@Req() req: AuthedRequest) {
@@ -288,6 +301,7 @@ export class UpsellPointsController {
     return this.points.offerAnalytics(tenantId)
   }
 
+  @RequirePermission('settings.confirmation')
   @Patch('offers/:id')
   @TenantRoles(...MANAGERS)
   async patchOffer(

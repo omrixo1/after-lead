@@ -28,8 +28,28 @@ export function AnalyticsWorkspacePage() {
   const { t } = useI18n()
   const { token } = useAuth()
   const { can } = useMyAccess(token)
-  const canReports = can('analytics.view')
-  const canWarehouse = can('wms.team.view') || can('wms.all_warehouses')
+  const TAB_KEYS: Record<string, string> = {
+    overview: 'analytics.overview',
+    commandes: 'analytics.orders',
+    confirmations: 'analytics.confirmations',
+    agents: 'analytics.agents',
+    equipes: 'analytics.teams',
+    presence: 'analytics.presence',
+    entrepot: 'analytics.warehouse',
+    preparation: 'analytics.preparation',
+    livraison: 'analytics.delivery',
+    produits: 'analytics.products',
+    leads: 'analytics.leads',
+  }
+  const canTab = (id: string) => {
+    const key = TAB_KEYS[id]
+    if (!key) return false
+    if (id === 'entrepot' || id === 'preparation') {
+      return can(key) || can('warehouse.all_warehouses')
+    }
+    return can(key)
+  }
+  const canReports = can('analytics.overview')
   const { filters, setFilters } = useAnalyticsUrlFilters()
   const { boutiques, boutiqueId: storeId } = useStoreScope()
   const scope = useQueryScope()
@@ -94,11 +114,10 @@ export function AnalyticsWorkspacePage() {
     }
   }, [token, scope, canReports, filters, storeId, queryClient])
 
-  const tabs = REPORT_TABS.filter((id) => {
-    if (id === 'overview') return true
-    if (id === 'entrepot' || id === 'preparation') return canWarehouse
-    return canReports
-  }).map((id) => ({ id, label: t(ANALYTICS_TABS.find((tab) => tab.id === id)!.labelKey) }))
+  const tabs = REPORT_TABS.filter((id) => canTab(id)).map((id) => ({
+    id,
+    label: t(ANALYTICS_TABS.find((tab) => tab.id === id)!.labelKey),
+  }))
 
   const shops = boutiques.map((b) => ({ id: b.id, name: b.name }))
 

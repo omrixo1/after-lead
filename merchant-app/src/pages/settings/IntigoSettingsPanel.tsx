@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { Link } from 'react-router-dom'
 import { Eye, EyeOff } from 'lucide-react'
 
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ApiError } from '@/lib/api'
 import { apiMessageText } from '@/lib/api-text'
@@ -148,7 +149,7 @@ export function IntigoSettingsPanel() {
   const scope = useQueryScope()
   const invalidateConnectionStates = useInvalidateConnectionStates()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
-  const canManage = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const canManage = hasUiPermission('settings.shipping')
   const isOwner = user?.membershipRole === 'OWNER'
 
   const [account, setAccount] = useState<Connected | null>(null)

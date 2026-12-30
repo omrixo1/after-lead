@@ -11,6 +11,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -50,7 +51,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Get()
   async list(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -60,7 +61,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post('invitations')
   async invite(@Req() req: AuthedRequest, @Body() dto: CreateTenantInvitationDto) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -80,19 +81,19 @@ export class TeamController {
     MembershipRole.COURIER,
     MembershipRole.PREPARATEUR,
   )
-  @RequirePermission('users.manage', 'wms.handouts.manage')
+  @RequirePermission('settings.users', 'warehouse.ready.view', 'warehouse.ready.plan', 'warehouse.ready.close', 'warehouse.ready.undo')
   @Post('employees')
   async createEmployee(@Req() req: AuthedRequest, @Body() dto: CreateEmployeeDto) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const access = await this.team.myAccess(tenantId, req.user.sub, req.user.membershipRole)
-    const canManageUsers = access.isAdmin || access.permissions.includes('users.manage')
+    const canManageUsers = access.isAdmin || access.permissions.includes('settings.users') || access.permissions.includes('users.manage')
     return this.team.createEmployee(req.user, tenantId, dto, this.meta(req), { canManageUsers })
   }
 
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch('members/:membershipId')
   async updateEmployee(
     @Req() req: AuthedRequest,
@@ -106,7 +107,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Delete('invitations/:id')
   async revoke(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -128,15 +129,14 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequireAudience(TOKEN_AUDIENCE_APP)
-  @UseGuards(TenantRoleGuard)
-  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @RequirePermission('home.view')
   @Post('heartbeat')
   async heartbeat(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return runWithPollingPrisma(() => this.team.heartbeat(req.user.sub, tenantId))
   }
 
+  @RequirePermission('home.view')
   @Get('my-access')
   async myAccess(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -146,6 +146,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
+  @OwnerOnly('view as another member')
   @Get('members/:userId/access')
   async memberAccess(@Req() req: AuthedRequest, @Param('userId') userId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -155,7 +156,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Get('users')
   async users(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -165,7 +166,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post('invitations/:id/resend')
   async resend(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -175,7 +176,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Delete('members/:membershipId')
   async removeMember(@Req() req: AuthedRequest, @Param('membershipId') membershipId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -185,7 +186,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post('members/:membershipId/reset-password')
   async resetPassword(
     @Req() req: AuthedRequest,
@@ -199,7 +200,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post('members/:membershipId/grant-access')
   async grantAccess(
     @Req() req: AuthedRequest,
@@ -213,7 +214,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch('members/:membershipId/availability')
   async availability(
     @Req() req: AuthedRequest,
@@ -227,7 +228,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch('members/:membershipId/stores')
   async stores(
     @Req() req: AuthedRequest,
@@ -245,7 +246,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch('members/:membershipId/backups')
   async backups(
     @Req() req: AuthedRequest,
@@ -259,7 +260,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Get('work-teams')
   async workTeams(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -269,7 +270,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post('work-teams')
   async createWorkTeam(
     @Req() req: AuthedRequest,
@@ -289,7 +290,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch('work-teams/:id')
   async updateWorkTeam(
     @Req() req: AuthedRequest,
@@ -314,7 +315,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Delete('work-teams/:id')
   async deleteWorkTeam(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -324,7 +325,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Get('presence-settings')
   async presenceSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -334,7 +335,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch('presence-settings')
   async savePresenceSettings(
     @Req() req: AuthedRequest,
@@ -350,7 +351,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Patch(':membershipId/role')
   async updateRole(
     @Req() req: AuthedRequest,
@@ -364,7 +365,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post(':membershipId/disable')
   async disable(@Req() req: AuthedRequest, @Param('membershipId') membershipId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -374,7 +375,7 @@ export class TeamController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post(':membershipId/enable')
   async enable(@Req() req: AuthedRequest, @Param('membershipId') membershipId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

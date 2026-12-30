@@ -1,13 +1,11 @@
 import { Navigate } from 'react-router-dom'
 
-import { useAuth } from '@/auth/auth-context'
-import { MANAGERS } from '@/pages/settings/confirmation/confirmation-shared'
+import { hasUiPermission } from '@/auth/access'
 import { UpsellPointsSettingsSection } from '@/pages/settings/UpsellPointsSettingsSection'
 
-/** Points & primes — OWNER / TENANT_ADMIN uniquement. */
+/** Points & primes — gated by settings.confirmation. */
 export function SettingsConfirmationPointsPage() {
-  const { user } = useAuth()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const canManage = hasUiPermission('settings.confirmation')
 
   if (!canManage) {
     return <Navigate to="/app/settings/confirmation/horaires" replace />

@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -46,6 +47,7 @@ export class CalendarController {
     private readonly prisma: PrismaService,
   ) {}
 
+  @RequirePermission('calendar.view')
   @Get()
   @TenantRoles(...ALL)
   async range(
@@ -74,6 +76,7 @@ export class CalendarController {
     })
   }
 
+  @RequirePermission('calendar.view')
   @Get('reminders')
   @TenantRoles(...ALL)
   async reminders(@Req() req: AuthedRequest) {
@@ -89,6 +92,7 @@ export class CalendarController {
     })
   }
 
+  @RequirePermission('calendar.manage')
   @Post('events')
   @TenantRoles(...ALL)
   async create(
@@ -120,6 +124,7 @@ export class CalendarController {
     })
   }
 
+  @RequirePermission('calendar.manage')
   @Patch('events/:id')
   @TenantRoles(...ALL)
   async update(
@@ -134,6 +139,7 @@ export class CalendarController {
     return this.calendar.updateEvent(tenantId, id, req.user.sub, isAdmin, body as never)
   }
 
+  @RequirePermission('calendar.manage')
   @Delete('events/:id')
   @TenantRoles(...ALL)
   async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -144,6 +150,7 @@ export class CalendarController {
     return this.calendar.deleteEvent(tenantId, id, req.user.sub, isAdmin)
   }
 
+  @RequirePermission('calendar.manage')
   @Post('events/:id/restore')
   @TenantRoles(...ALL)
   async restore(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -154,6 +161,7 @@ export class CalendarController {
     return this.calendar.restoreEvent(tenantId, id, req.user.sub, isAdmin)
   }
 
+  @RequirePermission('calendar.view')
   @Get('holidays')
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   async holidays(
@@ -167,6 +175,7 @@ export class CalendarController {
     return this.calendar.listHolidays(tenantId, from, to)
   }
 
+  @RequirePermission('calendar.manage')
   @Post('holidays')
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   async upsertHoliday(
@@ -177,6 +186,7 @@ export class CalendarController {
     return this.calendar.upsertHoliday(tenantId, body)
   }
 
+  @RequirePermission('calendar.manage')
   @Delete('holidays/:id')
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   async deleteHoliday(@Req() req: AuthedRequest, @Param('id') id: string) {

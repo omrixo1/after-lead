@@ -56,20 +56,25 @@ describe('TenantPermissionGuard', () => {
     delete (globalThis as any).__required
   })
 
-  it('laisse passer sans @RequirePermission', async () => {
+  it('refuse un handler sans @RequirePermission', async () => {
     ;(globalThis as any).__required = undefined
     const guard = makeGuard([], MembershipRole.AGENT)
-    await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).resolves.toBe(true)
+    await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).rejects.toBeInstanceOf(ForbiddenException)
   })
 
-  it.each([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])(
-    'bypass admin (%s) sans aucune équipe',
-    async (role) => {
-      ;(globalThis as any).__required = ['orders.delete']
-      const guard = makeGuard([], role)
-      await expect(guard.canActivate(contextFor(role))).resolves.toBe(true)
-    },
-  )
+  it('OWNER passe sans équipe', async () => {
+    ;(globalThis as any).__required = ['orders.delete']
+    const guard = makeGuard([], MembershipRole.OWNER)
+    await expect(guard.canActivate(contextFor(MembershipRole.OWNER))).resolves.toBe(true)
+  })
+
+  it('TENANT_ADMIN sans équipe garde le préréglage sous-admin', async () => {
+    ;(globalThis as any).__required = ['orders.delete']
+    const guard = makeGuard([], MembershipRole.TENANT_ADMIN)
+    await expect(guard.canActivate(contextFor(MembershipRole.TENANT_ADMIN))).resolves.toBe(true)
+    ;(globalThis as any).__required = ['settings.users']
+    await expect(guard.canActivate(contextFor(MembershipRole.TENANT_ADMIN))).rejects.toBeInstanceOf(ForbiddenException)
+  })
 
   // Un cas autorisé + un cas refusé par module.
   for (const [module, keys] of Object.entries(MODULE_KEYS)) {
@@ -80,8 +85,13 @@ describe('TenantPermissionGuard', () => {
     })
 
     it(`${module} : refusé (403) sans la permission`, async () => {
-      ;(globalThis as any).__required = [keys[0]]
+      const denied = keys.find((key) => key !== 'home.view') ?? keys[0]
+      ;(globalThis as any).__required = [denied]
       const guard = makeGuard([['autre.permission']], MembershipRole.AGENT)
+      if (denied === 'home.view') {
+        await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).resolves.toBe(true)
+        return
+      }
       await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).rejects.toBeInstanceOf(
         ForbiddenException,
       )
@@ -100,29 +110,25 @@ describe('TenantPermissionGuard', () => {
     await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).resolves.toBe(true)
   })
 
-  it('préparateur : colisage oui, confirmation manuelle non (sans équipe)', async () => {
-    ;(globalThis as any).__required = ['wms.pack']
+  it('préparateur sans équipe : plus de droits implicites', async () => {
+    ;(globalThis as any).__required = ['warehouse.prep.pack']
     const guard = makeGuard([], MembershipRole.PREPARATEUR)
-    await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).resolves.toBe(true)
-    ;(globalThis as any).__required = ['wms.pack.manual_confirm']
-    await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).rejects.toBeInstanceOf(
-      ForbiddenException,
-    )
+    await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).rejects.toBeInstanceOf(ForbiddenException)
   })
 
   it('préparateur avec équipe : les droits viennent de l’équipe, pas du rôle', async () => {
     ;(globalThis as any).__required = ['orders.view']
     const guard = makeGuard([['orders.view', 'confirmation.view']], MembershipRole.PREPARATEUR)
     await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).resolves.toBe(true)
-    ;(globalThis as any).__required = ['wms.pack']
+    ;(globalThis as any).__required = ['warehouse.prep.pack']
     await expect(guard.canActivate(contextFor(MembershipRole.PREPARATEUR))).rejects.toBeInstanceOf(
       ForbiddenException,
     )
   })
 
   it('confirmation manuelle : inventory.adjust ne suffit pas', async () => {
-    ;(globalThis as any).__required = ['wms.pack.manual_confirm']
-    const guard = makeGuard([['inventory.adjust', 'wms.pack']], MembershipRole.AGENT)
+    ;(globalThis as any).__required = ['warehouse.prep.manual_confirm']
+    const guard = makeGuard([['inventory.adjust', 'warehouse.prep.pack']], MembershipRole.AGENT)
     await expect(guard.canActivate(contextFor(MembershipRole.AGENT))).rejects.toBeInstanceOf(
       ForbiddenException,
     )

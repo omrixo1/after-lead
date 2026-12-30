@@ -179,7 +179,7 @@ export function SettingsUsersPage() {
   const scope = useQueryScope()
   const invalidateConfig = useInvalidateConfig()
   const { can: canPerm } = useMyAccess(token)
-  const manage = canManageTeam(user) || canPerm('users.manage')
+  const manage = canManageTeam(user) || canPerm('settings.users')
   const [members, setMembers] = useState<SettingsUserRow[]>([])
   const [scores, setScores] = useState<Map<string, AgentScoreRow>>(new Map())
   const [invitations, setInvitations] = useState<SettingsInvitationRow[]>([])
@@ -203,8 +203,7 @@ export function SettingsUsersPage() {
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const [aiConfig, setAiConfig] = useState<AiAccessConfig | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
-  const isOwner =
-    user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const isOwner = canPerm('settings.users')
   const storeOptions = useChannelOptionsQuery(token, scope).data?.boutiques ?? []
 
   async function reload() {

@@ -378,7 +378,7 @@ export class OrdersController {
     })
   }
 
-@RequirePermission('orders.manage', 'orders.view', 'orders.view_assigned', 'returns.manage')
+@RequirePermission('orders.edit', 'orders.view', 'orders.view_assigned', 'returns.manage')
   @Post(':id/timeline/notes')
   async postTimelineNote(
     @Req() req: AuthedRequest,
@@ -407,7 +407,7 @@ export class OrdersController {
     return this.orders.getById(tenantId, id)
   }
 
-@RequirePermission('orders.manage', 'returns.manage')
+@RequirePermission('orders.edit', 'returns.manage')
   @Patch(':id/status')
   async patchStatus(
     @Req() req: AuthedRequest,
@@ -454,7 +454,7 @@ export class OrdersController {
   }
 
   /** Bulk status change (no per-order prompt): one request, one list refresh client-side. */
-@RequirePermission('orders.manage', 'returns.manage')
+@RequirePermission('orders.edit', 'returns.manage')
   @Post('bulk-status')
   async bulkStatus(
     @Req() req: AuthedRequest,
@@ -479,7 +479,7 @@ export class OrdersController {
   }
 
   /** Remarque livreur / note interne / ouverture colis. */
-@RequirePermission('orders.manage', 'orders.view', 'orders.view_assigned', 'confirmation.act')
+@RequirePermission('orders.edit', 'orders.view', 'orders.view_assigned', 'confirmation.act')
   @Patch(':id/label')
   async patchLabel(
     @Req() req: AuthedRequest,
@@ -498,7 +498,7 @@ export class OrdersController {
   }
 
   /** Delivery address (gouvernorat, délégation, street) before the parcel leaves. */
-@RequirePermission('orders.manage')
+@RequirePermission('orders.edit')
   @Patch(':id/address')
   async patchAddress(
     @Req() req: AuthedRequest,
@@ -539,7 +539,7 @@ export class OrdersController {
   }
 
   /** Re-run Bloquées checks. Clears the order when no reason remains. */
-  @RequirePermission('wms.handouts.manage', 'inventory.adjust', 'delivery.manage', 'orders.manage')
+  @RequirePermission('warehouse.ready.view', 'warehouse.ready.plan', 'warehouse.ready.close', 'warehouse.ready.undo', 'inventory.adjust', 'shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.unblock')
   @Post(':id/unblock')
   async recheckUnblock(@Req() req: AuthedRequest, @Param('id') id: string) {
     this.assertUnblockActor(req)
@@ -548,7 +548,7 @@ export class OrdersController {
     return this.unblock.recheck(tenantId, id, req.user.sub)
   }
 
-  @RequirePermission('wms.handouts.manage')
+  @RequirePermission('warehouse.ready.view', 'warehouse.ready.plan', 'warehouse.ready.close', 'warehouse.ready.undo')
   @Post(':id/unblock/link-template')
   async linkPackTemplate(
     @Req() req: AuthedRequest,
@@ -562,7 +562,7 @@ export class OrdersController {
     return this.unblock.linkTemplate(tenantId, id, body.templateId.trim(), req.user.sub)
   }
 
-  @RequirePermission('wms.handouts.manage')
+  @RequirePermission('warehouse.ready.view', 'warehouse.ready.plan', 'warehouse.ready.close', 'warehouse.ready.undo')
   @Post(':id/unblock/create-template')
   async createPackTemplate(
     @Req() req: AuthedRequest,
@@ -580,7 +580,7 @@ export class OrdersController {
     )
   }
 
-  @RequirePermission('wms.handouts.manage', 'inventory.adjust')
+  @RequirePermission('warehouse.ready.view', 'warehouse.ready.plan', 'warehouse.ready.close', 'warehouse.ready.undo', 'inventory.adjust')
   @Post(':id/unblock/shelf')
   async shelfRelease(
     @Req() req: AuthedRequest,
@@ -593,7 +593,7 @@ export class OrdersController {
     return this.unblock.shelfRelease(tenantId, id, body?.reason ?? '', req.user.sub)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.change_carrier')
   @Post(':id/unblock/retry-carrier')
   async retryCarrier(@Req() req: AuthedRequest, @Param('id') id: string) {
     this.assertUnblockActor(req)
@@ -603,7 +603,7 @@ export class OrdersController {
   }
 
   /** Customer delivery fee from the order page. Any member who can open the order. */
-@RequirePermission('orders.manage', 'orders.view', 'orders.view_assigned', 'confirmation.act')
+@RequirePermission('orders.edit_delivery_fee', 'orders.view', 'orders.view_assigned', 'confirmation.act')
   @Patch(':id/shipping-fee')
   async patchShippingFee(
     @Req() req: AuthedRequest,
@@ -629,7 +629,7 @@ export class OrdersController {
   }
 
   /** Mise à jour manuelle transporteur / tracking (pré-intégration carrier). */
-@RequirePermission('orders.manage', 'delivery.manage')
+@RequirePermission('orders.change_carrier', 'shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Patch(':id/carrier')
   async patchCarrier(
     @Req() req: AuthedRequest,
@@ -648,7 +648,7 @@ export class OrdersController {
     return this.orders.patchCarrier(tenantId, id, body ?? {}, req.user.sub)
   }
 
-@RequirePermission('orders.manage')
+@RequirePermission('orders.create')
   @Post()
   async create(
     @Req() req: AuthedRequest,

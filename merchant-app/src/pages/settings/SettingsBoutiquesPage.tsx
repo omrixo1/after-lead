@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Store } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { LogoImg } from '@/components/layout/logo-mark'
 import { Dialog } from '@/components/ui/dialog'
@@ -71,8 +71,8 @@ const EMPTY: Draft = {
 
 export function SettingsBoutiquesPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
-  const canManage = canManageApps(user)
+  const { token } = useAuth()
+  const canManage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [items, setItems] = useState<BoutiqueView[]>([])
   const [companyLabel, setCompanyLabel] = useState<string | null>(null)

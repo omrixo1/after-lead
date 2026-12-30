@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 
 import { CONFIG_GC_MS } from '@/lib/config-queries'
 import { queryKeys } from '@/lib/query-keys'
+import { publishAccessSnapshot } from '@/auth/access'
 import { readAccessPreview } from '@/lib/access-preview'
 import { fetchMyAccess } from '@/lib/team-api'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -36,12 +37,18 @@ export function useMyAccess(token: string | null) {
   )
   const access = preview?.access ?? q.data ?? null
   const loaded = preview ? true : !q.isPending
+  publishAccessSnapshot(access)
 
-  /** Admin (ou accès indisponible) : tout est permis. */
+  /** Owner (or access still loading): everything is allowed. */
   const can = (permission: string) => {
     if (!access) return true
     if (access.isAdmin && !preview) return true
-    return access.permissions.includes(permission)
+    if (access.permissions.includes(permission)) return true
+    if (permission === 'orders.view' && access.viewAssignedOnly) return true
+    if (permission === 'confirmation.view' && access.permissions.includes('confirmation.view_assigned')) {
+      return true
+    }
+    return false
   }
 
   const canSeeOrders = () => can('orders.view') || Boolean(access?.viewAssignedOnly)

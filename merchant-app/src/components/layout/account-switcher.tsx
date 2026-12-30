@@ -20,7 +20,7 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { canManageApps, isPlatformUser } from '@/auth/access'
+import { isPlatformUser, hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
 import { useBugReport } from '@/components/bug-report/bug-report-context'
@@ -301,7 +301,7 @@ export function AccountSwitcher() {
   const triggerSeed = activeBoutique?.id ?? user?.tenantId ?? triggerName
   const subline = roleLabel ? t('acct.subline', { user: firstName, role: roleLabel }) : firstName
   const tooltip = t('acct.tooltip', { store: triggerName, user: firstName })
-  const canAddStore = !isPlatformUser(user) && canManageApps(user)
+  const canAddStore = !isPlatformUser(user) && hasUiPermission('settings.brands')
 
   // Open from anywhere: ⌘⇧S / Ctrl+Shift+S toggles, `requestOpenAccountSwitcher()` opens.
   useEffect(() => {

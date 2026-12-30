@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Bell, RefreshCw, Trash2, Truck } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
@@ -70,11 +70,11 @@ type DeleteState = {
 export function SettingsIntegrationDetailPage() {
   const { provider = '' } = useParams()
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
   const invalidateConnectionStates = useInvalidateConnectionStates()
   const navigate = useNavigate()
-  const manage = canManageApps(user)
+  const manage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
   const [entry, setEntry] = useState<IntegrationCatalogEntry | null>(null)

@@ -7,6 +7,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../../common/decorators/owner-only.decorator'
 import { PlatformRole } from '@prisma/client'
 import {
   IsBoolean,
@@ -44,18 +45,21 @@ class PatchIntentDto {
 export class PlatformAiIntentsController {
   constructor(private readonly intents: AiIntentsService) {}
 
+  @OwnerOnly('platform console')
   @Get()
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   list() {
     return this.intents.adminList()
   }
 
+  @OwnerOnly('platform console')
   @Get('unmatched')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   unmatched(@Query('limit') limit?: string) {
     return this.intents.topUnmatched(limit ? Number(limit) : 40)
   }
 
+  @OwnerOnly('platform console')
   @Patch(':intentId')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   patch(@Param('intentId') intentId: string, @Body() body: PatchIntentDto) {
@@ -67,6 +71,7 @@ export class PlatformAiIntentsController {
     })
   }
 
+  @OwnerOnly('platform console')
   @Get(':intentId')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   async one(@Param('intentId') intentId: string) {

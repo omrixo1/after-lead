@@ -1,4 +1,5 @@
 /* i18n-ignore-file — mock store; UI copy is elsewhere. */
+import { hasUiPermission } from '@/auth/access'
 import { HR_MODULE_ENABLED } from '@/lib/hr-features'
 import type {
   CalendarAppRow,
@@ -132,8 +133,8 @@ function appKeys(): CalendarAppSourceKey[] {
   return HR_MODULE_ENABLED ? [...APP_KEYS_BASE, 'leaves'] : [...APP_KEYS_BASE]
 }
 
-function canManageTeam(role: string | undefined) {
-  return role === 'OWNER' || role === 'TENANT_ADMIN'
+function canManageTeam(_role?: string) {
+  return hasUiPermission('calendar.manage')
 }
 
 export type CalendarCollectionsAdapter = {

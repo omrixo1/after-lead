@@ -8,6 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { AiPlan, AiProvider, PlatformRole } from '@prisma/client'
 import type { Request } from 'express'
 import {
@@ -177,42 +178,49 @@ class BulkDailyDto {
 export class PlatformAiSettingsController {
   constructor(private readonly settings: PlatformAiSettingsService) {}
 
+  @OwnerOnly('platform console')
   @Get('settings')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   getSettings() {
     return this.settings.getView()
   }
 
+  @OwnerOnly('platform console')
   @Get('providers')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   providers() {
     return this.settings.providers()
   }
 
+  @OwnerOnly('platform console')
   @Patch('settings')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   updateSettings(@Body() dto: UpdateAiSettingsDto, @Req() req: AuthedRequest) {
     return this.settings.update(req.user, dto, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Post('settings/test')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   test(@Req() req: AuthedRequest) {
     return this.settings.testConnection(req.user, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Get('settings/models')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   models(@Req() req: AuthedRequest) {
     return this.settings.listModels(req.user)
   }
 
+  @OwnerOnly('platform console')
   @Get('tenants')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   tenants() {
     return this.settings.listTenantOverrides()
   }
 
+  @OwnerOnly('platform console')
   @Patch('tenants/:tenantId')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   patchTenant(
@@ -228,12 +236,14 @@ export class PlatformAiSettingsController {
     )
   }
 
+  @OwnerOnly('platform console')
   @Get('usage')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   usage() {
     return this.settings.usageDashboard()
   }
 
+  @OwnerOnly('platform console')
   @Get('quotas')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   async getQuotas() {
@@ -241,6 +251,7 @@ export class PlatformAiSettingsController {
     return view.quotas
   }
 
+  @OwnerOnly('platform console')
   @Patch('quotas')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   patchQuotas(@Body() dto: QuotaDefaultsDto, @Req() req: AuthedRequest) {
@@ -251,12 +262,14 @@ export class PlatformAiSettingsController {
     )
   }
 
+  @OwnerOnly('platform console')
   @Get('tenants/:tenantId/detail')
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   tenantDetail(@Param('tenantId') tenantId: string) {
     return this.settings.tenantQuotaDetail(tenantId)
   }
 
+  @OwnerOnly('platform console')
   @Patch('tenants/:tenantId/users/:userId')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   patchUserQuota(
@@ -274,6 +287,7 @@ export class PlatformAiSettingsController {
     )
   }
 
+  @OwnerOnly('platform console')
   @Post('tenants/:tenantId/users/:userId/unblock-today')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   unblockToday(
@@ -291,6 +305,7 @@ export class PlatformAiSettingsController {
     )
   }
 
+  @OwnerOnly('platform console')
   @Post('tenants/:tenantId/bulk-daily')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   bulkDaily(

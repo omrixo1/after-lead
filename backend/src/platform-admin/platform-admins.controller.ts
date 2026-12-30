@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { PlatformPermission, PlatformRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -29,6 +30,7 @@ export class PlatformAdminsController {
     return this.admins.list(req.user, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Post()
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   create(@Body() dto: CreatePlatformUserDto, @Req() req: AuthedRequest) {
@@ -39,18 +41,21 @@ export class PlatformAdminsController {
     )
   }
 
+  @OwnerOnly('platform console')
   @Patch(':id/permissions')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   replacePermissions(@Param('id') id: string, @Body() dto: ReplacePermissionsDto, @Req() req: AuthedRequest) {
     return this.admins.replacePermissions(req.user, id, dto.permissions, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Post(':id/disable')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   disable(@Param('id') id: string, @Req() req: AuthedRequest) {
     return this.admins.disable(req.user, id, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Post(':id/enable')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   enable(@Param('id') id: string, @Req() req: AuthedRequest) {

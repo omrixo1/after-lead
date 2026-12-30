@@ -81,7 +81,7 @@ export function SettingsTeamsPage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
   const { can: canPerm } = useMyAccess(token)
-  const manage = canManageTeam(user) || canPerm('users.manage')
+  const manage = canManageTeam(user) || canPerm('settings.users')
   const [teams, setTeams] = useState<WorkTeamDetailed[]>([])
   const [users, setUsers] = useState<SettingsUserRow[]>([])
   const [stages, setStages] = useState<WorkflowStage[]>([])

@@ -145,7 +145,7 @@ export function WarehouseLayoutPage() {
   const { t } = useI18n()
   const confirm = useConfirm()
   const { can } = useMyAccess(token)
-  const canEdit = can('wms.layout') || can('inventory.adjust')
+  const canEdit = can('warehouse.locations.layout') || can('inventory.adjust')
 
   const modeParam = searchParams.get('mode')
   const [viewMode, setViewMode] = useState<DesignerViewMode>(

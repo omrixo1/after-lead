@@ -255,8 +255,7 @@ export class AiAccessService {
     role: MembershipRole | null,
     permissions: string[],
   ): AiDataScopes {
-    const isAdmin =
-      role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
+    const isAdmin = role === MembershipRole.OWNER
     const has = (key: string) => isAdmin || permissions.includes('*') || permissions.includes(key)
 
     const next = { ...scopes }
@@ -274,19 +273,19 @@ export class AiAccessService {
     if (!has('products.view') && !has('inventory.view')) {
       next.productsStock = false
     }
-    if (!has('analytics.view')) {
+    if (!has('analytics.overview') && !has('analytics.view')) {
       next.analytics = 'none'
     } else if (
       next.analytics === 'all' &&
-      role === MembershipRole.AGENT
+      !has('analytics.agents') &&
+      !has('confirmation.supervise')
     ) {
-      // Agents app = stats perso même si config AI dit "toutes"
       next.analytics = 'mine'
     }
-    if (!has('delivery.view')) next.delivery = false
-    if (!has('finance.view')) next.finance = false
-    if (!has('settings.manage')) next.settings = false
-    if (role !== MembershipRole.OWNER) next.salaries = false
+    if (!has('shipping.view') && !has('delivery.view')) next.delivery = false
+    if (!has('finance.overview') && !has('finance.view')) next.finance = false
+    if (!has('settings.company') && !has('settings.manage')) next.settings = false
+    if (!has('finance.payroll') && !has('hr.payroll')) next.salaries = false
     return next
   }
 

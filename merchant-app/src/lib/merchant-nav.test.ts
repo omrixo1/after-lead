@@ -351,7 +351,7 @@ describe('merchant-nav', () => {
     const ids = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).map((i) => i.id)
     expect(ids).not.toContain('warehouse.counts')
     const stock = PRODUCTS_NAV.find((i) => i.id === 'products.inventory')!
-    expect(stock.viewPermission).toEqual(['inventory.view', 'wms.counts'])
+    expect(stock.viewPermission).toEqual(['inventory.view', 'warehouse.counts.view'])
   })
 
   it('the label scan lives in the « À étiqueter » tab: no « Vérification » menu item any more', () => {

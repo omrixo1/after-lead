@@ -121,7 +121,7 @@ function rangeDaysOf(series: DashboardSeriesPoint[]): number {
 
 export function HomePage() {
   const { token, user } = useAuth()
-  const { access, loaded: accessLoaded } = useMyAccess(token)
+  const { access, loaded: accessLoaded, can } = useMyAccess(token)
   const { t, locale } = useI18n()
   const belowMd = useBelowMd()
   const queryScope = useQueryScope()
@@ -134,12 +134,8 @@ export function HomePage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [ordersGroupBy, setOrdersGroupBy] = useState<ChartGroupBy>('status')
 
-  const isManager = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
-  const roleLanding = isManager
-    ? null
-    : accessLoaded
-      ? shouldRedirectAwayFromHome(user, access)
-      : 'pending'
+  const roleLanding = accessLoaded ? shouldRedirectAwayFromHome(user, access) : 'pending'
+  const canSeeAmounts = can('home.view_amounts')
 
   const dashFilters = useMemo(
     () => ({
@@ -755,6 +751,7 @@ export function HomePage() {
             )
           })()}
 
+          {canSeeAmounts ? (
           <ChartCard
             title={t('home.chart.revenueTitle')}
             subtitle={t('home.chart.revenueSubtitle')}
@@ -784,7 +781,9 @@ export function HomePage() {
               />
             )}
           </ChartCard>
+          ) : null}
 
+          {canSeeAmounts ? (
           <ChartCard
             title={t('home.chart.revenueCodTitle')}
             headline={
@@ -813,6 +812,7 @@ export function HomePage() {
               />
             )}
           </ChartCard>
+          ) : null}
         </ChartGrid>
       )}
 

@@ -17,7 +17,7 @@ import {
 import { CSS } from '@dnd-kit/utilities'
 import { useEffect, useMemo, useState } from 'react'
 
-import { useAuth } from '@/auth/auth-context'
+import { hasUiPermission } from '@/auth/access'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Skeleton } from '@afterlead/ui'
 import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
@@ -370,8 +370,7 @@ export function PriorityCriteriaDialog({
   readOnly = false,
   onSaved,
 }: DialogProps) {
-  const { user } = useAuth()
-  const { t } = useI18n()
+    const { t } = useI18n()
   const [settings, setSettings] = useState<TenantConfirmationSettings | null>(null)
   const [stores, setStores] = useState<Array<{ id: string; name: string; status: string }>>([])
   const [loading, setLoading] = useState(false)
@@ -461,7 +460,7 @@ export function PriorityCriteriaDialog({
                 readOnly={readOnly}
               />
               {error ? <p className="mt-3 text-body-sm text-critical-strong">{error}</p> : null}
-              {readOnly && user?.membershipRole === 'AGENT' ? (
+              {readOnly && !hasUiPermission('settings.confirmation') ? (
                 <p className="mt-3 text-body-xs text-content-secondary">{t('callPriority.dialog.managed')}</p>
               ) : null}
             </>

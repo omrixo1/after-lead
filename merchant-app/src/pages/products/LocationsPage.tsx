@@ -16,7 +16,7 @@ import {
   Warehouse,
 } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
@@ -65,8 +65,8 @@ import { isSenderAddressComplete } from '@/lib/sender-address'
 export function LocationsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n()
   const govLabel = useGovernorateLabel()
-  const { token, user } = useAuth()
-  const canManage = canManageApps(user)
+  const { token } = useAuth()
+  const canManage = hasUiPermission('warehouse.locations.layout')
   const qc = useQueryClient()
   const scope = useQueryScope()
   const { toast, showSuccess, showError, dismiss } = useProductsToast()

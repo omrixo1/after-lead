@@ -157,7 +157,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 1–2 ———
-  @RequirePermission('wms.view', 'inventory.view', 'wms.labels')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view', 'shipping.print')
   @Get('wms/warehouses/:warehouseId/tree')
   @TenantRoles(...WMS_OPS)
   async wmsTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -166,7 +166,7 @@ export class InventoryController {
     return this.wms.getTree(tenantId, warehouseId)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/locations/:locationId/stock')
   @TenantRoles(...WMS_OPS)
   async wmsLocationStock(@Req() req: AuthedRequest, @Param('locationId') locationId: string) {
@@ -176,7 +176,7 @@ export class InventoryController {
 
   // ——— Warehouse layout (visual designer) ———
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutGet(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -185,7 +185,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Put('wms/warehouses/:warehouseId/layout/draft')
   @TenantRoles(...MANAGERS)
   async wmsLayoutSaveDraft(
@@ -216,7 +216,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Post('wms/warehouses/:warehouseId/layout/diff')
   @TenantRoles(...MANAGERS)
   async wmsLayoutDiff(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -226,7 +226,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Post('wms/warehouses/:warehouseId/layout/publish')
   @TenantRoles(...MANAGERS)
   async wmsLayoutPublish(
@@ -244,7 +244,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Post('wms/warehouses/:warehouseId/layout/rollback/:versionId')
   @TenantRoles(...MANAGERS)
   async wmsLayoutRollback(
@@ -258,7 +258,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Post('wms/warehouses/:warehouseId/layout/preview')
   @TenantRoles(...MANAGERS)
   async wmsLayoutPreview(
@@ -275,7 +275,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Post('wms/warehouses/:warehouseId/layout/validate')
   @TenantRoles(...MANAGERS)
   async wmsLayoutValidate(
@@ -292,7 +292,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout')
+  @RequirePermission('warehouse.locations.layout')
   @Post('wms/warehouses/:warehouseId/layout/check-removal')
   @TenantRoles(...MANAGERS)
   async wmsLayoutCheckRemoval(
@@ -308,7 +308,7 @@ export class InventoryController {
 
   // ——— WMS layout live map (Phase 4) ———
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/live')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutLive(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -317,7 +317,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/occupancy')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutOccupancy(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -326,7 +326,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/search')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutSearch(
@@ -339,7 +339,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/bins/:locationId')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutBinDetail(
@@ -352,7 +352,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/picks')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutPicks(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -361,7 +361,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/putaway-suggestions')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutPutawaySuggestions(
@@ -373,7 +373,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/waves/:waveId/path')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutWavePath(
@@ -386,7 +386,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'warehouse.locations.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/stream')
   @TenantRoles(...WMS_OPS)
   async wmsLayoutStream(
@@ -431,7 +431,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.adjust')
   @Post('wms/locations/bulk')
   @TenantRoles(...MANAGERS)
   async wmsBulkLocations(
@@ -454,7 +454,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.move', 'inventory.adjust')
+  @RequirePermission('warehouse.movements.move', 'inventory.adjust')
   @Post('wms/move')
   @TenantRoles(...WMS_FLOOR)
   async wmsMove(
@@ -479,7 +479,7 @@ export class InventoryController {
 
   // ——— WMS Phase 2 : Rangement ———
   @RequireWmsLocations()
-  @RequirePermission('wms.putaway', 'inventory.adjust')
+  @RequirePermission('warehouse.putaway.view', 'warehouse.reception.view', 'inventory.adjust')
   @Post('wms/putaway')
   @TenantRoles(...WMS_FLOOR)
   async wmsCreatePutaway(
@@ -501,7 +501,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/putaway')
   @TenantRoles(...WMS_OPS)
   async wmsListPutaway(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -511,7 +511,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/putaway/:taskId')
   @TenantRoles(...WMS_OPS)
   async wmsGetPutaway(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
@@ -521,7 +521,7 @@ export class InventoryController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.putaway', 'inventory.adjust')
+  @RequirePermission('warehouse.putaway.view', 'warehouse.reception.view', 'inventory.adjust')
   @Post('wms/putaway/:taskId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsConfirmPutaway(
@@ -542,7 +542,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 2 : Préparation (picking) ———
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/tasks')
   @TenantRoles(...WMS_FLOOR)
   async wmsCreatePickTasks(
@@ -558,7 +558,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/waves')
   @TenantRoles(...WMS_FLOOR)
   async wmsCreateWave(
@@ -606,7 +606,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/board-kpis')
   @TenantRoles(...WMS_OPS)
   async wmsBoardKpis(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -618,7 +618,7 @@ export class InventoryController {
     return this.wmsWavePlanning.boardKpis(tenantId, warehouseId)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/wave-suggestions')
   @TenantRoles(...WMS_OPS)
   async wmsWaveSuggestions(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -630,7 +630,7 @@ export class InventoryController {
     return this.wmsWavePlanning.suggestions(tenantId, warehouseId)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/waves')
   @TenantRoles(...WMS_OPS)
   async wmsListWaves(
@@ -653,7 +653,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId')
   @TenantRoles(...WMS_OPS)
   async wmsGetWave(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
@@ -662,7 +662,7 @@ export class InventoryController {
     return this.wmsWavePlanning.getWave(tenantId, waveId)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId/orders')
   @TenantRoles(...WMS_OPS)
   async wmsWaveOrders(
@@ -679,7 +679,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId/lines')
   @TenantRoles(...WMS_OPS)
   async wmsWaveLines(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
@@ -688,7 +688,7 @@ export class InventoryController {
     return this.wmsWavePlanning.getWaveLines(tenantId, waveId)
   }
 
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/claim')
   @TenantRoles(...WMS_FLOOR)
   async wmsClaimWave(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
@@ -710,7 +710,7 @@ export class InventoryController {
     return this.wmsWavePlanning.assignWave(tenantId, waveId, body.userId?.trim() || null)
   }
 
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsConfirmWaveLine(
@@ -729,7 +729,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/pack/next-scan')
   @TenantRoles(...WMS_FLOOR)
   async wmsWaveMonoNextScan(
@@ -746,7 +746,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/pack/tote')
   @TenantRoles(...WMS_FLOOR)
   async wmsWaveMultiTote(
@@ -762,7 +762,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/pack/mark-packed')
   @TenantRoles(...WMS_FLOOR)
   async wmsWaveMarkPacked(
@@ -777,7 +777,7 @@ export class InventoryController {
   }
 
   /** Batch label order IDs (packing sequence) — client prints via /shipping/labels. */
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/labels.pdf')
   @TenantRoles(...WMS_FLOOR)
   async wmsWaveLabelsPdf(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
@@ -787,7 +787,7 @@ export class InventoryController {
   }
 
   /** LABEL_ONLY: scan label + prepack parcel → READY_TO_SHIP. */
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pick/waves/:waveId/pack/label-only')
   @TenantRoles(...WMS_FLOOR)
   async wmsWaveLabelOnlyPack(
@@ -805,7 +805,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/board')
   @TenantRoles(...WMS_OPS)
   async wmsPickBoard(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -818,7 +818,7 @@ export class InventoryController {
   }
 
   /** Take an open task for yourself (a task already being picked by someone else is refused). */
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/tasks/:taskId/claim')
   @TenantRoles(...WMS_FLOOR)
   async wmsClaimPickTask(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
@@ -840,7 +840,7 @@ export class InventoryController {
     return this.wmsPick.assignTask(tenantId, taskId, body.userId?.trim() || null)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/tasks')
   @TenantRoles(...WMS_OPS)
   async wmsListPickTasks(
@@ -856,7 +856,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/tasks/:taskId')
   @TenantRoles(...WMS_OPS)
   async wmsGetPickTask(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
@@ -865,7 +865,7 @@ export class InventoryController {
     return this.wmsPick.getTaskForPick(tenantId, taskId)
   }
 
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/tasks/:taskId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsConfirmPick(
@@ -884,7 +884,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.pick', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pick', 'inventory.adjust')
   @Post('wms/pick/tasks/:taskId/lines/:lineId/short')
   @TenantRoles(...WMS_FLOOR)
   async wmsShortPick(
@@ -908,7 +908,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId/consolidated')
   @TenantRoles(...WMS_OPS)
   async wmsWaveConsolidated(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
@@ -917,7 +917,7 @@ export class InventoryController {
     return this.wmsPick.getWaveConsolidated(tenantId, waveId)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pick/waves/:waveId/sort')
   @TenantRoles(...WMS_OPS)
   async wmsWaveSort(
@@ -932,7 +932,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 3 : Colisage ———
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pack/queue')
   @TenantRoles(...WMS_OPS)
   async wmsPackQueue(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -943,7 +943,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/start')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackStart(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -952,7 +952,7 @@ export class InventoryController {
     return this.wmsPack.startOrGet(tenantId, orderId, req.user.sub)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/pack/:orderId')
   @TenantRoles(...WMS_OPS)
   async wmsPackGet(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -961,7 +961,7 @@ export class InventoryController {
     return this.wmsPack.get(tenantId, orderId)
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/scan')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackScan(
@@ -975,7 +975,7 @@ export class InventoryController {
     return localizeApiResponse(await this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub), requestLocale(req))
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/complete')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackComplete(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -984,7 +984,7 @@ export class InventoryController {
     return this.wmsPack.complete(tenantId, orderId, req.user.sub)
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/lines/:lineId/missing')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackMissing(
@@ -1001,7 +1001,7 @@ export class InventoryController {
   }
 
   /** +1 sans scan (article sans SKU / code-barres) — responsable entrepôt, tracé dans l’historique. */
-  @RequirePermission('wms.pack.manual_confirm')
+  @RequirePermission('warehouse.prep.manual_confirm')
   @Post('wms/pack/:orderId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackManualConfirm(
@@ -1014,7 +1014,7 @@ export class InventoryController {
     return this.wmsPack.manualConfirm(tenantId, orderId, lineId, req.user.sub)
   }
 
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/reset')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackReset(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -1045,7 +1045,7 @@ export class InventoryController {
     return this.wms.listBarcodes(tenantId, variantId)
   }
 
-  @RequirePermission('inventory.view', 'wms.view')
+  @RequirePermission('inventory.view', 'warehouse.locations.view', 'warehouse.prep.view')
   @Get('wms/resolve-barcode')
   @TenantRoles(...ALL)
   async wmsResolveBarcode(
@@ -1059,7 +1059,7 @@ export class InventoryController {
     return { variant }
   }
 
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Get('wms/staff/:userId')
   @TenantRoles(...MANAGERS)
   async wmsStaffGet(@Req() req: AuthedRequest, @Param('userId') userId: string) {
@@ -1067,7 +1067,7 @@ export class InventoryController {
     return { items: await this.warehouseStaff.listForUser(tenantId, userId) }
   }
 
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Post('wms/staff/:userId')
   @TenantRoles(...MANAGERS)
   async wmsStaffSet(
@@ -1081,7 +1081,7 @@ export class InventoryController {
     }
   }
 
-  @RequirePermission('wms.view', 'inventory.view', 'wms.labels')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view', 'shipping.print')
   @Get('wms/my-warehouses')
   @TenantRoles(...WMS_OPS)
   async wmsMyWarehouses(@Req() req: AuthedRequest) {
@@ -1092,7 +1092,7 @@ export class InventoryController {
       : { all: false, reason: 'assigned' as const, warehouseIds: scope.warehouseIds }
   }
 
-  @RequirePermission('users.manage')
+  @RequirePermission('settings.users')
   @Get('wms/staff-unassigned')
   @TenantRoles(...MANAGERS)
   async wmsStaffUnassigned(@Req() req: AuthedRequest) {
@@ -1100,7 +1100,7 @@ export class InventoryController {
     return { items: await this.warehouseAccess.listUnassignedStaff(tenantId) }
   }
 
-  @RequirePermission('wms.labels', 'inventory.view')
+  @RequirePermission('shipping.print', 'warehouse.prep.view', 'inventory.view')
   @Post('wms/labels/locations')
   @TenantRoles(...WMS_OPS)
   async wmsLabelLocations(
@@ -1118,7 +1118,7 @@ export class InventoryController {
     return res.send(pdf)
   }
 
-  @RequirePermission('wms.labels', 'inventory.view')
+  @RequirePermission('shipping.print', 'warehouse.prep.view', 'inventory.view')
   @Post('wms/labels/products')
   @TenantRoles(...WMS_OPS)
   async wmsLabelProducts(
@@ -1376,7 +1376,7 @@ export class InventoryController {
   }
 
   /** Création manuelle d’un produit (Catalogue → Créer un produit). */
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('products')
   @TenantRoles(...ALL)
   async createProduct(
@@ -1402,7 +1402,7 @@ export class InventoryController {
   }
 
   /** Import catalogue structuré (mapping fait par l’interface). */
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('products/import')
   @TenantRoles(...ALL)
   async importProducts(
@@ -1430,7 +1430,7 @@ export class InventoryController {
     return this.products.archiveProduct(tenantId, id, req.user.membershipRole ?? undefined)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('brand-listings/:id')
   @TenantRoles(...ALL)
   async patchBrandListing(
@@ -1466,7 +1466,7 @@ export class InventoryController {
     )
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('products/:id')
   @TenantRoles(...ALL)
   async patchProduct(
@@ -1547,7 +1547,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('warehouse.movements.view', 'inventory.view')
   @Get('variants/:id/movements')
   @TenantRoles(...ALL)
   async movements(
@@ -1559,7 +1559,7 @@ export class InventoryController {
     return this.products.listMovements(tenantId, id, type)
   }
 
-  @RequirePermission('inventory.adjust', 'products.manage')
+  @RequirePermission('inventory.adjust', 'products.edit', 'products.kits')
   @Patch('variants/:id/reorder-point')
   @TenantRoles(...ALL)
   async reorderPoint(
@@ -1574,7 +1574,7 @@ export class InventoryController {
     return this.products.setReorderPoint(tenantId, id, Math.floor(body.reorderPoint))
   }
 
-  @RequirePermission('products.manage', 'inventory.adjust')
+  @RequirePermission('products.edit', 'products.kits', 'inventory.adjust')
   @Patch('variants/:id')
   @TenantRoles(...ALL)
   async patchVariant(
@@ -1607,7 +1607,7 @@ export class InventoryController {
     return this.categories.list(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('categories/assign')
   @TenantRoles(...ALL)
   async assignCategory(
@@ -1621,7 +1621,7 @@ export class InventoryController {
     return this.categories.assign(tenantId, body.productIds, body.categoryId ?? null)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('categories/import-shopify')
   @TenantRoles(...ALL)
   async importCategoriesFromShopify(@Req() req: AuthedRequest) {
@@ -1629,7 +1629,7 @@ export class InventoryController {
     return this.categories.importFromShopify(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('categories')
   @TenantRoles(...ALL)
   async createCategory(
@@ -1640,7 +1640,7 @@ export class InventoryController {
     return this.categories.create(tenantId, body)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('categories/:id')
   @TenantRoles(...ALL)
   async updateCategory(
@@ -1652,7 +1652,7 @@ export class InventoryController {
     return this.categories.update(tenantId, id, body)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('categories/:id/archive')
   @TenantRoles(...ALL)
   async archiveCategory(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -1660,7 +1660,7 @@ export class InventoryController {
     return this.categories.archive(tenantId, id)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('categories/:id/restore')
   @TenantRoles(...ALL)
   async restoreCategory(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -1677,7 +1677,7 @@ export class InventoryController {
     return this.stockSync.list(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('stock-sync/:connectionId')
   @TenantRoles(...ALL)
   async setStockSyncEnabled(
@@ -1693,7 +1693,7 @@ export class InventoryController {
   }
 
   /** Active / coupe l’envoi du stock After Lead vers cette boutique. */
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('stock-sync/:connectionId/push')
   @TenantRoles(...ALL)
   async setStockPushEnabled(
@@ -1711,7 +1711,7 @@ export class InventoryController {
   }
 
   /** Associe les emplacements boutique → emplacements After Lead. */
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('stock-sync/:connectionId/locations')
   @TenantRoles(...ALL)
   async setStockPushLocations(
@@ -1729,7 +1729,7 @@ export class InventoryController {
   }
 
   /** Reconcile immédiate : repousse toutes les quantités de la boutique. */
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('stock-sync/:connectionId/push-now')
   @TenantRoles(...ALL)
   async pushStockNow(@Req() req: AuthedRequest, @Param('connectionId') connectionId: string) {
@@ -1769,7 +1769,7 @@ export class InventoryController {
     return this.products.listUnmapped(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('mappings/:id/link')
   @TenantRoles(...ALL)
   async linkMapping(
@@ -1787,7 +1787,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('order-lines/backfill')
   @TenantRoles(...ALL)
   async backfillOrderLines(
@@ -1801,7 +1801,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('unmapped/link-group')
   @TenantRoles(...ALL)
   async linkOrderLineGroup(
@@ -1869,7 +1869,7 @@ export class InventoryController {
   }
 
   /** « Compter » sheet: countable shelf locations + bag formats of one product in one warehouse. */
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('warehouse.counts.view', 'inventory.adjust')
   @Get('stock/count-sheet')
   @TenantRoles(...ALL)
   async countSheet(
@@ -1883,7 +1883,7 @@ export class InventoryController {
   }
 
   /** « Compter » : counted loose units per location + bags per format → ADJUST of the differences. */
-  @RequirePermission('inventory.adjust')
+  @RequirePermission('warehouse.counts.view', 'inventory.adjust')
   @Post('stock/count')
   @TenantRoles(...ALL)
   async count(@Req() req: AuthedRequest, @Body() body: StockCountInput) {
@@ -1954,7 +1954,7 @@ export class InventoryController {
   }
 
   // ── Règles de stock (Réglages → Workflow des commandes) ──────────────────
-  @RequirePermission('orders.settings', 'inventory.view')
+  @RequirePermission('settings.workflow', 'inventory.view')
   @Get('stock-rules')
   @TenantRoles(...ALL)
   async listStockRules(@Req() req: AuthedRequest) {
@@ -1962,7 +1962,7 @@ export class InventoryController {
     return this.stockRules.listViews(tenantId)
   }
 
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Post('stock-rules')
   @TenantRoles(...MANAGE)
   async createStockRule(
@@ -1982,7 +1982,7 @@ export class InventoryController {
     return this.stockRules.createRule(tenantId, body as never)
   }
 
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Patch('stock-rules/:id')
   @TenantRoles(...MANAGE)
   async updateStockRule(
@@ -1994,7 +1994,7 @@ export class InventoryController {
     return this.stockRules.updateRule(tenantId, id, body as never)
   }
 
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Delete('stock-rules/:id')
   @TenantRoles(...MANAGE)
   async deleteStockRule(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -2046,7 +2046,7 @@ export class InventoryController {
   }
 
   /** Pré-vérification du dialogue « Envoyer en préparation » (stock par entrepôt). */
-  @RequirePermission('inventory.view', 'orders.manage', 'delivery.manage')
+  @RequirePermission('inventory.view', 'orders.edit', 'shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('orders/prepare-preview')
   @TenantRoles(...ALL)
   async preparePreview(
@@ -2068,7 +2068,7 @@ export class InventoryController {
    * Forcer le stock manquant avant préparation (OWNER / TENANT_ADMIN) :
    * ADJUST des quantités manquantes + audit.
    */
-  @RequirePermission('inventory.adjust', 'orders.manage', 'delivery.manage')
+  @RequirePermission('inventory.adjust', 'orders.edit', 'shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('orders/prepare-force-stock')
   @TenantRoles(...MANAGE)
   async prepareForceStock(
@@ -2094,7 +2094,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.adjust', 'orders.manage')
+  @RequirePermission('inventory.adjust', 'orders.edit')
   @Post('orders/:orderId/warehouse')
   @TenantRoles(...ALL)
   async changeOrderWarehouse(
@@ -2112,7 +2112,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view', 'products.settings')
+  @RequirePermission('inventory.view', 'settings.inventory')
   @Get('settings')
   @TenantRoles(...ALL)
   async settings(@Req() req: AuthedRequest) {
@@ -2120,7 +2120,7 @@ export class InventoryController {
     return this.stock.getSettings(tenantId)
   }
 
-  @RequirePermission('products.settings', 'orders.settings')
+  @RequirePermission('settings.inventory', 'settings.workflow')
   @Patch('settings')
   @TenantRoles(...ALL)
   async patchSettings(
@@ -2159,7 +2159,7 @@ export class InventoryController {
     return this.qcStock.listQcItems(tenantId)
   }
 
-  @RequirePermission('products.settings')
+  @RequirePermission('settings.inventory')
   @Get('settings/reservation-mode/preview')
   @TenantRoles(...ALL)
   async reservationModePreview(
@@ -2172,7 +2172,7 @@ export class InventoryController {
     return this.reservationMode.preview(tenantId, mode)
   }
 
-  @RequirePermission('products.settings')
+  @RequirePermission('settings.inventory')
   @Post('settings/reservation-mode')
   @TenantRoles(...ALL)
   async switchReservationMode(
@@ -2192,7 +2192,7 @@ export class InventoryController {
   }
 
   /** What « Emplacements (zones & casiers) » OFF would move and close (nothing is written). */
-  @RequirePermission('products.settings')
+  @RequirePermission('settings.inventory')
   @Get('settings/wms/disable-preview')
   @TenantRoles(...ALL)
   async wmsDisablePreview(@Req() req: AuthedRequest) {
@@ -2201,7 +2201,7 @@ export class InventoryController {
   }
 
   /** ON → OFF: bin stock to STOCK-GENERAL, open putaway / pick tasks closed, one transaction. */
-  @RequirePermission('products.settings')
+  @RequirePermission('settings.inventory')
   @Post('settings/wms/disable')
   @TenantRoles(...ALL)
   async wmsDisableApply(@Req() req: AuthedRequest) {
@@ -2214,7 +2214,7 @@ export class InventoryController {
     return { ...result, settings: await this.inventorySettings.getSettings(tenantId) }
   }
 
-  @RequirePermission('products.settings')
+  @RequirePermission('settings.inventory')
   @Get('settings/reservation-mode/job')
   @TenantRoles(...ALL)
   async reservationModeJob(@Req() req: AuthedRequest) {
@@ -2222,7 +2222,7 @@ export class InventoryController {
     return { job: await this.reservationMode.getJob(tenantId) }
   }
 
-  @RequirePermission('products.settings')
+  @RequirePermission('settings.inventory')
   @Post('settings/switch-source')
   @TenantRoles(...ALL)
   async switchSource(
@@ -2302,7 +2302,7 @@ export class InventoryController {
     return result
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('catalog/sync/:connectionId')
   @TenantRoles(...ALL)
   async syncCatalog(
@@ -2396,7 +2396,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('inventory.view')
+  @RequirePermission('warehouse.movements.view', 'inventory.view')
   @Get('movements')
   @TenantRoles(...ALL)
   async listMovementsLedger(
@@ -2483,7 +2483,7 @@ export class InventoryController {
     )
   }
 
-  @RequirePermission('products.manage', 'inventory.adjust')
+  @RequirePermission('products.edit', 'products.kits', 'inventory.adjust')
   @Post('import-csv')
   @TenantRoles(...ALL)
   async importCsv(
@@ -2502,7 +2502,7 @@ export class InventoryController {
     })
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('variants/:id/bundle')
   @TenantRoles(...ALL)
   async setBundle(
@@ -2567,7 +2567,7 @@ export class InventoryController {
     return this.offerCandidates.count(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('quantity-offers/candidates/confirm')
   @TenantRoles(...ALL)
   async offerCandidates_confirm(@Req() req: AuthedRequest, @Body() body: { rows?: ConfirmCandidateRow[] }) {
@@ -2575,7 +2575,7 @@ export class InventoryController {
     return this.offerCandidates.confirm(tenantId, req.user.sub, body?.rows ?? [])
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('quantity-offers/candidates/ignore')
   @TenantRoles(...ALL)
   async offerCandidates_ignore(@Req() req: AuthedRequest, @Body() body: { variantIds?: string[] }) {
@@ -2583,7 +2583,7 @@ export class InventoryController {
     return this.offerCandidates.ignore(tenantId, body?.variantIds ?? [])
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('quantity-offers/candidates/channel/confirm')
   @TenantRoles(...ALL)
   async offerCandidates_confirmChannel(@Req() req: AuthedRequest, @Body() body: { rows?: ConfirmChannelRow[] }) {
@@ -2591,7 +2591,7 @@ export class InventoryController {
     return this.offerCandidates.confirmChannel(tenantId, body?.rows ?? [])
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('quantity-offers/candidates/channel/ignore')
   @TenantRoles(...ALL)
   async offerCandidates_ignoreChannel(@Req() req: AuthedRequest, @Body() body: { mappingIds?: string[] }) {
@@ -2599,7 +2599,7 @@ export class InventoryController {
     return this.offerCandidates.ignoreChannel(tenantId, body?.mappingIds ?? [])
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('quantity-offers/candidates/reset-ignored')
   @TenantRoles(...ALL)
   async offerCandidates_resetIgnored(@Req() req: AuthedRequest) {
@@ -2625,7 +2625,7 @@ export class InventoryController {
     return this.skuConflicts.count(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('sku-conflicts/same')
   @TenantRoles(...ALL)
   async skuConflicts_same(@Req() req: AuthedRequest, @Body() body: ResolveSameInput) {
@@ -2633,7 +2633,7 @@ export class InventoryController {
     return this.skuConflicts.resolveSame(tenantId, req.user.sub, body)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('sku-conflicts/different')
   @TenantRoles(...ALL)
   async skuConflicts_different(@Req() req: AuthedRequest, @Body() body: ResolveDifferentInput) {
@@ -2649,7 +2649,7 @@ export class InventoryController {
     return this.quantityOffers.overview(tenantId, id)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('products/:id/quantity-offers')
   @TenantRoles(...ALL)
   async applyQuantityOffers(
@@ -2662,7 +2662,7 @@ export class InventoryController {
     return this.quantityOffers.apply(tenantId, req.user.sub, id, body)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Delete('variants/:id/quantity-offer')
   @TenantRoles(...ALL)
   async removeQuantityOffer(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -2701,7 +2701,7 @@ export class InventoryController {
     return this.kitCandidates.count(tenantId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('packs/candidates/ignore')
   @TenantRoles(...MANAGERS)
   async ignoreKitCandidates(@Req() req: AuthedRequest, @Body() body: { variantIds: string[] }) {
@@ -2709,7 +2709,7 @@ export class InventoryController {
     return this.kitCandidates.ignore(tenantId, body?.variantIds ?? [])
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('packs/define')
   @TenantRoles(...MANAGERS)
   async definePack(
@@ -2735,7 +2735,7 @@ export class InventoryController {
     return this.packs.get(tenantId, id, warehouseId)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Post('packs')
   @TenantRoles(...MANAGERS)
   async createPack(
@@ -2757,7 +2757,7 @@ export class InventoryController {
     return this.packs.create(tenantId, req.user.sub, body)
   }
 
-  @RequirePermission('products.manage')
+  @RequirePermission('products.edit', 'products.kits')
   @Patch('packs/:id')
   @TenantRoles(...MANAGERS)
   async updatePack(

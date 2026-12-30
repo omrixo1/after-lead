@@ -2,8 +2,6 @@
 import { TUNIS_TIME_ZONE } from '@/lib/date-format'
 import type { MessageKey } from '@/lib/i18n'
 
-export const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
-
 export const CONFIRMATION_TIMEZONES: ReadonlyArray<{ value: string; labelKey: MessageKey }> = [
   { value: TUNIS_TIME_ZONE, labelKey: 'confirmationSettings.tz.tunis' },
   { value: 'Africa/Algiers', labelKey: 'confirmationSettings.tz.algiers' },

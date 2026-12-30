@@ -41,7 +41,7 @@ export class GeoController {
   /**
    * Carrier zones + tariff, fetched once per session. The address search then scores coverage on the client.
    */
-  @RequirePermission('confirmation.act', 'orders.manage', 'orders.view')
+  @RequirePermission('confirmation.act', 'orders.view', 'orders.view_assigned')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @Get('coverage')
   async coverageSnapshot(
@@ -58,7 +58,7 @@ export class GeoController {
    * when `carrierAccountId` is given. `mode=guess`: `q` is the customer's raw address, most specific place first.
    * Without `q`, `gov` + `delegation` (+ `locality`, `zip`) describe the place already on the order (its coverage only).
    */
-  @RequirePermission('confirmation.act', 'orders.manage', 'orders.view')
+  @RequirePermission('confirmation.act', 'orders.view', 'orders.view_assigned')
   @Throttle({ default: { limit: 300, ttl: 60_000 } })
   @Get('search')
   async search(

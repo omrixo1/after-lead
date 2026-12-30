@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { ConnectionRequestStatus } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -22,11 +23,13 @@ export class PlatformConnectionRequestsController {
     private readonly notifications: NotificationsService,
   ) {}
 
+  @OwnerOnly('platform console')
   @Get('requests/count')
   async openCount() {
     return { count: await this.requests.countOpen() }
   }
 
+  @OwnerOnly('platform console')
   @Get('requests')
   list(@Query('status') status?: string) {
     const parsed =
@@ -36,21 +39,25 @@ export class PlatformConnectionRequestsController {
     return this.requests.listAdmin(parsed ? { status: parsed } : undefined)
   }
 
+  @OwnerOnly('platform console')
   @Get('requests/:id')
   getOne(@Param('id') id: string) {
     return this.requests.getAdmin(id)
   }
 
+  @OwnerOnly('platform console')
   @Post('requests/:id/in-progress')
   markInProgress(@Param('id') id: string) {
     return this.requests.markInProgress(id)
   }
 
+  @OwnerOnly('platform console')
   @Post('requests/:id/reject')
   reject(@Param('id') id: string, @Body() body: { reason?: string }) {
     return this.requests.reject(id, body?.reason)
   }
 
+  @OwnerOnly('platform console')
   @Post('requests/:id/register')
   register(
     @Param('id') id: string,
@@ -65,16 +72,19 @@ export class PlatformConnectionRequestsController {
     return this.requests.registerFromRequest(id, body)
   }
 
+  @OwnerOnly('platform console')
   @Post('requests/:id/regenerate-install-link')
   regenerateInstallLink(@Param('id') id: string) {
     return this.requests.regenerateInstallLink(id)
   }
 
+  @OwnerOnly('platform console')
   @Get('setup-meta/shopify')
   setupMeta() {
     return this.requests.shopifySetupMeta()
   }
 
+  @OwnerOnly('platform console')
   @Get('notifications')
   async listNotifications(@Req() req: AuthedRequest) {
     const [items, unread] = await Promise.all([
@@ -84,6 +94,7 @@ export class PlatformConnectionRequestsController {
     return { items, unread }
   }
 
+  @OwnerOnly('platform console')
   @Post('notifications/:id/read')
   markRead(@Req() req: AuthedRequest, @Param('id') id: string) {
     return this.notifications.markRead(req.user.sub, id)

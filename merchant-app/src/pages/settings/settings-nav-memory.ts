@@ -1,4 +1,3 @@
-import { canManageApps } from '@/auth/access'
 import type { AuthUser } from '@/auth/types'
 import { storageGet, storageSet } from '@/lib/storage'
 import { visibleSettingsNav } from '@/pages/settings/settings-nav-access'
@@ -29,5 +28,5 @@ export function rememberSettingsNavShape(shape: SettingsNavShape): void {
 export function expectedSettingsNavRows(user: AuthUser | null): number {
   const last = readSettingsNavShape()
   if (last && (!user || (last.userId === user.id && last.tenantId === user.tenantId))) return last.rows
-  return visibleSettingsNav({ isAdmin: canManageApps(user), can: () => true, user }).length
+  return visibleSettingsNav({ isAdmin: user?.membershipRole === 'OWNER', can: () => true, user }).length
 }

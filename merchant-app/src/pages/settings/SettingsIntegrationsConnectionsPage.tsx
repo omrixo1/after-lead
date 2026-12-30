@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Dialog, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
@@ -59,10 +59,10 @@ type DeleteState = {
 
 export function SettingsIntegrationsConnectionsPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
   const navigate = useNavigate()
-  const manage = canManageApps(user)
+  const manage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const connectionsQ = useUnifiedConnectionsQuery(token, scope)
   // Same shared key as Transporteurs / catalog cards — warm on Connexions load.

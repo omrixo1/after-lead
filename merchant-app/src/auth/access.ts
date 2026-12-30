@@ -38,26 +38,37 @@ export function isNoWorkspaceUser(
   return !user.tenantId?.trim() || !user.membershipRole
 }
 
+type AccessSnap = { isAdmin: boolean; keys: Set<string> }
+let accessSnap: AccessSnap | null = null
+
+export function publishAccessSnapshot(
+  access: { isAdmin: boolean; permissions: string[] } | null,
+): void {
+  accessSnap = access ? { isAdmin: access.isAdmin, keys: new Set(access.permissions) } : null
+}
+
+export function hasUiPermission(key: string): boolean {
+  if (!accessSnap) return true
+  if (accessSnap.isAdmin) return true
+  return accessSnap.keys.has(key)
+}
+
 export function canManageApps(
-  user: Pick<AuthUser, 'membershipRole'> | null | undefined,
+  _user?: Pick<AuthUser, 'membershipRole'> | null,
 ): boolean {
-  return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  return hasUiPermission('settings.brands')
 }
 
 export function canManageTeam(
-  user: Pick<AuthUser, 'membershipRole'> | null | undefined,
+  _user?: Pick<AuthUser, 'membershipRole'> | null,
 ): boolean {
-  return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  return hasUiPermission('settings.users')
 }
 
-/**
- * Employee payroll (Équipe & RH › Paie): Owner always; TENANT_ADMIN stands in for
- * RH/Paie until dedicated roles ship. Agents / couriers / preparateurs never see it.
- */
 export function canViewHrPayroll(
-  user: Pick<AuthUser, 'membershipRole'> | null | undefined,
+  _user?: Pick<AuthUser, 'membershipRole'> | null,
 ): boolean {
-  return user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  return hasUiPermission('hr.payroll')
 }
 
 /** @deprecated Utiliser isNoWorkspaceUser */

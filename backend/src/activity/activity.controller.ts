@@ -11,6 +11,8 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { AuditActorType, AuditResult, MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -60,6 +62,7 @@ export class ActivityController {
   }
 
   @TenantRoles(...MANAGERS)
+  @OwnerOnly('activity retention')
   @Get('settings/retention')
   async getRetention(@Req() req: AuthedRequest) {
     if (req.user.membershipRole !== MembershipRole.OWNER) {
@@ -75,6 +78,7 @@ export class ActivityController {
 
   @TenantRoles(MembershipRole.OWNER)
   @LogsActivity()
+  @OwnerOnly('activity retention')
   @Patch('settings/retention')
   async patchRetention(
     @Req() req: AuthedRequest,
@@ -116,6 +120,7 @@ export class ActivityController {
 
   @TenantRoles(...MANAGERS)
   @SkipActivityLog()
+  @RequirePermission('settings.activity')
   @Post('verify-chain')
   async verifyChain(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -123,6 +128,7 @@ export class ActivityController {
   }
 
   @LogsActivity()
+  @RequirePermission('settings.activity')
   @Post('export')
   async export(
     @Req() req: AuthedRequest,
@@ -161,6 +167,7 @@ export class ActivityController {
     return res.send(csv)
   }
 
+  @RequirePermission('settings.activity')
   @Get()
   async list(
     @Req() req: AuthedRequest,
@@ -208,6 +215,7 @@ export class ActivityController {
     })
   }
 
+  @RequirePermission('settings.activity')
   @Get(':id')
   async get(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, scope, allowedBoutiqueIds } = await this.scope(req)

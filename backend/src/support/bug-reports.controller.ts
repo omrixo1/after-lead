@@ -12,6 +12,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { FileFieldsInterceptor } from '@nestjs/platform-express'
 import { Throttle } from '@nestjs/throttler'
 import { BugReportAttachmentKind, MembershipRole } from '@prisma/client'
@@ -123,6 +124,7 @@ export class BugReportsController {
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...ALL_MEMBERS)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post()
   @UseInterceptors(
     FileFieldsInterceptor(

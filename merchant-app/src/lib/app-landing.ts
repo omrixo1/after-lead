@@ -2,38 +2,38 @@ import type { AuthUser } from '@/auth/types'
 import { isPlatformUser } from '@/auth/access'
 import type { MyAccess } from '@/lib/team-api'
 
-function canOrders(access: MyAccess): boolean {
-  return access.permissions.includes('orders.view') || access.viewAssignedOnly
-}
+const LANDING: Array<{ path: string; keys: string[] }> = [
+  { path: '/app', keys: ['home.view'] },
+  { path: '/app/calendar', keys: ['calendar.view'] },
+  { path: '/app/orders', keys: ['orders.view', 'orders.view_assigned'] },
+  { path: '/app/orders/confirmation', keys: ['confirmation.view', 'confirmation.view_assigned'] },
+  { path: '/app/wms/preparation', keys: ['warehouse.prep.view', 'warehouse.prep.pick', 'warehouse.prep.pack'] },
+  { path: '/app/orders/expedition', keys: ['shipping.view'] },
+  { path: '/app/products', keys: ['products.view'] },
+  { path: '/app/finance', keys: ['finance.overview', 'finance.remittances', 'finance.expenses', 'finance.payroll', 'finance.payables', 'finance.reports'] },
+  { path: '/app/hr/employees', keys: ['hr.view'] },
+  { path: '/app/analytics', keys: ['analytics.overview', 'analytics.orders'] },
+  { path: '/app/pos', keys: ['pos.sell'] },
+  { path: '/app/settings', keys: ['settings.company', 'settings.brands', 'settings.users'] },
+]
 
-function canConfirmation(access: MyAccess): boolean {
-  return (
-    access.permissions.includes('confirmation.view') ||
-    access.permissions.includes('confirmation.view_assigned')
-  )
-}
-
-function canWms(access: MyAccess): boolean {
-  return access.permissions.some((p) => p.startsWith('wms.')) || access.permissions.includes('inventory.view')
+function hasAny(access: MyAccess, keys: string[]): boolean {
+  if (access.isAdmin) return true
+  return keys.some((key) => access.permissions.includes(key) || (key === 'orders.view' && access.viewAssignedOnly))
 }
 
 /**
- * Where Accueil / post-login should send this member.
- * Team permissions decide: Commandes, then File d'appels, then Préparation.
+ * First page this member can see, in sidebar order.
  */
 export function appLandingPath(
   user: Pick<AuthUser, 'platformRole' | 'membershipRole'> | null | undefined,
   access?: MyAccess | null,
 ): string {
   if (isPlatformUser(user)) return '/use-admin-portal'
-  const role = user?.membershipRole
-  if (role === 'OWNER' || role === 'TENANT_ADMIN') return '/app'
-  if (!access || access.isAdmin) return '/app'
-  if (canOrders(access)) return '/app/orders'
-  if (canConfirmation(access)) return '/app/orders/confirmation'
-  if (canWms(access)) return '/app/wms/preparation'
-  const hasFinance = access.permissions.includes('finance.view')
-  if (hasFinance) return '/app/finance'
+  if (!access) return '/app'
+  for (const row of LANDING) {
+    if (hasAny(access, row.keys)) return row.path
+  }
   return '/app'
 }
 

@@ -10,6 +10,8 @@ import {
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { ConfigService } from '@nestjs/config'
 import { Throttle } from '@nestjs/throttler'
 import type { Request, Response } from 'express'
@@ -398,6 +400,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @RequirePermission('home.view')
   @Post('logout')
   async logout(
     @Req() req: { user: JwtPayloadUser },
@@ -411,6 +414,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @RequirePermission('home.view')
   @Get('me')
   me(@Req() req: { user: JwtPayloadUser }) {
     return this.auth.me(req.user.sub, req.user.sid, req.user.aud, req.user.tenantId)
@@ -419,6 +423,7 @@ export class AuthController {
   /** Memberships of the logged-in merchant (workspace switcher). */
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_APP)
+  @RequirePermission('home.view')
   @Get('workspaces')
   listWorkspaces(@Req() req: { user: JwtPayloadUser }) {
     return this.auth.listWorkspaces(req.user.sub, req.user.tenantId)
@@ -428,6 +433,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('switch-workspace')
   switchWorkspace(
     @Body() dto: SwitchWorkspaceDto,
@@ -452,6 +458,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('workspaces')
   createWorkspace(
     @Body() dto: CreateWorkspaceDto,
@@ -475,6 +482,7 @@ export class AuthController {
   /** Statut TOTP (préparé — pas encore obligatoire au login). */
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @OwnerOnly('platform totp')
   @Get('admin/totp/status')
   totpStatus(@Req() req: { user: JwtPayloadUser }) {
     return this.totp.status(req.user.sub)
@@ -482,6 +490,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @OwnerOnly('platform totp')
   @Post('admin/totp/setup')
   totpSetup(@Req() req: { user: JwtPayloadUser }) {
     return this.totp.beginSetup(req.user.sub)
@@ -489,6 +498,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @OwnerOnly('platform totp')
   @Post('admin/totp/enable')
   totpEnable(@Req() req: { user: JwtPayloadUser }, @Body() dto: TotpEnableDto) {
     return this.totp.enable(req.user.sub, dto.code)
@@ -496,6 +506,7 @@ export class AuthController {
 
   @UseGuards(JwtAuthGuard)
   @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @OwnerOnly('platform totp')
   @Post('admin/totp/verify')
   async totpVerify(@Req() req: { user: JwtPayloadUser }, @Body() dto: TotpVerifyDto) {
     const ok = await this.totp.verifyForUser(req.user.sub, dto.code)

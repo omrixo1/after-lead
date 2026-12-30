@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Dialog } from '@/components/ui/dialog'
 import {
@@ -86,10 +86,10 @@ function statusLabelKey(status: OrderStatusApi): MessageKey {
 }
 
 export function SettingsStockRulesPage() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
   const stageLabel = useStageLabel()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.inventory')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
   const [rules, setRules] = useState<StockRuleView[]>([])

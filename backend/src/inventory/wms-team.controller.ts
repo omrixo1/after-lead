@@ -50,14 +50,14 @@ export class WmsTeamController {
     }
   }
 
-  @RequirePermission('wms.team.view', 'wms.all_warehouses')
+  @RequirePermission('analytics.warehouse', 'warehouse.all_warehouses')
   @Get('board')
   @TenantRoles(...WMS_OPS)
   async board(@Req() req: AuthedRequest, @Query() q: TeamQuery) {
     return this.team.board(await this.scope(req, q.warehouseId), q)
   }
 
-  @RequirePermission('wms.team.view', 'wms.all_warehouses')
+  @RequirePermission('analytics.warehouse', 'warehouse.all_warehouses')
   @Get('handout')
   @TenantRoles(...WMS_OPS)
   async handout(@Req() req: AuthedRequest, @Query() q: TeamQuery) {
@@ -65,7 +65,7 @@ export class WmsTeamController {
   }
 
   /** Analytique › Préparation — KPIs, series, packers, products (one round-trip). */
-  @RequirePermission('wms.team.view', 'wms.all_warehouses')
+  @RequirePermission('analytics.warehouse', 'warehouse.all_warehouses')
   @Get('prep')
   @TenantRoles(...WMS_OPS)
   async prep(@Req() req: AuthedRequest, @Query() q: TeamQuery & { variantId?: string }) {
@@ -73,21 +73,21 @@ export class WmsTeamController {
   }
 
   /** Analytique › Entrepôt — pick/pack KPIs + daily series (one round-trip). */
-  @RequirePermission('wms.team.view', 'wms.all_warehouses')
+  @RequirePermission('analytics.warehouse', 'warehouse.all_warehouses')
   @Get('fulfillment')
   @TenantRoles(...WMS_OPS)
   async fulfillment(@Req() req: AuthedRequest, @Query() q: TeamQuery) {
     return this.team.fulfillment(await this.scope(req, q.warehouseId), q)
   }
 
-  @RequirePermission('wms.team.view', 'wms.all_warehouses')
+  @RequirePermission('analytics.warehouse', 'warehouse.all_warehouses')
   @Get('workers/:userId')
   @TenantRoles(...WMS_OPS)
   async worker(@Req() req: AuthedRequest, @Param('userId') userId: string, @Query() q: TeamQuery) {
     return this.team.worker(await this.scope(req, q.warehouseId), userId, q)
   }
 
-  @RequirePermission('wms.pick', 'wms.pack', 'wms.view')
+  @RequirePermission('warehouse.prep.pick', 'warehouse.prep.pack', 'warehouse.locations.view', 'warehouse.prep.view')
   @Get('me')
   @TenantRoles(...WMS_OPS)
   async mine(@Req() req: AuthedRequest) {

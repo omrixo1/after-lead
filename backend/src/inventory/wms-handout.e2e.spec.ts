@@ -149,7 +149,7 @@ describe('Dotations + colis prêts', () => {
       data: {
         tenantId,
         name: 'Préparateurs',
-        permissions: ['wms.view', 'wms.pack'],
+        permissions: ['warehouse.prep.view', 'warehouse.prep.pack'],
         members: { create: [{ userId: workerId }] },
       },
     })

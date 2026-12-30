@@ -21,7 +21,7 @@ import {
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
-import { MANAGERS } from '@/pages/settings/confirmation/confirmation-shared'
+import { hasUiPermission } from '@/auth/access'
 
 export type ConfirmationLoadOpts = {
   /** Boutiques (priorité / routage). */
@@ -44,8 +44,8 @@ export type ConfirmationLoadOpts = {
  */
 export function useConfirmationSettings(opts: ConfirmationLoadOpts = {}) {
   const { t } = useI18n()
-  const { token, user } = useAuth()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const { token } = useAuth()
+  const canManage = hasUiPermission('settings.confirmation')
   const dirtyCtx = useSettingsDirty()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 

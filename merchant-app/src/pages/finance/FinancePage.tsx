@@ -143,30 +143,40 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
       : String(overviewQ.error)
     : null
   const payrollVisible = Boolean(settingsQ.data?.payrollVisibleToAdmins)
-  const role = user?.membershipRole
-  const payrollAllowed = !settingsQ.data || role === 'OWNER' || (role === 'TENANT_ADMIN' && payrollVisible)
+  const payrollAllowed = can('finance.payroll')
   const [adminsPayrollOverride, setAdminsPayroll] = useState<boolean | null>(null)
   const adminsPayroll = adminsPayrollOverride ?? payrollVisible
 
   const isOwner = user?.membershipRole === 'OWNER'
   const canManage = can('finance.manage')
 
-  const sections = useMemo(
-    () => FINANCE_SECTIONS.filter((tab) => !('payroll' in tab && tab.payroll) || payrollAllowed),
-    [payrollAllowed],
-  )
+  const sections = useMemo(() => {
+    const keyFor = (path: string) => {
+      if (path === 'vue-ensemble') return 'finance.overview'
+      if (path === 'encaissements') return 'finance.remittances'
+      if (path === 'depenses') return 'finance.expenses'
+      if (path === 'salaires') return 'finance.payroll'
+      if (path === 'fournisseurs-a-payer' || path === 'achats') return 'finance.payables'
+      if (path === 'rapports') return 'finance.reports'
+      return 'finance.overview'
+    }
+    return FINANCE_SECTIONS.filter((tab) => {
+      if ('payroll' in tab && tab.payroll) return payrollAllowed
+      return can(keyFor(tab.path))
+    })
+  }, [payrollAllowed, can])
 
-  if (!can('finance.view') && user?.membershipRole !== 'OWNER' && user?.membershipRole !== 'TENANT_ADMIN') {
+  if (!can('finance.overview') && !can('finance.remittances') && !can('finance.expenses') && !can('finance.payroll') && !can('finance.payables') && !can('finance.reports')) {
     return <Navigate to="/app" replace />
   }
   if (path === 'achats') {
     return <Navigate to="/app/finance?tab=fournisseurs-a-payer" replace />
   }
   if (!FINANCE_SECTIONS.some((tab) => tab.path === path)) {
-    return <Navigate to="/app/finance?tab=vue-ensemble" replace />
+    return <Navigate to={`/app/finance?tab=${sections[0]?.path ?? 'vue-ensemble'}`} replace />
   }
-  if (path === 'salaires' && !payrollAllowed) {
-    return <Navigate to="/app/finance?tab=vue-ensemble" replace />
+  if (!sections.some((tab) => tab.path === path)) {
+    return <Navigate to={`/app/finance?tab=${sections[0]?.path ?? 'vue-ensemble'}`} replace />
   }
 
   // Canonical URL is /app/finance?tab= — keep path-based deep links working via redirect.

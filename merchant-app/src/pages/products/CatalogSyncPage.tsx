@@ -3,7 +3,7 @@ import { SearchResults } from '@/components/ui/search-results'
 import { useVariantSearch } from '@/lib/use-variant-search'
 import { Link2, Plus, RefreshCw } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { notifyCatalogSynced } from '@/lib/catalog-events'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -47,8 +47,8 @@ type ShipperItem = { id: string; name: string | null; externalSku: string | null
 
 export function CatalogSyncPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
-  const canManage = canManageApps(user)
+  const { token } = useAuth()
+  const canManage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useProductsToast()
   const [data, setData] = useState<CatalogSyncOverview | null>(null)
   const [loading, setLoading] = useState(true)

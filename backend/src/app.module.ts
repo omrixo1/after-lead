@@ -7,6 +7,7 @@ import { ConfigModule } from '@nestjs/config'
 import { ThrottlerModule } from '@nestjs/throttler'
 
 import { DbTrafficMiddleware } from './common/db-traffic.middleware'
+import { CostStripInterceptor } from './common/cost-strip.interceptor'
 import { RequestTimingInterceptor } from './common/request-timing.interceptor'
 
 /** Charger `backend/.env` même si `process.cwd()` est la racine monorepo (ex. `nest start` depuis `ERP/`). */
@@ -98,6 +99,10 @@ import { GeoModule } from './geo/geo.module'
     {
       provide: APP_INTERCEPTOR,
       useClass: RequestTimingInterceptor,
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: CostStripInterceptor,
     },
     {
       provide: APP_GUARD,

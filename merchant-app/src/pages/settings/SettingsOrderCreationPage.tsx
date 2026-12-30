@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
@@ -34,10 +34,10 @@ const OFFER_DEFAULT_SIZES = [2, 3, 4, 5] as const
 
 export function SettingsOrderCreationPage() {
   const qc = useQueryClient()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
   const stageLabel = useStageLabel()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.workflow')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
   const [stages, setStages] = useState<WorkflowStage[]>([])

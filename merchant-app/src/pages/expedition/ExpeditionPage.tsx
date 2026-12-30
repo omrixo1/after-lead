@@ -216,9 +216,9 @@ export function ExpeditionPage() {
   const [opsBoutiqueId, setOpsBoutiqueId] = useState<string | null>(null)
   const { can, loaded: accessLoaded } = useMyAccess(token)
   const inventoryQ = useInventorySettingsQuery(token, scope)
-  const canStation = can('delivery.manage') || can('orders.manage') || can('wms.pack')
-  const canToday = can('manifests.view') || can('delivery.manage') || can('orders.manage')
-  const canHandOver = can('manifests.manage')
+  const canStation = can('shipping.scan') || can('orders.edit') || can('warehouse.prep.pack')
+  const canToday = can('shipping.view') || can('shipping.scan') || can('orders.edit')
+  const canHandOver = can('shipping.handover')
   const highlightManifestId = searchParams.get('manifest')
 
   const printedKey = useMemo(

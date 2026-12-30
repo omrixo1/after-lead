@@ -12,6 +12,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { FileFieldsInterceptor } from '@nestjs/platform-express'
 import { Throttle } from '@nestjs/throttler'
 import {
@@ -97,6 +98,7 @@ export class PlatformBugReportsController {
 
   /** Staff After Lead peut aussi signaler depuis la console. */
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @OwnerOnly('platform console')
   @Post()
   @UseInterceptors(
     FileFieldsInterceptor(
@@ -143,6 +145,7 @@ export class PlatformBugReportsController {
     })
   }
 
+  @OwnerOnly('platform console')
   @Get()
   list(
     @Query('status') status?: string,
@@ -170,11 +173,13 @@ export class PlatformBugReportsController {
     })
   }
 
+  @OwnerOnly('platform console')
   @Get(':idOrRef')
   get(@Param('idOrRef') idOrRef: string) {
     return this.bugReports.getByIdOrRef(idOrRef)
   }
 
+  @OwnerOnly('platform console')
   @Patch(':idOrRef')
   update(
     @Param('idOrRef') idOrRef: string,
@@ -189,6 +194,7 @@ export class PlatformBugReportsController {
     return this.bugReports.updateStatus(idOrRef, body, req.user.sub, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Post(':idOrRef/notes')
   addNote(
     @Param('idOrRef') idOrRef: string,

@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { History, PackagePlus } from 'lucide-react'
 import { Button, PageHeader, SegmentedControl, SkeletonBar, skeletonRootClass, toast } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { freeReceptionLines } from '@/lib/free-reception'
@@ -21,7 +21,7 @@ type ReceiveMode = 'po' | 'libre'
 /** Réception › Réceptionner — « Depuis un bon de commande » or « Réception libre » (product + qty, no PO). */
 export function ReceptionReceivePanel() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { can } = useMyAccess(token)
   const scope = useQueryScope()
   const settingsQ = useInventorySettingsQuery(token, scope)
@@ -29,7 +29,7 @@ export function ReceptionReceivePanel() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
 
-  const isManager = canManageApps(user)
+  const isManager = hasUiPermission('warehouse.reception.view')
   const canPo = can('procurement.view') || isManager
   const canFree = isManager || can('inventory.adjust')
   const mode: ReceiveMode = !canPo || params.get('mode') === 'libre' ? 'libre' : 'po'

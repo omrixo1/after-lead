@@ -33,25 +33,25 @@ export class ShipperController {
     private readonly prisma: PrismaService,
   ) {}
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('test')
   test(@Body() body: { apiKey: string }) {
     return this.shipper.testKey(body.apiKey ?? '')
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('connect')
   async connect(@Body() body: { apiKey: string }, @Req() req: Authed) {
     return this.shipper.connect({ tenantId: await this.tenants.resolveTenantId(req.user), apiKey: body.apiKey ?? '' })
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('disconnect')
   async disconnect(@Req() req: Authed) {
     return this.shipper.disconnect(await this.tenants.resolveTenantId(req.user))
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('account')
   async account(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -88,13 +88,13 @@ export class ShipperController {
     }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Patch('settings')
   async settings(@Req() req: Authed, @Body() body: PatchShipperSettingsDto) {
     return this.shipper.updateSettings(await this.tenants.resolveTenantId(req.user), body)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('sync')
   async sync(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -112,7 +112,7 @@ export class ShipperController {
   }
 
   /** Settings table: each After Lead variant and whether it is linked to a product created on Shipper. */
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('product-links')
   async productLinkTable(
     @Req() req: Authed,
@@ -128,14 +128,14 @@ export class ShipperController {
   }
 
   /** The Shipper catalog (as of the last sync) for the manual-link dropdown. */
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('product-links/options')
   async productLinkOptions(@Req() req: Authed) {
     return this.productLinks.options(await this.tenants.resolveTenantId(req.user))
   }
 
   /** Manual link (exception to the SKU match); mappingId null removes the link. */
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('product-links/:variantId')
   async setProductLink(
     @Req() req: Authed,
@@ -145,13 +145,13 @@ export class ShipperController {
     return this.productLinks.link(await this.tenants.resolveTenantId(req.user), variantId, body.mappingId ?? null)
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('divisions')
   async divisions(@Req() req: Authed) {
     return this.shipper.divisions(await this.tenants.resolveTenantId(req.user))
   }
 
-  @RequirePermission('delivery.view', 'products.view')
+  @RequirePermission('shipping.view', 'settings.shipping', 'products.view')
   @Get('unmapped')
   async unmapped(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -166,7 +166,7 @@ export class ShipperController {
     return { items }
   }
 
-  @RequirePermission('delivery.manage', 'products.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'products.edit', 'products.kits')
   @Post('unmapped/:id/link')
   async link(@Req() req: Authed, @Param('id') id: string, @Body() body: { variantId: string }) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
@@ -182,7 +182,7 @@ export class ShipperController {
     return { ok: true }
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.transmit', 'orders.edit')
   @Post('orders/send')
   async send(
     @Req() req: Authed,
@@ -201,7 +201,7 @@ export class ShipperController {
     return { ...result, skipped }
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.cancel')
   @Post('orders/:id/cancel')
   async cancel(@Req() req: Authed, @Param('id') id: string) {
     return this.shipper.cancel({

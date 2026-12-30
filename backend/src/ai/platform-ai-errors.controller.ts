@@ -1,4 +1,5 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { PlatformRole } from '@prisma/client'
 import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator'
 import { Type } from 'class-transformer'
@@ -38,6 +39,7 @@ class ListAiErrorsQuery {
 export class PlatformAiErrorsController {
   constructor(private readonly errors: AiErrorLogService) {}
 
+  @OwnerOnly('platform console')
   @Get()
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   list(@Query() query: ListAiErrorsQuery) {

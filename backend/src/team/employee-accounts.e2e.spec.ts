@@ -308,7 +308,7 @@ describe('Ajouter un employé (comptes, connexion téléphone, mot de passe)', (
 
   it('a Préparation manager without the users permission can only add password-less preparateurs', async () => {
     const prepTeam = await prisma.workTeam.create({
-      data: { tenantId, name: 'Prépa', permissions: ['wms.handouts.manage'] },
+      data: { tenantId, name: 'Prépa', permissions: ['warehouse.ready.view', 'warehouse.ready.plan', 'warehouse.ready.close', 'warehouse.ready.undo'] },
     })
     const manager = await create({ fullName: 'Prépa Lead', phone: ph(13), teamIds: [prepTeam.id], mustChangePassword: false })
     expect(manager.status).toBe(201)

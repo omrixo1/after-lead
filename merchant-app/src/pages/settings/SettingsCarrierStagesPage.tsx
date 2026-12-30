@@ -4,7 +4,7 @@ import { Truck } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { fetchCarrierAccounts } from '@/lib/shipping-api'
@@ -22,10 +22,10 @@ import { SettingsPageSkeleton, SettingsReadonlyBanner, SettingsSection } from '@
  * Aucun compte connecté : état vide neutre, renvoi vers les intégrations.
  */
 export function SettingsCarrierStagesPage() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.workflow')
   const [accounts, setAccounts] = useState<CarrierMappingAccount[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

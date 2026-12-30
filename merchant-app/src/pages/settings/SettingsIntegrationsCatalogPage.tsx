@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Bell, BookOpen, Check, Search, Settings2, X } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button, IconButton } from '@/components/ui/button'
 import { ModalBody, ModalHeader } from '@/components/ui/dialog'
@@ -52,11 +52,11 @@ function readNotified(): Record<string, boolean> {
 
 export function SettingsIntegrationsCatalogPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const manage = canManageApps(user)
+  const manage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const catalogQ = useIntegrationsCatalogQuery(token, scope)
   const statesQ = useConnectionStatesQuery(token, scope)

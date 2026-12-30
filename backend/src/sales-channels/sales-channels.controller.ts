@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -30,12 +31,14 @@ export class SalesChannelsController {
 
   // ── Boutiques ────────────────────────────────────────────────────────────
 
+  @RequirePermission('settings.brands')
   @Get('boutiques')
   @TenantRoles(...MANAGERS)
   async boutiques(@Req() req: AuthedRequest) {
     return this.channels.listBoutiques(await this.tenantContext.resolveTenantId(req.user))
   }
 
+  @RequirePermission('settings.brands')
   @Post('boutiques')
   @TenantRoles(...MANAGERS)
   async createBoutique(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
@@ -43,6 +46,7 @@ export class SalesChannelsController {
     return this.channels.createBoutique(tenantId, body as never)
   }
 
+  @RequirePermission('settings.brands')
   @Patch('boutiques/:id')
   @TenantRoles(...MANAGERS)
   async updateBoutique(
@@ -54,6 +58,7 @@ export class SalesChannelsController {
     return this.channels.updateBoutique(tenantId, id, body as never)
   }
 
+  @RequirePermission('settings.brands')
   @Post('boutiques/:id/default')
   @TenantRoles(...MANAGERS)
   async defaultBoutique(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -61,6 +66,7 @@ export class SalesChannelsController {
     return this.channels.setDefaultBoutique(tenantId, id)
   }
 
+  @RequirePermission('settings.brands_delete')
   @Delete('boutiques/:id')
   @TenantRoles(...MANAGERS)
   async deleteBoutique(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -70,6 +76,7 @@ export class SalesChannelsController {
 
   // ── Canaux de vente ──────────────────────────────────────────────────────
 
+  @RequirePermission('settings.brands')
   @Get('channels')
   @TenantRoles(...MANAGERS)
   async channelsList(@Req() req: AuthedRequest, @Query('archived') archived?: string) {
@@ -77,6 +84,7 @@ export class SalesChannelsController {
     return this.channels.listChannels(tenantId, { archivedOnly: archived === 'only' })
   }
 
+  @RequirePermission('settings.brands')
   @Post('channels')
   @TenantRoles(...MANAGERS)
   async createChannel(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
@@ -84,6 +92,7 @@ export class SalesChannelsController {
     return this.channels.createChannel(tenantId, body as never)
   }
 
+  @RequirePermission('settings.brands')
   @Patch('channels/:id')
   @TenantRoles(...MANAGERS)
   async updateChannel(
@@ -96,6 +105,7 @@ export class SalesChannelsController {
   }
 
   /** Preview (`dryRun: true`) or run « Séparer en boutique dédiée » for a multi-channel boutique. */
+  @RequirePermission('settings.brands')
   @Post('channels/:id/separate')
   @TenantRoles(...MANAGERS)
   async separateChannel(
@@ -110,6 +120,7 @@ export class SalesChannelsController {
     })
   }
 
+  @RequirePermission('settings.brands')
   @Post('channels/:id/default')
   @TenantRoles(...MANAGERS)
   async defaultChannel(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -117,6 +128,7 @@ export class SalesChannelsController {
     return this.channels.setDefaultChannel(tenantId, id)
   }
 
+  @RequirePermission('settings.brands')
   @Delete('channels/:id')
   @TenantRoles(...MANAGERS)
   async deleteChannel(
@@ -131,6 +143,7 @@ export class SalesChannelsController {
     })
   }
 
+  @RequirePermission('settings.brands')
   @Post('channels/:id/restore')
   @TenantRoles(...MANAGERS)
   async restoreChannel(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -141,6 +154,7 @@ export class SalesChannelsController {
     })
   }
 
+  @RequirePermission('settings.brands')
   @Get('channels/:id/overview')
   @TenantRoles(...MANAGERS)
   async channelOverview(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -150,6 +164,7 @@ export class SalesChannelsController {
 
   // ── Options (filtres + création manuelle) ────────────────────────────────
 
+  @RequirePermission('settings.brands')
   @Get('options')
   @TenantRoles(...ALL)
   async options(@Req() req: AuthedRequest) {

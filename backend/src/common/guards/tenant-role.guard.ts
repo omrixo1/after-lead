@@ -10,6 +10,8 @@ import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
+import { OWNER_ONLY_KEY } from '../decorators/owner-only.decorator'
+import { REQUIRE_PERMISSION_KEY } from '../decorators/require-permission.decorator'
 import { TENANT_ROLES_KEY } from '../decorators/tenant-roles.decorator'
 import { TenantContextService } from '../tenant/tenant-context.service'
 
@@ -26,6 +28,17 @@ export class TenantRoleGuard implements CanActivate {
       context.getClass(),
     ])
     if (isPublic) return true
+
+    const required = this.reflector.getAllAndOverride<string[] | undefined>(
+      REQUIRE_PERMISSION_KEY,
+      [context.getHandler(), context.getClass()],
+    )
+    const ownerOnly = this.reflector.getAllAndOverride<string | undefined>(OWNER_ONLY_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ])
+    // Team keys are the authority once a handler is stamped.
+    if (required?.length || ownerOnly) return true
 
     const roles = this.reflector.getAllAndOverride<MembershipRole[] | undefined>(
       TENANT_ROLES_KEY,

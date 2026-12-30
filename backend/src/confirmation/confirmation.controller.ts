@@ -109,7 +109,7 @@ export class ConfirmationController {
     req.on('error', cleanup)
   }
 
-  @RequirePermission('supervision.view')
+  @RequirePermission('confirmation.supervise')
   @Get('supervisor/stream')
   @TenantRoles(...ALL)
   async supervisorStream(@Req() req: AuthedRequest, @Res() res: Response) {
@@ -210,7 +210,7 @@ export class ConfirmationController {
     return this.confirmation.releaseLocks(tenantId, req.user.sub)
   }
 
-  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'supervision.view')
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'confirmation.supervise')
   @Get('stats')
   async stats(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -218,7 +218,7 @@ export class ConfirmationController {
   }
 
   /** Sidebar badge: due now / scheduled later / blocked for this agent. */
-  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'supervision.view')
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'confirmation.supervise')
   @Get('nav-badge')
   async navBadge(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -335,7 +335,7 @@ export class ConfirmationController {
   }
 
   /** Tous les rappels programmés (à venir + en retard) — supervision uniquement. */
-  @RequirePermission('confirmation.view', 'supervision.view')
+  @RequirePermission('confirmation.view', 'confirmation.supervise')
   @Get('scheduled-callbacks')
   @TenantRoles(...ALL)
   async scheduledCallbacks(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
@@ -424,7 +424,7 @@ export class ConfirmationController {
   }
 
   /** Lecture OK pour agents (allowAgentFilters, slaHours…). */
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -432,7 +432,7 @@ export class ConfirmationController {
   }
 
   /** Patch réservé OWNER / TENANT_ADMIN (priorisation, poids…). */
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Patch('settings')
   async patchSettings(
     @Req() req: AuthedRequest,
@@ -449,7 +449,7 @@ export class ConfirmationController {
   }
 
   /** Scores + tiers agents (Supervision, Utilisateurs). */
-  @RequirePermission('supervision.view', 'confirmation.settings')
+  @RequirePermission('confirmation.supervise', 'settings.confirmation')
   @Get('agent-scores')
   @TenantRoles(...ALL)
   async listAgentScores(@Req() req: AuthedRequest) {
@@ -459,7 +459,7 @@ export class ConfirmationController {
   }
 
   /** Recalcul immédiat des scores (sinon chaque nuit vers 03:15). */
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Post('agent-scores/recompute')
   @TenantRoles(...MANAGERS)
   async recomputeAgentScores(@Req() req: AuthedRequest) {
@@ -469,7 +469,7 @@ export class ConfirmationController {
   }
 
   /** Épinglage manuel du tier d'un agent (null = revenir au calculé). */
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Patch('agent-scores/:userId/pin')
   @TenantRoles(...MANAGERS)
   async pinAgentTier(
@@ -483,7 +483,7 @@ export class ConfirmationController {
     return this.agentScores.setPinnedTier(tenantId, userId, tier)
   }
 
-  @RequirePermission('supervision.view')
+  @RequirePermission('confirmation.supervise')
   @Get('assignment/supervision')
   @TenantRoles(...ALL)
   async assignmentSupervision(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
@@ -519,7 +519,7 @@ export class ConfirmationController {
     }
   }
 
-  @RequirePermission('supervision.view', 'orders.assign')
+  @RequirePermission('confirmation.supervise', 'orders.assign')
   @Get('unreachable')
   @TenantRoles(...ALL)
   async unreachable(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
@@ -531,7 +531,7 @@ export class ConfirmationController {
     return this.confirmation.listUnreachable(tenantId, boutiqueIds)
   }
 
-  @RequirePermission('confirmation.view', 'supervision.view')
+  @RequirePermission('confirmation.view', 'confirmation.supervise')
   @Get('orders/:id/attempts')
   async attempts(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -546,7 +546,7 @@ export class ConfirmationController {
     return this.confirmation.savePrefs(tenantId, req.user.sub, body)
   }
 
-  @RequirePermission('confirmation.act', 'orders.manage')
+  @RequirePermission('confirmation.act', 'orders.edit')
   @Post('order/:id/upsell-offer-proposed')
   async markUpsellOfferProposed(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -554,7 +554,7 @@ export class ConfirmationController {
     return this.confirmation.markUpsellOfferProposed(tenantId, req.user.sub, id)
   }
 
-  @RequirePermission('confirmation.act', 'orders.manage')
+  @RequirePermission('confirmation.act', 'orders.edit')
   @Patch('order/:id')
   async patchOrder(
     @Req() req: AuthedRequest,
@@ -597,7 +597,7 @@ export class ConfirmationController {
     return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never, req.user.membershipRole)
   }
 
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Patch('members/:membershipId/daily-goal')
   @TenantRoles(...ALL)
   async setGoal(
@@ -611,7 +611,7 @@ export class ConfirmationController {
 
   // ─── Supervision ─────────────────────────────────────────────
 
-  @RequirePermission('supervision.view')
+  @RequirePermission('confirmation.supervise')
   @Get('supervisor/board')
   @TenantRoles(...ALL)
   async supervisorBoard(
@@ -637,7 +637,7 @@ export class ConfirmationController {
     })
   }
 
-  @RequirePermission('supervision.view')
+  @RequirePermission('confirmation.supervise')
   @Get('supervisor/agents/:userId')
   @TenantRoles(...ALL)
   async supervisorAgent(
@@ -655,7 +655,7 @@ export class ConfirmationController {
     return this.supervisor.agentDetail(tenantId, userId, boutiqueIds, { from, to })
   }
 
-  @RequirePermission('supervision.view')
+  @RequirePermission('confirmation.supervise')
   @Post('supervisor/release/:orderId')
   @TenantRoles(...ALL)
   async supervisorRelease(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
@@ -664,7 +664,7 @@ export class ConfirmationController {
     return this.supervisor.releaseLock(tenantId, orderId)
   }
 
-  @RequirePermission('supervision.view')
+  @RequirePermission('confirmation.supervise')
   @Post('supervisor/force-presence')
   @TenantRoles(...ALL)
   async supervisorForcePresence(
@@ -675,7 +675,7 @@ export class ConfirmationController {
     return this.supervisor.forcePresence(tenantId, body.userId, body.status, body.pauseReason)
   }
 
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Get('dispatch-rules')
   @TenantRoles(...ALL)
   async listRules(@Req() req: AuthedRequest) {
@@ -683,7 +683,7 @@ export class ConfirmationController {
     return this.supervisor.listRules(tenantId)
   }
 
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Post('dispatch-rules')
   @TenantRoles(...ALL)
   async upsertRule(
@@ -704,7 +704,7 @@ export class ConfirmationController {
     return this.supervisor.upsertRule(tenantId, body)
   }
 
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Delete('dispatch-rules/:id')
   @TenantRoles(...ALL)
   async deleteRule(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -712,7 +712,7 @@ export class ConfirmationController {
     return this.supervisor.deleteRule(tenantId, id)
   }
 
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Get('teams')
   @TenantRoles(...ALL)
   async listTeams(@Req() req: AuthedRequest) {
@@ -720,7 +720,7 @@ export class ConfirmationController {
     return this.supervisor.listTeams(tenantId)
   }
 
-  @RequirePermission('confirmation.settings')
+  @RequirePermission('settings.confirmation')
   @Post('teams')
   @TenantRoles(...ALL)
   async upsertTeam(

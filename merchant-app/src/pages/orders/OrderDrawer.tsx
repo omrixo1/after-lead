@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { canChangeCarrier, CUSTOMER_SHIPPING_FEE_MAX, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
+import { CUSTOMER_SHIPPING_FEE_MAX, lineDiscountAmount, lineGross, linePackBannerLabel, linePackDisplay } from '@afterlead/shared'
 import { AnimatedTabs, toast } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import {
@@ -21,7 +21,6 @@ import {
   X,
 } from 'lucide-react'
 
-import type { MembershipRole } from '@/auth/types'
 import { useAuth } from '@/auth/auth-context'
 import { dt } from '@/components/data-table'
 import { ConfirmationAddressCard } from '@/components/address/ConfirmationAddressCard'
@@ -69,6 +68,7 @@ import { offerChoices } from '@/pages/orders/LineOfferControl'
 import { OrderLineSummary } from '@/pages/orders/OrderLineSummary'
 import {
   getOrderActions,
+  orderAccessFromCan,
   notesEditable,
   openManifestIdOf,
   showStockIndicators,
@@ -192,7 +192,6 @@ type Props = {
   detailLoading?: boolean
   statusLabel: string
   statusTone: SoftTone
-  role: MembershipRole | null | undefined
   drawerNotes: string
   drawerInternalNote: string
   onNotesChange: (v: string) => void
@@ -373,7 +372,6 @@ export function OrderDrawer({
   detailLoading,
   statusLabel,
   statusTone: tone,
-  role,
   drawerNotes,
   drawerInternalNote,
   onNotesChange,
@@ -397,9 +395,9 @@ export function OrderDrawer({
 }: Props) {
   const { t, locale } = useI18n()
   const stageLabel = useStageLabel()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { can } = useMyAccess(token)
-  const carrierEditable = canChangeCarrier(user?.membershipRole)
+  const carrierEditable = can('orders.change_carrier')
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
   const narrow = useBelow900()
@@ -481,13 +479,13 @@ export function OrderDrawer({
         ),
         blockReasons: order.blockReasons ?? detail?.blockReasons ?? [],
         blockVariantId: order.blockVariantId ?? detail?.blockVariantId ?? null,
-        canPickTemplate: can('wms.handouts.manage'),
-        canShelfRelease: can('wms.handouts.manage') || can('inventory.adjust'),
-        canShippingUnblock: can('delivery.manage') || can('orders.manage'),
+        canPickTemplate: can('warehouse.ready.plan'),
+        canShelfRelease: can('warehouse.ready.plan') || can('inventory.adjust'),
+        canShippingUnblock: can('shipping.scan') || can('orders.edit'),
       },
-      role,
+      orderAccessFromCan(can),
     )
-  }, [order, detail, role, packStation, reservationMode, can])
+  }, [order, detail, packStation, reservationMode, can])
 
   const footerActions = useMemo(
     () =>

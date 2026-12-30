@@ -22,7 +22,7 @@ export function SettingsPresencePage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
   const { can: canPerm } = useMyAccess(token)
-  const manage = canManageTeam(user) || canPerm('users.manage')
+  const manage = canManageTeam(user) || canPerm('settings.users')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [enabled, setEnabled] = useState(false)
   const [idleMinutes, setIdleMinutes] = useState(15)

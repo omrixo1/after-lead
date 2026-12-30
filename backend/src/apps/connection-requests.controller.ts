@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -26,12 +27,14 @@ export class ConnectionRequestsController {
     private readonly tenantContext: TenantContextService,
   ) {}
 
+  @RequirePermission('settings.brands')
   @Get('connection-states')
   async connectionStates(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.requests.catalogStates(tenantId)
   }
 
+  @RequirePermission('settings.brands')
   @Get('notifications')
   async listNotifications(@Req() req: AuthedRequest) {
     const [items, unread] = await Promise.all([
@@ -41,11 +44,13 @@ export class ConnectionRequestsController {
     return { items, unread }
   }
 
+  @RequirePermission('settings.brands')
   @Post('notifications/:id/read')
   markRead(@Req() req: AuthedRequest, @Param('id') id: string) {
     return this.notifications.markRead(req.user.sub, id)
   }
 
+  @RequirePermission('settings.brands')
   @Get(':provider/request')
   async getRequest(@Req() req: AuthedRequest, @Param('provider') provider: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -54,6 +59,7 @@ export class ConnectionRequestsController {
 
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post(':provider/request')
   async createRequest(
     @Req() req: AuthedRequest,
@@ -79,6 +85,7 @@ export class ConnectionRequestsController {
 
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Delete(':provider/request')
   async cancelRequest(@Req() req: AuthedRequest, @Param('provider') provider: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

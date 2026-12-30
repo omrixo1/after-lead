@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -72,7 +72,7 @@ export function useInventorySettingsForm() {
   const { t } = useI18n()
   const qc = useQueryClient()
   const scope = useQueryScope()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.inventory')
   const dirtyCtx = useSettingsDirty()
   const toastApi = useSettingsToast()
   const { showSuccess, showError } = toastApi

@@ -17,6 +17,7 @@ import {
   UseGuards,
   forwardRef,
 } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -65,16 +66,19 @@ export class AppsController {
     private readonly salesChannels?: SalesChannelsService,
   ) {}
 
+  @RequirePermission('home.view')
   @Get('catalog')
   catalog() {
     return this.registry.catalog()
   }
 
+  @RequirePermission('home.view')
   @Get('catalog/:provider')
   catalogOne(@Param('provider') provider: string) {
     return this.registry.get(provider).catalogMeta()
   }
 
+  @RequirePermission('home.view')
   @Get('connections')
   async listConnections(@Req() req: AuthedRequest, @Query('provider') provider?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -82,6 +86,7 @@ export class AppsController {
   }
 
   /** Catalogue Réglages → Intégrations (registre + compteurs du tenant). */
+  @RequirePermission('settings.brands')
   @Get('integrations/catalog')
   async integrationsCatalog(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -89,6 +94,7 @@ export class AppsController {
   }
 
   /** Tous les comptes connectés, tous providers confondus. */
+  @RequirePermission('home.view')
   @Get('integrations/connections')
   async integrationsConnections(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -98,6 +104,7 @@ export class AppsController {
   /** Usage d’une connexion (explique un éventuel blocage de suppression). */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Get('connections/:id/usage')
   async connectionUsage(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -112,6 +119,7 @@ export class AppsController {
    */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Get('connections/:id/health')
   async connectionHealth(@Req() req: AuthedRequest, @Param('id') id: string, @Query('live') live?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -129,6 +137,7 @@ export class AppsController {
    */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post('connections/:id/webhooks/migrate')
   async migrateWebhooks(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -144,6 +153,7 @@ export class AppsController {
   /** Réessaie l’enregistrement des webhooks Shopify (marchand Intégrations). */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post('connections/:id/webhooks/reregister')
   async reregisterWebhooks(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -163,6 +173,7 @@ export class AppsController {
   /** Test réel : tente une synchronisation et renvoie l’état résultant. */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post('connections/:id/test')
   async testConnection(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -194,6 +205,7 @@ export class AppsController {
 
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post(':provider/connect')
   async connect(
     @Req() req: AuthedRequest,
@@ -238,6 +250,7 @@ export class AppsController {
 
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post('connections/:id/sync')
   async syncNow(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -257,6 +270,7 @@ export class AppsController {
    */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Post('connections/:id/reauthorize')
   async reauthorize(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -276,6 +290,7 @@ export class AppsController {
 
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Delete('connections/:id')
   async disconnect(
     @Req() req: AuthedRequest,
@@ -303,6 +318,7 @@ export class AppsController {
   }
 
   /** URLs / scopes à coller dans le Shopify Dev Dashboard (lecture). */
+  @RequirePermission('settings.brands')
   @Get('shopify/setup-meta')
   shopifySetupMeta() {
     const api = this.publicApi.getBaseUrl()
@@ -334,6 +350,7 @@ export class AppsController {
 
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)
+  @RequirePermission('settings.brands')
   @Get('connections/:id/install-url')
   async installUrl(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -380,6 +397,7 @@ export class AppsController {
     return res.redirect(result.authorizeUrl)
   }
 
+  @RequirePermission('settings.brands')
   @Get('shopify/status')
   async shopifyStatus(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

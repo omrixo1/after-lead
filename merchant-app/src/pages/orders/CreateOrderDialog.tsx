@@ -3,7 +3,6 @@ import { type ComputedOffer } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 import { ClipboardList } from 'lucide-react'
 
-import { useAuth } from '@/auth/auth-context'
 import { AddressFields } from '@/components/address/AddressFields'
 import { Checkbox } from '@/components/ui/checkbox'
 import { addressIssues, EMPTY_ADDRESS, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
@@ -66,10 +65,9 @@ export function CreateOrderDialog({
   onCreated: () => void
 }) {
   const { t } = useI18n()
-  const { user } = useAuth()
   const { can } = useMyAccess(token)
   const canInternalRelease = can('internal_release.create')
-  const canSpecial = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const canSpecial = can('orders.edit')
   const scope = useQueryScope()
   const [storeId, setStoreId] = useState('')
   const [name, setName] = useState('')

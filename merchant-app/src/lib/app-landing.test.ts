@@ -15,7 +15,7 @@ function access(permissions: string[], extra?: Partial<MyAccess>): MyAccess {
   }
 }
 
-const financeOnly = access(['finance.view'])
+const financeOnly = access(['finance.overview'])
 
 describe('appLandingPath', () => {
   it('lands on the first page the team permissions allow', () => {
@@ -29,7 +29,7 @@ describe('appLandingPath', () => {
       appLandingPath({ platformRole: null, membershipRole: 'AGENT' }, access(['confirmation.view'])),
     ).toBe('/app/orders/confirmation')
     expect(
-      appLandingPath({ platformRole: null, membershipRole: 'PREPARATEUR' }, access(['wms.pack', 'inventory.view'])),
+      appLandingPath({ platformRole: null, membershipRole: 'PREPARATEUR' }, access(['warehouse.prep.pack', 'inventory.view'])),
     ).toBe('/app/wms/preparation')
   })
 

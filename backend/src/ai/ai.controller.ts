@@ -11,6 +11,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole, Prisma } from '@prisma/client'
 import type { Request, Response } from 'express'
 import {
@@ -124,6 +125,7 @@ export class AiController {
   ) {}
 
   /** Statut IA public (features + accès utilisateur). */
+  @RequirePermission('ai.use')
   @Get('status')
   @TenantRoles(...ALL)
   async getStatus(@Req() req: AuthedRequest) {
@@ -147,6 +149,7 @@ export class AiController {
   }
 
   /** Config tenant Assistant IA (OWNER / ADMIN). */
+  @RequirePermission('settings.ai')
   @Get('access-config')
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   async getAccessConfig(@Req() req: AuthedRequest) {
@@ -203,6 +206,7 @@ export class AiController {
     }
   }
 
+  @RequirePermission('settings.ai')
   @Patch('access-config')
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   async updateAccessConfig(
@@ -221,6 +225,7 @@ export class AiController {
     return { config }
   }
 
+  @RequirePermission('ai.use')
   @Get('quota')
   @TenantRoles(...ALL)
   async getQuota(@Req() req: AuthedRequest) {
@@ -230,6 +235,7 @@ export class AiController {
   }
 
   /** Usage quotidien de l’équipe — OWNER / TENANT_ADMIN (lecture seule). */
+  @RequirePermission('settings.ai')
   @Get('team-usage')
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN)
   async teamUsage(@Req() req: AuthedRequest) {
@@ -237,6 +243,7 @@ export class AiController {
     return this.quota.teamUsage(tenantId)
   }
 
+  @RequirePermission('ai.use')
   @Get('conversations')
   @TenantRoles(...ALL)
   async listConversations(@Req() req: AuthedRequest) {
@@ -245,6 +252,7 @@ export class AiController {
     return this.conversations.list(tenantId, req.user.sub)
   }
 
+  @RequirePermission('ai.use')
   @Post('conversations')
   @TenantRoles(...ALL)
   async createConversation(@Req() req: AuthedRequest) {
@@ -253,6 +261,7 @@ export class AiController {
     return this.conversations.create(tenantId, req.user.sub)
   }
 
+  @RequirePermission('ai.use')
   @Get('conversations/:id')
   @TenantRoles(...ALL)
   async getConversation(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -280,6 +289,7 @@ export class AiController {
     }
   }
 
+  @RequirePermission('ai.use')
   @Patch('conversations/:id')
   @TenantRoles(...ALL)
   async rename(
@@ -292,6 +302,7 @@ export class AiController {
     return this.conversations.rename(tenantId, req.user.sub, id, body.title)
   }
 
+  @RequirePermission('ai.use')
   @Delete('conversations/:id')
   @TenantRoles(...ALL)
   async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -300,6 +311,7 @@ export class AiController {
     return this.conversations.remove(tenantId, req.user.sub, id)
   }
 
+  @RequirePermission('ai.use')
   @Patch('messages/:id/feedback')
   @TenantRoles(...ALL)
   async feedback(
@@ -322,6 +334,7 @@ export class AiController {
   }
 
   /** Mentions @ : commandes, produits, clients, transporteurs, agents. */
+  @RequirePermission('ai.use')
   @Get('mentions')
   @TenantRoles(...ALL)
   async mentions(
@@ -471,6 +484,7 @@ export class AiController {
     return { items: items.slice(0, 20) }
   }
 
+  @RequirePermission('ai.use')
   @Post('chat')
   @TenantRoles(...ALL)
   async chat(

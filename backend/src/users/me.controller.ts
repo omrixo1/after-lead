@@ -12,6 +12,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 
 import { Throttle } from '@nestjs/throttler'
 
@@ -59,11 +61,13 @@ function metaOf(req: MeReq) {
 export class MeController {
   constructor(private readonly users: UsersService) {}
 
+  @RequirePermission('home.view')
   @Get('me/preferences')
   getPreferences(@Req() req: { user: JwtPayloadUser }) {
     return this.users.getPreferences(req.user.sub, req.user.tenantId)
   }
 
+  @RequirePermission('home.view')
   @Patch('me/preferences')
   patchPreferences(
     @Req() req: { user: JwtPayloadUser },
@@ -73,12 +77,14 @@ export class MeController {
   }
 
   /** Apparence par défaut de l’espace de travail (lecture : tout membre). */
+  @RequirePermission('home.view')
   @Get('me/workspace-appearance')
   getWorkspaceAppearance(@Req() req: { user: JwtPayloadUser }) {
     return this.users.getWorkspaceAppearance(req.user.tenantId)
   }
 
   /** Apparence par défaut de l’équipe (OWNER / TENANT_ADMIN). */
+  @RequirePermission('home.view')
   @Patch('me/workspace-appearance')
   @HttpCode(HttpStatus.OK)
   patchWorkspaceAppearance(
@@ -93,12 +99,14 @@ export class MeController {
   }
 
   /** Modules de la sidebar principale (lecture : tout membre). */
+  @RequirePermission('home.view')
   @Get('me/sidebar-modules')
   getSidebarModules(@Req() req: { user: JwtPayloadUser }) {
     return this.users.getSidebarModules(req.user.tenantId)
   }
 
   /** Modules de la sidebar (OWNER / TENANT_ADMIN). */
+  @RequirePermission('home.view')
   @Patch('me/sidebar-modules')
   @HttpCode(HttpStatus.OK)
   patchSidebarModules(
@@ -112,6 +120,7 @@ export class MeController {
     )
   }
 
+  @RequirePermission('home.view')
   @Patch('me/password')
   @HttpCode(HttpStatus.OK)
   patchPassword(
@@ -121,12 +130,14 @@ export class MeController {
     return this.users.updateOwnPassword(req.user.sub, dto)
   }
 
+  @RequirePermission('home.view')
   @Patch('me/email')
   @HttpCode(HttpStatus.OK)
   patchEmail(@Req() req: { user: JwtPayloadUser }, @Body() dto: UpdateEmailDto) {
     return this.users.updateOwnEmail(req.user.sub, dto)
   }
 
+  @RequirePermission('home.view')
   @Patch('me/profile')
   @HttpCode(HttpStatus.OK)
   patchProfile(@Req() req: { user: JwtPayloadUser }, @Body() dto: UpdateProfileDto) {
@@ -135,17 +146,20 @@ export class MeController {
 
   /* ------------------------- Mon compte ------------------------- */
 
+  @RequirePermission('home.view')
   @Get('me/account')
   getAccount(@Req() req: MeReq) {
     return this.users.getAccount(req.user.sub, req.user.tenantId)
   }
 
+  @RequirePermission('home.view')
   @Patch('me/account/profile')
   @HttpCode(HttpStatus.OK)
   updateAccountProfile(@Req() req: MeReq, @Body() dto: UpdateAccountProfileDto) {
     return this.users.updateAccountProfile(req.user.sub, dto, metaOf(req))
   }
 
+  @RequirePermission('home.view')
   @Patch('me/account/avatar')
   @HttpCode(HttpStatus.OK)
   updateAvatar(@Req() req: MeReq, @Body() dto: UpdateAvatarDto) {
@@ -153,6 +167,7 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/account/email/request')
   @HttpCode(HttpStatus.OK)
   requestEmailChange(@Req() req: MeReq, @Body() dto: RequestEmailChangeDto) {
@@ -168,6 +183,7 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/account/password')
   @HttpCode(HttpStatus.OK)
   changePassword(@Req() req: MeReq, @Body() dto: ChangePasswordDto) {
@@ -176,12 +192,14 @@ export class MeController {
 
   /* -------------------------- Sécurité --------------------------- */
 
+  @RequirePermission('home.view')
   @Get('me/security/totp')
   totpStatus(@Req() req: MeReq) {
     return this.users.totpStatus(req.user.sub)
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/security/totp/begin')
   @HttpCode(HttpStatus.OK)
   beginTotp(@Req() req: MeReq) {
@@ -189,6 +207,7 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/security/totp/enable')
   @HttpCode(HttpStatus.OK)
   enableTotp(@Req() req: MeReq, @Body() dto: TotpCodeDto) {
@@ -196,6 +215,7 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/security/totp/disable')
   @HttpCode(HttpStatus.OK)
   disableTotp(@Req() req: MeReq, @Body() dto: TotpDisableDto) {
@@ -203,22 +223,26 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/security/totp/backup-codes')
   @HttpCode(HttpStatus.OK)
   regenerateBackupCodes(@Req() req: MeReq, @Body() dto: TotpCodeDto) {
     return this.users.regenerateTotpBackupCodes(req.user.sub, dto.code)
   }
 
+  @RequirePermission('home.view')
   @Get('me/security/login-history')
   loginHistory(@Req() req: MeReq) {
     return this.users.getLoginHistory(req.user.sub)
   }
 
+  @RequirePermission('home.view')
   @Get('me/security/workspace')
   workspaceSecurity(@Req() req: MeReq) {
     return this.users.getWorkspaceSecurity(req.user.tenantId)
   }
 
+  @OwnerOnly('workspace security')
   @Patch('me/security/workspace')
   @HttpCode(HttpStatus.OK)
   updateWorkspaceSecurity(@Req() req: MeReq, @Body() dto: UpdateWorkspaceSecurityDto) {
@@ -229,6 +253,7 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @RequirePermission('home.view')
   @Post('me/workspace/leave')
   @HttpCode(HttpStatus.OK)
   leaveWorkspace(@Req() req: MeReq) {
@@ -236,6 +261,7 @@ export class MeController {
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @OwnerOnly('workspace security')
   @Post('me/workspace/transfer-ownership')
   @HttpCode(HttpStatus.OK)
   transferOwnership(@Req() req: MeReq, @Body() dto: TransferOwnershipDto) {
@@ -249,28 +275,33 @@ export class MeController {
 
   /* ------------------------ Notifications ------------------------ */
 
+  @RequirePermission('home.view')
   @Get('me/notification-preferences')
   notificationPreferences(@Req() req: MeReq) {
     return this.users.getNotificationPreferences(req.user.sub)
   }
 
+  @RequirePermission('home.view')
   @Patch('me/notification-preferences')
   @HttpCode(HttpStatus.OK)
   updateNotificationPreferences(@Req() req: MeReq, @Body() dto: UpdateNotificationsDto) {
     return this.users.updateNotificationPreferences(req.user.sub, dto.notifications)
   }
 
+  @RequirePermission('home.view')
   @Get('me/sessions')
   listSessions(@Req() req: { user: JwtPayloadUser }) {
     return this.users.listSessions(req.user.sub, req.user.sid)
   }
 
+  @RequirePermission('home.view')
   @Delete('me/sessions/others')
   @HttpCode(HttpStatus.NO_CONTENT)
   async revokeOtherSessions(@Req() req: { user: JwtPayloadUser }) {
     await this.users.revokeOtherSessions(req.user.sub, req.user.sid)
   }
 
+  @RequirePermission('home.view')
   @Delete('me/sessions/:sessionId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async revokeSession(

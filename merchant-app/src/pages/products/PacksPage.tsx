@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { MoreHorizontal, Plus } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { hasUiPermission } from '@/auth/access'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import {
@@ -36,6 +37,7 @@ type KitsSubTab = 'defined' | 'todo'
 export function PacksPage() {
   const { token } = useAuth()
   const { t } = useI18n()
+  const canSeeCosts = hasUiPermission('analytics.view_costs')
   const { warehouseId } = useWmsWarehouse()
   const [subTab, setSubTab] = useState<KitsSubTab>(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('kits') === 'todo'
@@ -199,25 +201,29 @@ export function PacksPage() {
         sortValue: (r) => r.prepackFree,
         cell: (r) => r.prepackFree,
       },
-      {
-        id: 'margin',
-        header: t('packs.col.margin'),
-        align: 'end',
-        sortValue: (r) => r.marginHint ?? Number.NEGATIVE_INFINITY,
-        cell: (r) =>
-          r.marginHint == null ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span className="cursor-help text-neutral-400">—</span>
-              </TooltipTrigger>
-              <TooltipContent>
-                {t('packs.marginMissingCost', { name: r.marginMissingCost || '—' })}
-              </TooltipContent>
-            </Tooltip>
-          ) : (
-            formatMoney(r.marginHint)
-          ),
-      },
+      ...(canSeeCosts
+        ? [
+            {
+              id: 'margin',
+              header: t('packs.col.margin'),
+              align: 'end' as const,
+              sortValue: (r: PackRow) => r.marginHint ?? Number.NEGATIVE_INFINITY,
+              cell: (r: PackRow) =>
+                r.marginHint == null ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="cursor-help text-neutral-400">—</span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t('packs.marginMissingCost', { name: r.marginMissingCost || '—' })}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : (
+                  formatMoney(r.marginHint)
+                ),
+            },
+          ]
+        : []),
       {
         id: 'status',
         header: t('packs.col.status'),
@@ -234,7 +240,7 @@ export function PacksPage() {
         ),
       },
     ],
-    [t],
+    [t, canSeeCosts],
   )
 
   const candidateColumns = useMemo<Array<DataTableColumn<KitCandidate>>>(

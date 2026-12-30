@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
@@ -12,12 +12,12 @@ import { useQueryScope } from '@/lib/use-query-scope'
 
 export function WmsDisabledPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const canEnable = canManageApps(user)
+  const canEnable = hasUiPermission('settings.inventory')
 
   return (
     <div className="grid h-full place-items-center p-6">

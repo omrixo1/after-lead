@@ -93,6 +93,7 @@ export class MobileController {
     return this.config.getConfig({ appVersion, tenantId })
   }
 
+  @RequirePermission('home.view')
   @Get('app/config/me')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -141,6 +142,7 @@ export class MobileController {
     return this.authMobile.refresh(parsed.data)
   }
 
+  @RequirePermission('home.view')
   @Post('auth/pin')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -150,6 +152,7 @@ export class MobileController {
     return this.authMobile.setPin(req.user.sub, parsed.data.pin)
   }
 
+  @RequirePermission('home.view')
   @Delete('auth/pin')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -157,6 +160,7 @@ export class MobileController {
     return this.authMobile.clearPin(req.user.sub)
   }
 
+  @RequirePermission('home.view')
   @Get('auth/devices')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -164,6 +168,7 @@ export class MobileController {
     return this.authMobile.listDevices(req.user.sub)
   }
 
+  @RequirePermission('home.view')
   @Delete('auth/devices/:sessionId')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -171,6 +176,7 @@ export class MobileController {
     return this.authMobile.revokeDevice(req.user.sub, sessionId)
   }
 
+  @RequirePermission('settings.users')
   @Delete('staff/:userId/devices/:sessionId')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -191,6 +197,7 @@ export class MobileController {
 
   /* ----------------------------- Scan ------------------------------- */
 
+  @RequirePermission('warehouse.prep.view', 'warehouse.locations.view', 'shipping.scan')
   @Post('scan/resolve')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -228,6 +235,7 @@ export class MobileController {
 
   /* --------------------------- Offline sync ------------------------- */
 
+  @RequirePermission('warehouse.prep.view', 'warehouse.locations.view', 'shipping.scan')
   @Post('sync/mutations')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -262,6 +270,7 @@ export class MobileController {
     })
   }
 
+  @RequirePermission('warehouse.prep.view', 'warehouse.locations.view', 'shipping.scan')
   @Get('sync/tasks')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -289,7 +298,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async layoutLive(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertWarehouse(req, tenantId, warehouseId)
@@ -301,7 +310,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async layoutOccupancy(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertWarehouse(req, tenantId, warehouseId)
@@ -313,7 +322,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async layoutSearch(
     @Req() req: AuthedRequest,
     @Param('warehouseId') warehouseId: string,
@@ -329,7 +338,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async layoutBin(
     @Req() req: AuthedRequest,
     @Param('warehouseId') warehouseId: string,
@@ -347,7 +356,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async structureTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertWarehouse(req, tenantId, warehouseId)
@@ -359,7 +368,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async structureLocations(
     @Req() req: AuthedRequest,
     @Param('warehouseId') warehouseId: string,
@@ -378,7 +387,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async structureLocation(
     @Req() req: AuthedRequest,
     @Param('warehouseId') warehouseId: string,
@@ -394,7 +403,7 @@ export class MobileController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...STAFF)
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   async putawaySuggestion(
     @Req() req: AuthedRequest,
     @Param('warehouseId') warehouseId: string,
@@ -408,6 +417,7 @@ export class MobileController {
 
   /* ------------------------------ Push ------------------------------ */
 
+  @RequirePermission('home.view')
   @Post('push/register')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -422,6 +432,7 @@ export class MobileController {
     })
   }
 
+  @RequirePermission('home.view')
   @Delete('push/register')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)

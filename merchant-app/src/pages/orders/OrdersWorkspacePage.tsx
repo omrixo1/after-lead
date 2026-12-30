@@ -31,7 +31,7 @@ export function OrdersWorkspacePage() {
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const headerRef = useRef<HTMLElement | null>(null)
-  const canSupervise = can('supervision.view')
+  const canSupervise = can('confirmation.supervise')
   const wantSupervision = params.get('tab') === 'supervision'
 
   useStickyStack({ rootRef: scrollRef, headerRef })

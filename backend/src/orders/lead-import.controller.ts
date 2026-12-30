@@ -32,7 +32,7 @@ export class LeadImportController {
     private readonly stores: StoreAccessService,
   ) {}
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Post('preview')
   async preview(@Req() req: AuthedRequest, @Body() body: { rows?: LeadImportRowInput[] }) {
     this.leads.assertManager(req.user.membershipRole)
@@ -40,7 +40,7 @@ export class LeadImportController {
     return this.leads.preview(tenantId, body?.rows ?? [])
   }
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Post()
   async start(@Req() req: AuthedRequest, @Body() body: LeadImportStartBody) {
     this.leads.assertManager(req.user.membershipRole)
@@ -48,7 +48,7 @@ export class LeadImportController {
     return this.leads.start(tenantId, req.user.sub, body)
   }
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Get()
   async list(@Req() req: AuthedRequest) {
     this.leads.assertManager(req.user.membershipRole)
@@ -56,7 +56,7 @@ export class LeadImportController {
     return this.leads.listBatches(tenantId, { userId: req.user.sub, role: req.user.membershipRole })
   }
 
-  @RequirePermission('orders.manage', 'analytics.view')
+  @RequirePermission('orders.import_leads', 'analytics.orders')
   @Get('report')
   async report(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -65,7 +65,7 @@ export class LeadImportController {
     return this.leads.report(tenantId, boutiqueIds)
   }
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Get(':id')
   async get(@Req() req: AuthedRequest, @Param('id') id: string) {
     this.leads.assertManager(req.user.membershipRole)
@@ -73,7 +73,7 @@ export class LeadImportController {
     return this.leads.getBatch(tenantId, id, { userId: req.user.sub, role: req.user.membershipRole })
   }
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Post(':id/retry')
   async retry(@Req() req: AuthedRequest, @Param('id') id: string) {
     this.leads.assertManager(req.user.membershipRole)
@@ -81,14 +81,14 @@ export class LeadImportController {
     return this.leads.retryErrors(tenantId, req.user.sub, id)
   }
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Post(':id/cancel')
   async cancel(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.leads.cancelUntouched(tenantId, req.user.sub, id, req.user.membershipRole)
   }
 
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.import_leads')
   @Post(':id/restore')
   async restore(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

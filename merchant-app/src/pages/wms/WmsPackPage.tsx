@@ -39,7 +39,7 @@ export function WmsPackPage() {
   const [inputOrder, setInputOrder] = useState(orderIdParam)
   const [scan, setScan] = useState('')
   const { access, can } = useMyAccess(token)
-  const canManualConfirm = Boolean(access?.isAdmin || can('wms.pack.manual_confirm'))
+  const canManualConfirm = Boolean(access?.isAdmin || can('warehouse.prep.manual_confirm'))
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
   const { warehouseId, loading: whLoading } = useWmsWarehouse()

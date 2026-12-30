@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { publishAccessSnapshot } from '@/auth/access'
 import { AuthContext, type AuthContextValue } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
 import {
@@ -144,6 +145,10 @@ function mount(
     pendingStores: opts.pendingStores ?? [],
     restricted,
   }
+  publishAccessSnapshot({
+    isAdmin: role === 'OWNER',
+    permissions: role === 'OWNER' ? [] : ['home.view'],
+  })
   fetchChannelOptionsMock.mockResolvedValue(channelOptions)
   qc.setQueryData(queryKeys.config.channels(scope), channelOptions)
   qc.setQueryData(userPreferencesQueryKey, defaultPrefs(selectedBoutiqueId))
@@ -229,6 +234,7 @@ afterEach(() => {
   act(() => root.unmount())
   host.remove()
   clearWorkspaceSwitching()
+  publishAccessSnapshot(null)
 })
 
 describe('AccountSwitcher', () => {

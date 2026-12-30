@@ -107,6 +107,8 @@ if (sharedChanged) {
 if (backendChanged || sharedChanged) {
   console.log('verify:quick — tsc --noEmit (api)')
   run('npx', ['tsc', '--noEmit', '-p', 'tsconfig.verify.json'], { cwd: join(ROOT, 'backend') })
+  console.log('verify:quick — handler permission lint')
+  run('node', ['backend/scripts/scan-handler-permissions.mjs', '--fail'])
 } else {
   console.log('verify:quick — backend tsc skipped')
 }

@@ -54,14 +54,14 @@ export class WmsStructureController {
     return this.tenantContext.resolveTenantId(req.user)
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/structure/settings')
   @TenantRoles(...WMS_OPS)
   async getSettings(@Req() req: AuthedRequest) {
     return { namingRule: await this.structure.getNamingRule(await this.tenant(req)) }
   }
 
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Put('wms/structure/settings')
   @TenantRoles(...MANAGERS)
   async putSettings(@Req() req: AuthedRequest, @Body() body: { namingRule: string }) {
@@ -69,7 +69,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/structure')
   @TenantRoles(...WMS_OPS)
   async get(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -77,7 +77,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/zones')
   @TenantRoles(...MANAGERS)
   async createZone(
@@ -89,7 +89,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Patch('wms/warehouses/:warehouseId/structure/zones/:areaId')
   @TenantRoles(...MANAGERS)
   async renameZone(
@@ -102,7 +102,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/racks/preview')
   @TenantRoles(...MANAGERS)
   async previewRacks(
@@ -114,7 +114,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/racks')
   @TenantRoles(...MANAGERS)
   async createRacks(
@@ -126,7 +126,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/levels')
   @TenantRoles(...MANAGERS)
   async addLevel(
@@ -138,7 +138,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/bins')
   @TenantRoles(...MANAGERS)
   async addBins(
@@ -150,7 +150,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/aisles/rename')
   @TenantRoles(...MANAGERS)
   async renameAisle(
@@ -162,7 +162,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Patch('wms/warehouses/:warehouseId/locations/:locationId')
   @TenantRoles(...MANAGERS)
   async renameLocation(
@@ -181,7 +181,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/deactivate/check')
   @TenantRoles(...MANAGERS)
   async checkDeactivate(
@@ -193,7 +193,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/deactivate')
   @TenantRoles(...MANAGERS)
   async deactivate(
@@ -205,7 +205,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/organize/preview')
   @TenantRoles(...MANAGERS)
   async previewOrganize(
@@ -217,7 +217,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/organize')
   @TenantRoles(...MANAGERS)
   async organize(
@@ -229,7 +229,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.layout', 'inventory.adjust')
+  @RequirePermission('warehouse.locations.layout', 'inventory.adjust')
   @Post('wms/warehouses/:warehouseId/structure/unorganized/archive-empty')
   @TenantRoles(...MANAGERS)
   async archiveEmptyUnorganized(
@@ -245,7 +245,7 @@ export class WmsStructureController {
     )
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/locations')
   @TenantRoles(...WMS_OPS)
   async listLocations(
@@ -259,7 +259,7 @@ export class WmsStructureController {
     return this.structure.listLocations(await this.tenant(req), warehouseId, { areaId, aisle, fill, q })
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/locations/:locationId')
   @TenantRoles(...WMS_OPS)
   async locationDetail(
@@ -271,7 +271,7 @@ export class WmsStructureController {
   }
 
   @RequireWmsLocations()
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/putaway-suggestion')
   @TenantRoles(...WMS_OPS)
   async putawaySuggestion(

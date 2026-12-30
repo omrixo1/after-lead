@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, toast, useConfirm } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
-import { canManageTeam } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { Banner } from '@/components/ui/banner'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -13,12 +13,12 @@ import { useQueryScope } from '@/lib/use-query-scope'
 /** Owner / admin: orders still on « Mes propres livreurs » after Intigo was connected. */
 export function PassToIntigoBanner() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
   const qc = useQueryClient()
   const confirm = useConfirm()
   const [busy, setBusy] = useState(false)
-  const allowed = canManageTeam(user)
+  const allowed = hasUiPermission('shipping.transmit') || hasUiPermission('orders.change_carrier')
 
   const pendingQ = useQuery({
     queryKey: scope ? queryKeys.orders.ownCouriersBeforeIntigo(scope) : ['orders', 'ownCouriersBeforeIntigo', 'off'],

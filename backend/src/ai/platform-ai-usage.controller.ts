@@ -1,4 +1,5 @@
 import { Controller, Get, UseGuards } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { PlatformRole } from '@prisma/client'
 
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
@@ -13,6 +14,7 @@ import { PlatformAiUsageService } from './platform-ai-usage.service'
 export class PlatformAiUsageController {
   constructor(private readonly usage: PlatformAiUsageService) {}
 
+  @OwnerOnly('platform console')
   @Get()
   @PlatformRoles(PlatformRole.SUPER_ADMIN, PlatformRole.PLATFORM_ADMIN)
   summary() {

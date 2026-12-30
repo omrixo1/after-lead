@@ -128,7 +128,7 @@ export function AnalyticsHubPage({
   const { token } = useAuth()
   const scope = useQueryScope()
   const { loaded, can } = useMyAccess(token)
-  const canReports = can('analytics.view')
+  const canReports = can('analytics.overview')
   const urlFilters = useAnalyticsUrlFilters()
   const filters = filtersProp ?? urlFilters.filters
   const [salesMode, setSalesMode] = useState<SalesMode>('orders')

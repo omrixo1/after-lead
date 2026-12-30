@@ -13,10 +13,9 @@ import { useMyAccess } from '@/lib/use-my-access'
 
 /** Managers (owner / admin) with the structure or adjust permission. */
 export function useCanEditStructure() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { access, can } = useMyAccess(token)
-  const manager = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
-  return Boolean(manager && (!access || access.isAdmin || can('wms.layout') || can('inventory.adjust')))
+  return Boolean(!access || access.isAdmin || can('warehouse.locations.layout') || can('inventory.adjust'))
 }
 
 export { useWmsWarehouse } from '@/lib/use-wms-warehouse'

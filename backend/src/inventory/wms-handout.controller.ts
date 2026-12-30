@@ -42,7 +42,7 @@ const WMS_OPS = [
   MembershipRole.PREPARATEUR,
 ] as const
 
-const MANAGE = 'wms.handouts.manage'
+const MANAGE = 'warehouse.ready.plan'
 
 /** Dotations préparateurs + modèles et stock de colis prêts. */
 @Controller('inventory/wms/handouts')
@@ -100,7 +100,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack', 'wms.pick', 'wms.view')
+  @RequirePermission('warehouse.prep.pack', 'warehouse.prep.pick', 'warehouse.locations.view', 'warehouse.prep.view')
   @TenantRoles(...WMS_OPS)
   @Get('mine')
   async mine(@Req() req: AuthedRequest) {
@@ -113,7 +113,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack', 'wms.pick', 'wms.view', 'inventory.view')
+  @RequirePermission('warehouse.prep.pack', 'warehouse.prep.pick', 'warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @TenantRoles(...WMS_OPS)
   @Get('templates')
   async templates(@Req() req: AuthedRequest, @Query('all') all?: string) {
@@ -125,7 +125,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @TenantRoles(...WMS_OPS)
   @Get('pack-formats')
   async packFormats(@Req() req: AuthedRequest, @Query('variantIds') variantIds?: string) {
@@ -191,7 +191,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack', 'wms.pick', 'wms.labels')
+  @RequirePermission('warehouse.prep.pack', 'warehouse.prep.pick', 'shipping.print', 'warehouse.prep.view')
   @TenantRoles(...WMS_OPS)
   @Post('templates/:id/labels')
   async templateLabels(
@@ -212,7 +212,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.view', 'inventory.view', 'wms.pack')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view', 'warehouse.prep.pack')
   @TenantRoles(...WMS_OPS)
   @Get('prepack/stock')
   async prepackStock(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -224,7 +224,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.view', 'inventory.view', 'wms.pack')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view', 'warehouse.prep.pack')
   @TenantRoles(...WMS_OPS)
   @Get('prepack/waiting')
   async prepackWaiting(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -260,7 +260,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack')
+  @RequirePermission('warehouse.prep.pack')
   @TenantRoles(...WMS_OPS)
   @Post('prepack/labels-removed')
   async labelsRemoved(
@@ -276,7 +276,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission('orders.view', 'orders.view_assigned', 'wms.pack', 'wms.view', MANAGE)
+  @RequirePermission('orders.view', 'orders.view_assigned', 'warehouse.prep.pack', 'warehouse.locations.view', 'warehouse.prep.view')
   @TenantRoles(...WMS_OPS)
   @Get('prepack/orders')
   async prepackForOrders(@Req() req: AuthedRequest, @Query('ids') ids?: string) {
@@ -293,7 +293,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack', 'wms.view')
+  @RequirePermission('warehouse.prep.pack', 'warehouse.locations.view', 'warehouse.prep.view')
   @TenantRoles(...WMS_OPS)
   @Get('packer-stats')
   async packerStats(
@@ -349,7 +349,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.view', 'inventory.view')
+  @RequirePermission('warehouse.locations.view', 'warehouse.prep.view', 'inventory.view')
   @TenantRoles(...WMS_OPS)
   @Get('overdue')
   async overdue(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -432,7 +432,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack', 'wms.pick', 'wms.view')
+  @RequirePermission('warehouse.prep.pack', 'warehouse.prep.pick', 'warehouse.locations.view', 'warehouse.prep.view')
   @TenantRoles(...WMS_OPS)
   @Get(':id')
   async detail(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -470,7 +470,7 @@ export class WmsHandoutController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE, 'wms.pack', 'wms.pick')
+  @RequirePermission('warehouse.prep.pack', 'warehouse.prep.pick')
   @TenantRoles(...WMS_OPS)
   @Post(':id/prepack')
   async declare(

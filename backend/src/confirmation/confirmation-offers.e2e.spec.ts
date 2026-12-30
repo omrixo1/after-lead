@@ -272,7 +272,7 @@ describe('Confirmation quantity offers and line edits', () => {
     // Even with the former « Modifier la quantité librement » permission: quantities are packs only.
     await prisma.workTeam.updateMany({
       where: { tenantId, name: 'Confirmation test' },
-      data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view', 'confirmation.edit_quantity'] },
+      data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view', 'confirmation.edit_lines'] },
     })
     // EasySell-style order: 3 × 29 TND, 12 TND discount (13.7931 %), 7 TND shipping → 82 TND to collect.
     const order = await prisma.order.create({
@@ -886,7 +886,7 @@ describe('Confirmation quantity offers and line edits', () => {
       const order2 = await easySellOrder([waxLine()], 39.92)
       await prisma.workTeam.updateMany({
         where: { tenantId, name: 'Confirmation test' },
-        data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view', 'confirmation.edit_quantity'] },
+        data: { permissions: ['confirmation.view', 'confirmation.act', 'orders.view', 'confirmation.edit_lines'] },
       })
       await lockFor(agentAToken, agentAId, order2.id)
       expect((await patch(order2.id, { lines: [waxLine({ quantity: 4 })] })).status).toBe(400)

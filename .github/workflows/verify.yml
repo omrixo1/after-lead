@@ -60,6 +60,7 @@ jobs:
           npm run check:ui-primitives
           npm run check:typography
           npm run build:api:verify
+          node backend/scripts/scan-handler-permissions.mjs --fail
       - name: Backend tests
         env:
           NODE_OPTIONS: --max-old-space-size=3072

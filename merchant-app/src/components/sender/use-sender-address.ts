@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import {
@@ -9,14 +10,14 @@ import {
 } from '@/lib/sender-address'
 import { useQueryScope } from '@/lib/use-query-scope'
 
-export function isSenderAddressManager(role: string | null | undefined): boolean {
-  return role === 'OWNER' || role === 'TENANT_ADMIN'
+export function isSenderAddressManager(_role?: string | null): boolean {
+  return hasUiPermission('settings.shipping') || hasUiPermission('settings.company')
 }
 
 export function useSenderAddressStatus() {
   const { token, user } = useAuth()
   const scope = useQueryScope()
-  const manager = isSenderAddressManager(user?.membershipRole)
+  const manager = isSenderAddressManager()
   const enabled = Boolean(token && scope && !user?.mustChangePassword)
   const q = useQuery({
     queryKey: senderAddressQueryKey(scope),

@@ -136,14 +136,14 @@ export class ShippingController {
     return partitionByExpectedStatus(this.prisma, tenantId, ids, parseExpectedStatusMap(expectedStatus))
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.settings.getSettings(tenantId)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Patch('settings')
   @TenantRoles(...ALL)
   async patchSettings(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
@@ -152,7 +152,7 @@ export class ShippingController {
   }
 
   /** « Livrer plus tard »: change the delivery day of a held order (null = deliver as soon as possible). Logged. */
-  @RequirePermission('orders.manage', 'confirmation.act')
+  @RequirePermission('orders.edit', 'confirmation.act')
   @Patch('orders/:id/delivery-date')
   async patchDeliveryDate(
     @Req() req: AuthedRequest,
@@ -175,13 +175,13 @@ export class ShippingController {
     )
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('adapters')
   listAdapters() {
     return { adapters: this.accounts.listAdapters() }
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('accounts')
   async listAccounts(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -189,7 +189,7 @@ export class ShippingController {
     return { items: await this.accounts.listEnsured(tenantId) }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Post('accounts')
   @TenantRoles(...ALL)
   async createAccount(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
@@ -203,7 +203,7 @@ export class ShippingController {
     })
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Patch('accounts/:id')
   @TenantRoles(...ALL)
   async updateAccount(
@@ -216,7 +216,7 @@ export class ShippingController {
   }
 
   /** « Tester la connexion » — persists credentialsStatus (ok / refused). */
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Post('accounts/:id/test-connection')
   @TenantRoles(...MANAGERS)
   async testAccountConnection(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -237,7 +237,7 @@ export class ShippingController {
     return { ok: false as const, credentialsStatus: 'untested' as const }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('ensure-internal')
   @TenantRoles(...MANAGERS)
   async ensureInternal(@Req() req: AuthedRequest) {
@@ -246,7 +246,7 @@ export class ShippingController {
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Post('accounts/:id/activate')
   @TenantRoles(...MANAGERS)
   async activateAccount(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -254,7 +254,7 @@ export class ShippingController {
     return this.accounts.activate(tenantId, id, req.user.membershipRole!, req.user.sub)
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('accounts/:id/deactivate-preview')
   @TenantRoles(...MANAGERS)
   async deactivatePreview(@Req() req: AuthedRequest, @Param('id') id: string) {
@@ -262,7 +262,7 @@ export class ShippingController {
     return this.orderCarriers.deactivatePreview(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Post('accounts/:id/deactivate')
   @TenantRoles(...MANAGERS)
   async deactivateAccount(
@@ -274,14 +274,14 @@ export class ShippingController {
     return this.orderCarriers.deactivate(tenantId, id, req.user.membershipRole!, req.user.sub, body ?? {})
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('assignment-rules')
   async listAssignmentRules(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return { items: await this.assignment.list(tenantId) }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('assignment-rules')
   @TenantRoles(...MANAGERS)
   async createAssignmentRule(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
@@ -298,7 +298,7 @@ export class ShippingController {
     })
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Put('assignment-rules/reorder')
   @TenantRoles(...MANAGERS)
   async reorderAssignmentRules(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
@@ -307,7 +307,7 @@ export class ShippingController {
     return { items: await this.assignment.reorder(tenantId, req.user.membershipRole!, ids) }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Patch('assignment-rules/:id')
   @TenantRoles(...MANAGERS)
   async updateAssignmentRule(
@@ -329,7 +329,7 @@ export class ShippingController {
     })
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Delete('assignment-rules/:id')
   @TenantRoles(...MANAGERS)
   @HttpCode(200)
@@ -339,7 +339,7 @@ export class ShippingController {
   }
 
   /** Grille tarifaire d’un compte transporteur / fulfillment / interne. */
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('tariffs')
   async getTariff(
     @Req() req: AuthedRequest,
@@ -356,7 +356,7 @@ export class ShippingController {
     return this.tariffs.getOrCreateView(tenantId, scope)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('tariffs')
   @TenantRoles(...MANAGERS)
   async publishTariff(
@@ -401,7 +401,7 @@ export class ShippingController {
    * Delivery fee to prefill on a manual order: the store's own fee if set, else the tariff of the livreur the order
    * would go to (for its gouvernorat / délégation), else the workspace default.
    */
-  @RequirePermission('delivery.view', 'orders.view')
+  @RequirePermission('shipping.view', 'settings.shipping', 'orders.view')
   @Get('tariffs/default-fee')
   async defaultManualFee(
     @Req() req: AuthedRequest,
@@ -464,7 +464,7 @@ export class ShippingController {
   }
 
   /** Estimés par transporteur pour le gouvernorat d’une commande (helper préparation). */
-  @RequirePermission('delivery.view', 'orders.view')
+  @RequirePermission('shipping.view', 'settings.shipping', 'orders.view')
   @Get('tariffs/estimates')
   async tariffEstimates(
     @Req() req: AuthedRequest,
@@ -491,7 +491,7 @@ export class ShippingController {
     }
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('costs/discrepancies')
   async costDiscrepancies(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -502,7 +502,7 @@ export class ShippingController {
     return { items, suggestions }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Patch('orders/:orderId/costs')
   @TenantRoles(...MANAGERS)
   async patchOrderCosts(
@@ -526,7 +526,7 @@ export class ShippingController {
     )
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('sync')
   async sync(
     @Req() req: AuthedRequest,
@@ -544,7 +544,7 @@ export class ShippingController {
    * Prérequis globaux (entreprise / entrepôt / transporteur) avant un lot
    * « Envoyer en préparation » — à appeler avant de démarrer le batch.
    */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @Get('prepare/prerequisites')
   async preparePrerequisites(
     @Req() req: AuthedRequest,
@@ -562,7 +562,7 @@ export class ShippingController {
    * Confirmées → enqueue prepare/transmission job (returns immediately).
    * Poll GET /shipping/prepare/jobs/:id for progress.
    */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('prepare')
   async prepare(
     @Req() req: AuthedRequest,
@@ -600,21 +600,21 @@ export class ShippingController {
     return { ...job, skipped }
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @Get('prepare/jobs/:id')
   async prepareJob(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.prepareQueue.getJob(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.cancel')
   @Post('prepare/jobs/:id/cancel')
   async cancelPrepareJob(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.prepareQueue.cancel(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.edit')
   @Post('prepare/jobs/:id/retry-failed')
   async retryPrepareJob(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -622,7 +622,7 @@ export class ShippingController {
   }
 
   /** Read-only: real status of the orders of an interrupted prepare request. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('prepare/status')
   async prepareStatus(@Req() req: AuthedRequest, @Body() body: { orderIds: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -631,7 +631,7 @@ export class ShippingController {
   }
 
   /** PDF fusionné : liste de préparation puis étiquettes. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.edit')
   @Post('prepare/pdf')
   async preparePdf(
     @Req() req: AuthedRequest,
@@ -661,7 +661,7 @@ export class ShippingController {
   }
 
   /** Vérifie un scan sans changer le statut. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'orders.edit')
   @Post('scan/verify')
   @HttpCode(200)
   async scanVerify(
@@ -673,7 +673,7 @@ export class ShippingController {
   }
 
   /** Station Retours : vérification du scan, ouverte à « Retours › Gérer ». */
-  @RequirePermission('delivery.manage', 'orders.manage', 'returns.manage')
+  @RequirePermission('shipping.scan', 'orders.edit', 'returns.manage')
   @Post('scan/returns/verify')
   @HttpCode(200)
   async scanReturnsVerify(@Req() req: AuthedRequest, @Body() body: { raw: string }) {
@@ -682,7 +682,7 @@ export class ShippingController {
   }
 
   /** Station Retours : réception uniquement (aucune autre action batch). */
-  @RequirePermission('delivery.manage', 'orders.manage', 'returns.manage')
+  @RequirePermission('shipping.scan', 'orders.edit', 'returns.manage')
   @Post('scan/returns/receive')
   async scanReturnsReceive(
     @Req() req: AuthedRequest,
@@ -702,7 +702,7 @@ export class ShippingController {
    * Actions batch sur lignes OK (idempotent, échecs partiels).
    * mark_ready | reprint | add_to_manifest | receive_return
    */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'orders.edit')
   @Post('scan/batch')
   async scanBatch(
     @Req() req: AuthedRequest,
@@ -766,7 +766,7 @@ export class ShippingController {
   }
 
   /** En préparation → Prêt à expédier (bulk / fallback hors scan). */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('mark-packed')
   async markPacked(
     @Req() req: AuthedRequest,
@@ -779,7 +779,7 @@ export class ShippingController {
     return { ...result, skipped }
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.cancel')
   @Post('cancel/:orderId')
   async cancel(
     @Req() req: AuthedRequest,
@@ -798,7 +798,7 @@ export class ShippingController {
    * Which carrier this order will go to and whether it needs a délégation (read-only, nothing is persisted).
    * Used by the confirmation screen to block « Confirmer » while the délégation is missing.
    */
-  @RequirePermission('confirmation.act', 'delivery.view', 'orders.manage')
+  @RequirePermission('confirmation.act', 'shipping.view', 'settings.shipping', 'orders.change_carrier')
   @Get('orders/:orderId/carrier-preview')
   async orderCarrierPreview(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -824,7 +824,7 @@ export class ShippingController {
    * « à réimprimer »; orders being sent or already sent come back as `skipped`.
    */
   /** Count of orders still on « Mes propres livreurs » after Intigo was connected. Owner / admin. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @TenantRoles(...MANAGERS)
   @Get('orders/own-couriers-before-intigo')
   async ownCouriersBeforeIntigo(@Req() req: AuthedRequest) {
@@ -833,7 +833,7 @@ export class ShippingController {
   }
 
   /** Bulk « Passer sur Intigo » for those orders. Owner / admin. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @TenantRoles(...MANAGERS)
   @Post('orders/pass-to-intigo')
   async passOwnCouriersToIntigo(@Req() req: AuthedRequest) {
@@ -841,7 +841,7 @@ export class ShippingController {
     return this.orderCarriers.passOwnCouriersToIntigo(tenantId, req.user.sub)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.change_carrier')
   @Post('orders/carrier')
   async changeOrdersCarrier(
     @Req() req: AuthedRequest,
@@ -860,7 +860,7 @@ export class ShippingController {
   }
 
   /** Retry Intigo parcel create after a stored error. Print still waits for the NID. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.create')
   @Post('orders/:orderId/intigo-retry')
   async retryIntigoCreate(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -873,7 +873,7 @@ export class ShippingController {
    * Données HTML étiquettes (auth) pour impression same-page.
    * Ou PDF carrier / download.
    */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.create')
   @Post('print-jobs/labels')
   async createLabelsPrintJob(
     @Req() req: AuthedRequest,
@@ -914,7 +914,7 @@ export class ShippingController {
   }
 
   /** Labels as a PDF built on the server (one label per page); opened in a new tab by the client. */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.create')
   @Post('print-jobs/labels-pdf')
   async createLabelsPdf(
     @Req() req: AuthedRequest,
@@ -948,7 +948,7 @@ export class ShippingController {
     return res.send(result.pdf)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.create')
   @Post('print-jobs/picking')
   async createPickingPrintJob(
     @Req() req: AuthedRequest,
@@ -978,7 +978,7 @@ export class ShippingController {
   }
 
   /** Téléchargement PDF (pas d’impression iframe). */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.edit')
   @Post('labels/print')
   async printLabels(
     @Req() req: AuthedRequest,
@@ -1014,7 +1014,7 @@ export class ShippingController {
     return res.send(result.pdf)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.edit')
   @Post('labels/mark-printed')
   async markPrinted(@Req() req: AuthedRequest, @Body() body: { orderIds: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1026,7 +1026,7 @@ export class ShippingController {
    * Body: { html, filename?, pageSize?, marginMm?, orderIds? }
    * Si orderIds fourni → markPrinted après génération réussie.
    */
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.print', 'orders.edit')
   @Post('print-jobs/html-pdf')
   async htmlToPdf(
     @Req() req: AuthedRequest,
@@ -1058,7 +1058,7 @@ export class ShippingController {
     return res.send(pdf)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('picking-list')
   async pickingList(
     @Req() req: AuthedRequest,
@@ -1081,14 +1081,14 @@ export class ShippingController {
     return res.send(pdf)
   }
 
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('manifests')
   async listManifests(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return { items: await this.manifests.list(tenantId, { boutiqueIds: this.opsStoreIds(boutiqueId) }) }
   }
 
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('manifests/unassigned-orders')
   async unmanifestedOrders(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1099,7 +1099,7 @@ export class ShippingController {
     }
   }
 
-  @RequirePermission('manifests.create')
+  @RequirePermission('shipping.handover')
   @Post('manifests')
   async createManifest(
     @Req() req: AuthedRequest,
@@ -1125,7 +1125,7 @@ export class ShippingController {
     return { ...manifest, skipped }
   }
 
-  @RequirePermission('manifests.manage')
+  @RequirePermission('shipping.handover', 'shipping.transmit')
   @Patch('manifests/:id')
   async patchManifest(
     @Req() req: AuthedRequest,
@@ -1136,14 +1136,14 @@ export class ShippingController {
     return this.manifests.patch(tenantId, id, body)
   }
 
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('manifests/:id')
   async getManifest(@Req() req: AuthedRequest, @Param('id') id: string, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.manifests.get(tenantId, id, { boutiqueIds: this.opsStoreIds(boutiqueId) })
   }
 
-  @RequirePermission('manifests.manage')
+  @RequirePermission('shipping.handover', 'shipping.transmit')
   @Post('manifests/:id/items')
   async addManifestItem(
     @Req() req: AuthedRequest,
@@ -1173,7 +1173,7 @@ export class ShippingController {
 
   // ─── Lots (= manifests: one per livreur and per day, created by the sends) ──────────
 
-  @RequirePermission('delivery.view', 'orders.view', 'manifests.view')
+  @RequirePermission('shipping.view')
   @Get('lots')
   async listLots(
     @Req() req: AuthedRequest,
@@ -1191,7 +1191,7 @@ export class ShippingController {
     }
   }
 
-  @RequirePermission('delivery.view', 'orders.view')
+  @RequirePermission('shipping.view', 'settings.shipping', 'orders.view')
   @Get('lots/:id')
   async getLot(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1199,7 +1199,7 @@ export class ShippingController {
   }
 
   /** Paginated parcels of a lot (Expédition scale — never embed parcels in today()). */
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'shipping.transmit', 'orders.view', 'orders.view_assigned')
   @Get('lots/:id/parcels')
   async lotParcels(
     @Req() req: AuthedRequest,
@@ -1221,7 +1221,7 @@ export class ShippingController {
   }
 
   /** The lot's manifest (kept equal to its parcels): print it with the usual manifest print / PDF. */
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Post('lots/:id/bordereau')
   async lotManifest(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1233,7 +1233,7 @@ export class ShippingController {
    * Lots under 200 parcels run synchronously (FE toast). Bigger lots return `{ jobId }` for polling
    * unless `async=0` forces sync. `async=1` always returns a job id.
    */
-  @RequirePermission('manifests.manage')
+  @RequirePermission('shipping.handover', 'shipping.transmit')
   @Post('lots/:id/hand-over')
   async handOverLot(
     @Req() req: AuthedRequest,
@@ -1270,7 +1270,7 @@ export class ShippingController {
   }
 
   /** Poll Expédition scale jobs (handover / manifest PDF). */
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @Get('expedition-jobs/:jobId')
   async expeditionJob(@Req() req: AuthedRequest, @Param('jobId') jobId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1278,7 +1278,7 @@ export class ShippingController {
   }
 
   /** Enqueue async manifest PDF for a lot (page X/Y + COD subtotals in renderer). */
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Post('lots/:id/manifest-pdf')
   async lotManifestPdfJob(
     @Req() req: AuthedRequest,
@@ -1297,7 +1297,7 @@ export class ShippingController {
     }
   }
 
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('expedition-jobs/:jobId/pdf')
   async expeditionJobPdf(@Req() req: AuthedRequest, @Param('jobId') jobId: string, @Res() res: Response) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1308,7 +1308,7 @@ export class ShippingController {
   }
 
   /** Parcels missing at pickup leave the lot: they stay « Prêt à expédier » and join the next lot of their livreur. */
-  @RequirePermission('manifests.manage')
+  @RequirePermission('shipping.handover', 'shipping.transmit')
   @Post('lots/:id/remove')
   async removeFromLot(
     @Req() req: AuthedRequest,
@@ -1319,7 +1319,7 @@ export class ShippingController {
     return this.lotHandover.removeParcels(tenantId, req.user.sub, id, Array.isArray(body.orderIds) ? body.orderIds : [])
   }
 
-  @RequirePermission('manifests.manage')
+  @RequirePermission('shipping.handover', 'shipping.transmit')
   @Post('lots/:id/verify-contents')
   async verifyLotContents(
     @Req() req: AuthedRequest,
@@ -1344,7 +1344,7 @@ export class ShippingController {
     )
   }
 
-  @RequirePermission('manifests.manage')
+  @RequirePermission('shipping.handover', 'shipping.transmit')
   @Post('manifests/:id/validate')
   async validateManifest(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1352,7 +1352,7 @@ export class ShippingController {
   }
 
   /** Payload JSON pour impression HTML (iframe srcdoc) — pas de PDF. */
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('manifests/:id/print-data')
   async manifestPrintData(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1360,7 +1360,7 @@ export class ShippingController {
   }
 
   /** PDF uniquement pour téléchargement. */
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('manifests/:id/pdf')
   async manifestPdf(
     @Req() req: AuthedRequest,
@@ -1377,7 +1377,7 @@ export class ShippingController {
   }
 
   /** The manifests of a send (one per carrier) as one PDF, opened in a tab (inline). */
-  @RequirePermission('manifests.view')
+  @RequirePermission('shipping.view')
   @Get('manifests-pdf')
   async manifestsPdf(@Req() req: AuthedRequest, @Query('ids') ids: string, @Res() res: Response) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -1391,7 +1391,7 @@ export class ShippingController {
   }
 
   /** Filtre chips Prêt à expédier. */
-  @RequirePermission('manifests.view', 'orders.view')
+  @RequirePermission('shipping.view', 'orders.view')
   @Get('ready-filter')
   async readyFilter(
     @Req() req: AuthedRequest,

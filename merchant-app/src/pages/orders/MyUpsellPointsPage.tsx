@@ -110,7 +110,7 @@ function detailToDrawerRow(detail: OrderDetail): OrderDrawerRow {
 }
 
 export function MyUpsellPointsPage() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
   const scope = useQueryScope()
   const stageLabel = useStageLabel()
@@ -369,7 +369,6 @@ export function MyUpsellPointsPage() {
             : ''
         }
         statusTone={drawerOrder ? orderRowStatusTone(drawerOrder) : 'stone'}
-        role={user?.membershipRole}
         drawerNotes={drawerNotes}
         drawerInternalNote={drawerInternalNote}
         onNotesChange={setDrawerNotes}

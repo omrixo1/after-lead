@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { SkeletonBar } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
@@ -24,9 +24,9 @@ function parseMode(value: unknown): Mode {
 
 /** Stock & entrepôts › Vente sans stock. Default NEVER. */
 export function useSellWithoutStockForm() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.inventory')
   const { showSuccess, showError } = useSettingsToast()
   const [mode, setMode] = useState<Mode>('NEVER')
   const [saved, setSaved] = useState<Mode>('NEVER')

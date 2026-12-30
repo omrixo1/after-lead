@@ -6,6 +6,7 @@ import { DEFAULT_COURIER_NOTE_CHIPS, sanitizeCourierNoteChips } from '@afterlead
 import { AsyncBoundary, SkeletonBar } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { hasUiPermission } from '@/auth/access'
 import { SenderAddressDialog } from '@/components/sender/SenderAddressDialog'
 import { useSenderAddressStatus } from '@/components/sender/use-sender-address'
 import { Time24Input } from '@/components/ui/time-24-input'
@@ -48,8 +49,6 @@ import {
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 
-const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
-
 const SCHEDULE_LEAD_DAYS_MAX = 7
 
 const LABEL_FORMATS: Array<{ value: LabelFormat; label: MessageKey }> = [
@@ -83,13 +82,13 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
 
 export function SettingsShippingPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const queryScope = useQueryScope()
   const shippingQ = useShippingSettingsQuery(token, queryScope)
   const inventoryQ = useInventorySettingsQuery(token, queryScope)
   const parcelOnly = inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
   const invalidateConfig = useInvalidateConfig()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const canManage = hasUiPermission('settings.shipping')
   const dirtyCtx = useSettingsDirty()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 

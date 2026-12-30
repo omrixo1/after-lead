@@ -10,7 +10,7 @@ import {
   type RouteObject,
 } from 'react-router-dom'
 
-import { canManageApps, homePathForUser, isPlatformUser } from '@/auth/access'
+import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { HR_MODULE_ENABLED } from '@/lib/hr-features'
 import { AuthProvider } from '@/auth/auth-provider'
@@ -447,7 +447,7 @@ function ParcelAwarePrepRedirect({ classicTab, parcelTo }: { classicTab: string;
 
 function DotationsPageRoute() {
   return (
-    <PermissionGate anyOf={['wms.handouts.manage']}>
+    <PermissionGate anyOf={['warehouse.ready.plan']}>
       <LazyOutlet>
         <WmsDotationsPage />
       </LazyOutlet>
@@ -474,12 +474,10 @@ function FinanceSectionRedirect() {
   return <RedirectToTab to="/app/finance" tab={section} />
 }
 
-/** HR module: feature-flag + managers only (mock or live API). */
+/** HR module: feature-flag + hr.view / hr.payroll. */
 function HrRouteGate({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
   if (!HR_MODULE_ENABLED) return <Navigate to="/app" replace />
-  if (!canManageApps(user)) return <Navigate to={homePathForUser(user)} replace />
-  return <>{children}</>
+  return <PermissionGate anyOf={['hr.view', 'hr.payroll']}>{children}</PermissionGate>
 }
 
 function HrLayout() {
@@ -682,17 +680,21 @@ export const appRoutes: RouteObject[] = [
               {
                 index: true,
                 element: (
-                  <LazyOutlet>
-                    <HomePage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['home.view']}>
+                    <LazyOutlet>
+                      <HomePage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
                 path: 'calendar',
                 element: (
-                  <LazyOutlet>
-                    <CalendarPage />
-                  </LazyOutlet>
+                  <PermissionGate anyOf={['calendar.view']}>
+                    <LazyOutlet>
+                      <CalendarPage />
+                    </LazyOutlet>
+                  </PermissionGate>
                 ),
               },
               {
@@ -706,7 +708,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'orders',
                 element: (
-                  <PermissionGate anyOf={['orders.view', 'supervision.view']}>
+                  <PermissionGate anyOf={['orders.view', 'confirmation.supervise']}>
                     <LazyOutlet>
                       <OrdersWorkspacePage />
                     </LazyOutlet>
@@ -717,7 +719,7 @@ export const appRoutes: RouteObject[] = [
                 path: 'orders/confirmation',
                 // Eager : page agent principale — évite Suspense + chunk au reload.
                 element: (
-                  <PermissionGate anyOf={['confirmation.view']}>
+                  <PermissionGate anyOf={['confirmation.view', 'confirmation.view_assigned']}>
                     <ConfirmationPage />
                   </PermissionGate>
                 ),
@@ -725,7 +727,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'orders/mes-points',
                 element: (
-                  <PermissionGate anyOf={['confirmation.view']}>
+                  <PermissionGate anyOf={['confirmation.points']}>
                     <LazyOutlet>
                       <MyUpsellPointsPage />
                     </LazyOutlet>
@@ -750,7 +752,7 @@ export const appRoutes: RouteObject[] = [
                 // « Expédition »: the day on one screen — counters, scan station, today's manifests.
                 path: 'orders/expedition',
                 element: (
-                  <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
+                  <PermissionGate anyOf={['shipping.view', 'shipping.scan', 'orders.edit']}>
                     <LazyOutlet>
                       <ExpeditionPage />
                     </LazyOutlet>
@@ -760,7 +762,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'orders/expedition/lots/:lotId',
                 element: (
-                  <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
+                  <PermissionGate anyOf={['shipping.view', 'shipping.scan', 'orders.edit']}>
                     <LazyOutlet>
                       <ExpeditionLotParcelsPage />
                     </LazyOutlet>
@@ -770,7 +772,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'orders/expedition/parcels',
                 element: (
-                  <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
+                  <PermissionGate anyOf={['shipping.view', 'shipping.scan', 'orders.edit']}>
                     <LazyOutlet>
                       <ExpeditionLotParcelsPage />
                     </LazyOutlet>
@@ -789,7 +791,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'products/inventory',
                 element: (
-                  <PermissionGate anyOf={['inventory.view', 'wms.counts', 'inventory.adjust']}>
+                  <PermissionGate anyOf={['inventory.view', 'warehouse.counts.view', 'inventory.adjust']}>
                     <LazyOutlet>
                       <StockWorkspacePage />
                     </LazyOutlet>
@@ -868,7 +870,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/map',
                     element: VISUAL_DESIGNER ? (
-                      <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
+                      <PermissionGate anyOf={['inventory.view', 'warehouse.prep.view', 'warehouse.locations.layout']}>
                         <LazyOutlet>
                           <WmsWarehouseRedirect mode="live" />
                         </LazyOutlet>
@@ -880,7 +882,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/layout',
                     element: VISUAL_DESIGNER ? (
-                      <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
+                      <PermissionGate anyOf={['warehouse.locations.layout', 'inventory.adjust']}>
                         <LazyOutlet>
                           <WmsWarehouseRedirect mode="design" />
                         </LazyOutlet>
@@ -893,7 +895,7 @@ export const appRoutes: RouteObject[] = [
                     path: 'wms/preparation',
                     element: (
                       <PermissionGate
-                        anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack', 'wms.handouts.manage']}
+                        anyOf={['inventory.view', 'inventory.adjust', 'warehouse.prep.pick', 'warehouse.prep.pack', 'warehouse.ready.plan']}
                       >
                         <LazyOutlet>
                           <WmsPreparationPage />
@@ -904,7 +906,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/reception',
                     element: (
-                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.putaway', 'procurement.view']}>
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'warehouse.putaway.view', 'procurement.view']}>
                         <LazyOutlet>
                           <WmsReceptionPage />
                         </LazyOutlet>
@@ -954,7 +956,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/colis-prets',
                     element: (
-                      <PermissionGate anyOf={['wms.handouts.manage', 'wms.pack', 'inventory.view', 'inventory.adjust']}>
+                      <PermissionGate anyOf={['warehouse.ready.plan', 'warehouse.prep.pack', 'inventory.view', 'inventory.adjust']}>
                         <LazyOutlet>
                           <WmsReadyBagsPage />
                         </LazyOutlet>
@@ -986,7 +988,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/locations',
                     element: (
-                      <PermissionGate anyOf={['inventory.view', 'wms.view']}>
+                      <PermissionGate anyOf={['inventory.view', 'warehouse.prep.view']}>
                         {VISUAL_DESIGNER ? (
                           <LazyOutlet>
                             <WmsLocationsPage />
@@ -1002,7 +1004,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'wms/warehouses/:warehouseId/layout',
                     element: WarehouseLayoutPage ? (
-                      <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
+                      <PermissionGate anyOf={['inventory.view', 'warehouse.prep.view', 'warehouse.locations.layout']}>
                         <LazyOutlet>
                           <WarehouseLayoutPage />
                         </LazyOutlet>
@@ -1064,7 +1066,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'analytics',
                 element: (
-                  <PermissionGate anyOf={['analytics.view', 'finance.view', 'wms.team.view', 'wms.all_warehouses']}>
+                  <PermissionGate anyOf={['analytics.overview', 'finance.overview', 'analytics.warehouse', 'warehouse.all_warehouses']}>
                     <LazyOutlet>
                       <AnalyticsWorkspacePage />
                     </LazyOutlet>
@@ -1090,7 +1092,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'finance',
                 element: (
-                  <PermissionGate anyOf={['finance.view']}>
+                  <PermissionGate anyOf={['finance.overview']}>
                     <LazyOutlet>
                       <FinancePage />
                     </LazyOutlet>
@@ -1232,7 +1234,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'equipe',
                     element: (
-                      <PermissionGate anyOf={['users.manage']}>
+                      <PermissionGate anyOf={['settings.users']}>
                         <LazyOutlet>
                           <SettingsTeamWorkspace />
                         </LazyOutlet>
@@ -1296,7 +1298,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'assistant-ia',
                     element: (
-                      <PermissionGate anyOf={['users.manage']}>
+                      <PermissionGate anyOf={['settings.users']}>
                         <LazyOutlet>
                           <SettingsAiAccessPage />
                         </LazyOutlet>
@@ -1307,7 +1309,7 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'workflow',
                     element: (
-                      <PermissionGate anyOf={['orders.settings']}>
+                      <PermissionGate anyOf={['settings.workflow']}>
                         <LazyOutlet>
                           <WorkflowGroupLayout />
                         </LazyOutlet>
@@ -1430,7 +1432,7 @@ export const appRoutes: RouteObject[] = [
                       {
                         path: 'regles-stock',
                         element: (
-                          <PermissionGate anyOf={['orders.settings']}>
+                          <PermissionGate anyOf={['settings.workflow']}>
                             <LazyOutlet>
                               <SettingsStockRulesPage />
                             </LazyOutlet>

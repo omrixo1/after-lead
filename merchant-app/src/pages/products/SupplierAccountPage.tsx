@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { FilePlus, MessageCircle, MoreHorizontal, Phone, Plus } from 'lucide-react'
 import { AnimatedTabs, Skeleton, initialsOf } from '@afterlead/ui'
 
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { Button } from '@/components/ui/button'
@@ -220,7 +221,7 @@ export function SupplierAccountPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { ok, manage } = useProcurementGate(token ?? null)
   const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
   const [loading, setLoading] = useState(true)
@@ -248,7 +249,7 @@ export function SupplierAccountPage() {
   const [editPhone, setEditPhone] = useState('')
 
   const canRevealRib =
-    user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+    hasUiPermission('procurement.manage')
 
   const reload = useCallback(async () => {
     if (!token || !id) return

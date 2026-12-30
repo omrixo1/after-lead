@@ -50,7 +50,7 @@ import {
   type DataTableColumn as UiDataColumn,
 } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { useMyAccess } from '@/lib/use-my-access'
 import { BrandChipsList } from '@/components/BrandChipsList'
 import { CatalogBodySkeleton } from '@/components/skeletons/page-skeletons'
 import { notifyCatalogSynced } from '@/lib/catalog-events'
@@ -244,8 +244,10 @@ export function ProductsPage() {
     routeProductId !== 'catalog-sync'
       ? routeProductId
       : null
-  const { token, user } = useAuth()
-  const canManage = canManageApps(user)
+  const { token } = useAuth()
+  const { can } = useMyAccess(token)
+  const canManage = can('products.edit')
+  const canSeeCosts = can('analytics.view_costs')
 
   function openProduct(id: string) {
     navigate(`/app/products/${id}`)
@@ -905,7 +907,7 @@ export function ProductsPage() {
       const avail = p.available
       const isOut = avail != null && avail <= 0
       const isLow = Boolean(p.lowStock && !isOut && avail != null)
-      const marginTip = priceMarginTipText(p, t)
+      const marginTip = canSeeCosts ? priceMarginTipText(p, t) : null
 
       return (
         <Fragment key={p.id}>

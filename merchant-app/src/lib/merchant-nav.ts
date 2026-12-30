@@ -50,14 +50,14 @@ export const ORDERS_NAV: MerchantNavItem[] = [
     id: 'orders.confirmation',
     to: '/app/orders/confirmation',
     labelKey: 'nav.orders.confirmation',
-    viewPermission: 'confirmation.view',
+    viewPermission: ['confirmation.view', 'confirmation.view_assigned'],
   },
   {
     id: 'orders.list',
     to: '/app/orders',
     labelKey: 'nav.orders.list',
     end: true,
-    viewPermission: 'orders.view',
+    viewPermission: ['orders.view', 'orders.view_assigned'],
   },
 ]
 
@@ -67,34 +67,34 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     id: 'warehouse.preparation',
     to: '/app/wms/preparation',
     labelKey: 'nav.wms.preparation',
-    viewPermission: ['wms.pick', 'wms.pack', 'wms.handouts.manage'],
+    viewPermission: ['warehouse.prep.view', 'warehouse.prep.pick', 'warehouse.prep.pack', 'warehouse.ready.view'],
     hideWhenParcelOnly: true,
   },
   {
     id: 'warehouse.handouts',
     to: '/app/wms/dotations',
     labelKey: 'nav.wms.handouts',
-    viewPermission: 'wms.handouts.manage',
+    viewPermission: 'warehouse.ready.view',
   },
   {
     id: 'warehouse.readyBags',
     to: '/app/wms/colis-prets',
     labelKey: 'nav.wms.readyBags',
-    viewPermission: ['wms.handouts.manage', 'wms.pack', 'inventory.view'],
+    viewPermission: ['warehouse.ready.view', 'warehouse.prep.pack', 'inventory.view'],
     requireParcelOnly: true,
   },
   {
     id: 'warehouse.toLabel',
     to: '/app/wms/preparation',
     labelKey: 'nav.wms.toLabel',
-    viewPermission: ['wms.pack', 'wms.pick', 'inventory.view'],
+    viewPermission: ['warehouse.prep.view', 'warehouse.prep.pack', 'warehouse.prep.pick'],
     requireParcelOnly: true,
   },
   {
     id: 'warehouse.reception',
     to: '/app/wms/reception',
     labelKey: 'nav.wms.reception',
-    viewPermission: ['wms.putaway', 'procurement.view'],
+    viewPermission: ['warehouse.reception.view', 'warehouse.putaway.view', 'procurement.view'],
   },
 ]
 
@@ -105,7 +105,7 @@ export const SHIPPING_NAV: MerchantNavItem[] = [
     id: 'shipping.ship',
     to: '/app/orders/expedition',
     labelKey: 'nav.orders.expedition',
-    viewPermission: ['manifests.view', 'delivery.manage', 'orders.manage'],
+    viewPermission: 'shipping.view',
   },
   {
     id: 'shipping.returns',
@@ -128,7 +128,7 @@ export const PRODUCTS_NAV: MerchantNavItem[] = [
     id: 'products.inventory',
     to: '/app/products/inventory',
     labelKey: 'nav.products.inventory',
-    viewPermission: ['inventory.view', 'wms.counts'],
+    viewPermission: ['inventory.view', 'warehouse.counts.view'],
   },
   {
     id: 'products.purchasing',
@@ -141,7 +141,7 @@ export const PRODUCTS_NAV: MerchantNavItem[] = [
     id: 'products.internalReleases',
     to: '/app/products/sorties-internes',
     labelKey: 'nav.products.internalReleases',
-    viewPermission: ['internal_release.create', 'internal_release.approve', 'internal_release.handover', 'inventory.view'],
+    viewPermission: 'internal_release.view',
   },
 ]
 
@@ -152,7 +152,7 @@ export const FINANCE_NAV: MerchantNavItem[] = [
     to: '/app/finance',
     labelKey: 'nav.finance',
     end: true,
-    viewPermission: 'finance.view',
+    viewPermission: ['finance.overview', 'finance.remittances', 'finance.expenses', 'finance.payroll', 'finance.payables', 'finance.reports'],
     module: 'finance',
   },
 ]
@@ -164,31 +164,29 @@ export const HR_NAV: MerchantNavItem[] = [
     to: '/app/hr/employees',
     labelKey: 'nav.hr.employees',
     end: true,
-    managersOnly: true,
+    viewPermission: 'hr.view',
   },
   {
     id: 'hr.leaves',
     to: '/app/hr/leaves',
     labelKey: 'nav.hr.leaves',
-    managersOnly: true,
+    viewPermission: 'hr.view',
   },
   {
     id: 'hr.payroll',
     to: '/app/hr/payroll',
     labelKey: 'nav.hr.payroll',
-    managersOnly: true,
-    /** Narrower than other HR items — Owner / RH-Paie only (see canViewHrPayroll). */
-    hrPayrollOnly: true,
+    viewPermission: 'hr.payroll',
   },
   {
     id: 'hr.settings',
     to: '/app/hr/parametres',
     labelKey: 'nav.hr.settings',
-    managersOnly: true,
+    viewPermission: 'hr.view',
   },
 ]
 
-export const WMS_TEAM_VIEW = ['wms.team.view', 'wms.all_warehouses'] as const
+export const WMS_TEAM_VIEW = ['analytics.warehouse', 'warehouse.all_warehouses'] as const
 
 /** Analytique — one hub; reports are ?tab=. */
 export const ANALYTICS_NAV: MerchantNavItem[] = [
@@ -197,7 +195,7 @@ export const ANALYTICS_NAV: MerchantNavItem[] = [
     to: '/app/analytics',
     labelKey: 'nav.analytics',
     end: true,
-    viewPermission: 'analytics.view',
+    viewPermission: ['analytics.overview', 'analytics.orders', 'analytics.confirmations', 'analytics.agents', 'analytics.teams', 'analytics.presence', 'analytics.warehouse', 'analytics.preparation', 'analytics.delivery', 'analytics.products', 'analytics.leads'],
     module: 'analytics',
   },
 ]
@@ -214,8 +212,8 @@ export const ALL_MERCHANT_NAV_GROUPS: readonly MerchantNavGroup[] = [
 ] as const
 
 export const MERCHANT_TOP_NAV: MerchantNavItem[] = [
-  { id: 'home', to: '/app', labelKey: 'nav.home', end: true },
-  { id: 'pos', to: '/app/pos', labelKey: 'nav.pos' },
+  { id: 'home', to: '/app', labelKey: 'nav.home', end: true, viewPermission: 'home.view' },
+  { id: 'pos', to: '/app/pos', labelKey: 'nav.pos', viewPermission: 'pos.sell' },
   { id: 'settings', to: '/app/settings', labelKey: 'nav.settings' },
 ]
 

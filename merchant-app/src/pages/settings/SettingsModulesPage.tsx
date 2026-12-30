@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { hasUiPermission } from '@/auth/access'
 import { Switch } from '@/components/ui/switch'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { getSidebarModules, patchSidebarModules } from '@/lib/me-api'
@@ -31,8 +32,6 @@ import {
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
-
-const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
 const MODULE_META: Record<
   SidebarModuleKey,
@@ -72,9 +71,9 @@ const MODULE_META: Record<
 
 export function SettingsModulesPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const canManage = hasUiPermission('settings.company')
 
   const [modules, setModules] = useState<SidebarModules | null>(null)
   const [initial, setInitial] = useState<SidebarModules | null>(null)

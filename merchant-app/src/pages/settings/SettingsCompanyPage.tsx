@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { hasUiPermission } from '@/auth/access'
 import { LogoImg } from '@/components/layout/logo-mark'
 import { Input } from '@/components/ui/input'
 import {
@@ -34,8 +35,6 @@ import {
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
 
-const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
-
 function emptyCompany(): TenantCompany {
   return {
     legalName: null,
@@ -64,8 +63,8 @@ export function SettingsCompanyPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const returnPrepare = searchParams.get('returnPrepare') === '1'
-  const { token, user } = useAuth()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const { token } = useAuth()
+  const canManage = hasUiPermission('settings.company')
   const dirtyCtx = useSettingsDirty()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const fileRef = useRef<HTMLInputElement>(null)

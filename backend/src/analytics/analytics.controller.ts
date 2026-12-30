@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Param, Query, Req, Res, UseGuards } from '@nestjs/common'
+import { Controller, ForbiddenException, Get, Header, Param, Query, Req, Res, UseGuards } from '@nestjs/common'
 import { MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -12,6 +12,7 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { DashboardService, resolveQueryPeriod, type DateBase, type PeriodPreset } from '../dashboard/dashboard.service'
+import { TeamService } from '../team/team.service'
 import {
   AnalyticsService,
   type AnalyticsReportId,
@@ -41,6 +42,16 @@ const REPORTS: AnalyticsReportId[] = [
   'delivery',
   'leads',
 ]
+const REPORT_KEYS: Record<AnalyticsReportId, string> = {
+  orders: 'analytics.orders',
+  products: 'analytics.products',
+  agents: 'analytics.agents',
+  teams: 'analytics.teams',
+  confirmations: 'analytics.confirmations',
+  presence: 'analytics.presence',
+  delivery: 'analytics.delivery',
+  leads: 'analytics.leads',
+}
 
 @Controller('analytics')
 @SkipTenantCheck()
@@ -52,16 +63,27 @@ export class AnalyticsController {
     private readonly tenantContext: TenantContextService,
     private readonly stores: StoreAccessService,
     private readonly dashboard: DashboardService,
+    private readonly team: TeamService,
   ) {}
 
-  @RequirePermission('analytics.view')
+  private async assertReportAccess(req: AuthedRequest, reportId: AnalyticsReportId) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const membership = await this.tenantContext.requireActiveMembership(req.user)
+    const access = await this.team.myAccess(tenantId, req.user.sub, membership.role)
+    if (access.isAdmin) return
+    const key = REPORT_KEYS[reportId]
+    if (access.permissions.includes('analytics.overview') || access.permissions.includes(key)) return
+    throw new ForbiddenException('Vous n’avez pas la permission requise.')
+  }
+
+  @RequirePermission('analytics.overview', 'analytics.orders', 'analytics.confirmations', 'analytics.agents', 'analytics.teams', 'analytics.presence', 'analytics.warehouse', 'analytics.preparation', 'analytics.delivery', 'analytics.products', 'analytics.leads')
   @Get('index')
   @TenantRoles(...ALL)
   index() {
     return this.analytics.index()
   }
 
-  @RequirePermission('analytics.view')
+  @RequirePermission('analytics.overview', 'analytics.orders', 'analytics.confirmations', 'analytics.agents', 'analytics.teams', 'analytics.presence', 'analytics.warehouse', 'analytics.preparation', 'analytics.delivery', 'analytics.products', 'analytics.leads')
   @Get('hub')
   @TenantRoles(...ALL)
   async hub(
@@ -99,7 +121,7 @@ export class AnalyticsController {
     })
   }
 
-  @RequirePermission('analytics.view')
+  @RequirePermission('analytics.overview', 'analytics.orders', 'analytics.confirmations', 'analytics.agents', 'analytics.teams', 'analytics.presence', 'analytics.warehouse', 'analytics.preparation', 'analytics.delivery', 'analytics.products', 'analytics.leads')
   @Get('reports/:reportId')
   @TenantRoles(...ALL)
   async report(
@@ -120,6 +142,7 @@ export class AnalyticsController {
     const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
       ? (reportIdRaw as AnalyticsReportId)
       : 'orders'
+    await this.assertReportAccess(req, reportId)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const timeZone = await this.dashboard.tenantTimezone(tenantId)
     const filters = this.parseFilters(
@@ -144,7 +167,7 @@ export class AnalyticsController {
     })
   }
 
-  @RequirePermission('analytics.view')
+  @RequirePermission('analytics.overview', 'analytics.orders', 'analytics.confirmations', 'analytics.agents', 'analytics.teams', 'analytics.presence', 'analytics.warehouse', 'analytics.preparation', 'analytics.delivery', 'analytics.products', 'analytics.leads')
   @Get('reports/:reportId/export')
   @TenantRoles(...ALL)
   @Header('Content-Type', 'text/csv; charset=utf-8')
@@ -168,6 +191,7 @@ export class AnalyticsController {
     const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
       ? (reportIdRaw as AnalyticsReportId)
       : 'orders'
+    await this.assertReportAccess(req, reportId)
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const timeZone = await this.dashboard.tenantTimezone(tenantId)
     const filters = this.parseFilters(

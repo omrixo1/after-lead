@@ -35,7 +35,7 @@ export function ReturnsPage() {
   const { token } = useAuth()
   const scope = useQueryScope()
   const { can } = useMyAccess(token)
-  const canReceive = can('returns.manage') || can('delivery.manage') || can('orders.manage')
+  const canReceive = can('returns.manage') || can('shipping.scan') || can('orders.edit')
   const [scanOpen, setScanOpen] = useState(false)
   const [rows, setRows] = useState<ScanBatchRow[]>([])
   const [tab, setTab] = useState<ReturnTab>('all')

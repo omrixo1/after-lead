@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n } from '@/lib/i18n'
@@ -15,9 +15,9 @@ const linkButtonClass =
 /** Inventory & WMS → Location codes: naming rule, tokens and live example (WMS only). */
 export function SettingsLocationCodesPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.inventory')
   const settings = useInventorySettingsQuery(token, scope)
 
   if (settings.isLoading) return <SettingsPageSkeleton variant="form" withHeader={false} sections={1} />

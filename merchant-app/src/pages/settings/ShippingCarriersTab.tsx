@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ChevronDown, Pencil, Plus, Settings2, Trash2 } from 'lucide-react'
 
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { Button } from '@/components/ui/button'
@@ -135,9 +136,9 @@ function isQuietError(err: unknown): boolean {
  */
 export function ShippingCarriersTab() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const scope = useQueryScope()
-  const canManage = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const canManage = hasUiPermission('settings.shipping')
   const statesQ = useConnectionStatesQuery(token, scope)
   const unifiedQ = useUnifiedConnectionsQuery(token, scope)
   const shippingQ = useShippingSettingsQuery(token, scope)

@@ -9,6 +9,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 
 import { apiMessage } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
@@ -39,24 +40,28 @@ export class PlatformAppsController {
     private readonly webhookDiagnose: WebhookDiagnoseService,
   ) {}
 
+  @OwnerOnly('platform console')
   @Get('alerts')
   alerts() {
     return this.observability.collectAlerts()
   }
 
   /** Latest nightly stock consistency report per workspace (Monitoring). */
+  @OwnerOnly('platform console')
   @Get('inventory-consistency')
   inventoryConsistency() {
     return this.observability.inventoryConsistencyReports()
   }
 
   /** Callback Shopify enregistré vs PUBLIC_API_URL (Monitoring). */
+  @OwnerOnly('platform console')
   @Get('webhook-callbacks')
   webhookCallbacks() {
     return this.observability.listWebhookCallbackStatus()
   }
 
   /** Régions Intigo sans correspondance gouvernorat / délégation (Monitoring). */
+  @OwnerOnly('platform console')
   @Get('intigo/regions/unmatched')
   async intigoUnmatchedRegions() {
     const items = await this.prisma.carrierRegion.findMany({
@@ -68,6 +73,7 @@ export class PlatformAppsController {
   }
 
   /** Correction manuelle d’une correspondance de région Intigo. */
+  @OwnerOnly('platform console')
   @Patch('intigo/regions/:id')
   async intigoMapRegion(
     @Param('id') id: string,
@@ -84,6 +90,7 @@ export class PlatformAppsController {
     return row
   }
 
+  @OwnerOnly('platform console')
   @Get('tenants')
   async tenants() {
     return this.prisma.tenant.findMany({
@@ -93,6 +100,7 @@ export class PlatformAppsController {
     })
   }
 
+  @OwnerOnly('platform console')
   @Post('shopify/register')
   async registerShopifyApp(
     @Body()
@@ -129,6 +137,7 @@ export class PlatformAppsController {
     }
   }
 
+  @OwnerOnly('platform console')
   @Get('connections/:id/receipts')
   async receipts(@Param('id') id: string, @Query('tenantId') tenantId: string) {
     if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
@@ -136,6 +145,7 @@ export class PlatformAppsController {
   }
 
   /** Diagnostic tunnel / subscriptions / dernier webhook (console admin uniquement). */
+  @OwnerOnly('platform console')
   @Post('connections/:id/diagnose-webhooks')
   async diagnoseWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
     if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
@@ -146,6 +156,7 @@ export class PlatformAppsController {
     return this.webhookDiagnose.diagnoseShopify(connection)
   }
 
+  @OwnerOnly('platform console')
   @Post('connections/:id/receipts/:receiptId/retry')
   async retryReceipt(
     @Param('id') id: string,
@@ -156,6 +167,7 @@ export class PlatformAppsController {
     return this.connections.retryReceipt(tenantId.trim(), id, receiptId)
   }
 
+  @OwnerOnly('platform console')
   @Get('connections/:id/webhooks')
   async listWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
     if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
@@ -173,6 +185,7 @@ export class PlatformAppsController {
     }
   }
 
+  @OwnerOnly('platform console')
   @Post('connections/:id/webhooks/reregister')
   async reregisterWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
     if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
@@ -191,6 +204,7 @@ export class PlatformAppsController {
     }
   }
 
+  @OwnerOnly('platform console')
   @Post('connections/:id/reauthorize')
   async reauthorize(@Param('id') id: string, @Query('tenantId') tenantId: string) {
     if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))

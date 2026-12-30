@@ -94,7 +94,7 @@ export function ExpeditionLotParcelsPage() {
   const { token } = useAuth()
   const scope = useQueryScope()
   const { can } = useMyAccess(token)
-  const canHandOver = can('manifests.manage')
+  const canHandOver = can('shipping.handover')
   const { lotId } = useParams<{ lotId: string }>()
   const [params, setParams] = useSearchParams()
   const viewScope = (params.get('scope') as 'missing' | 'batch' | null) || null

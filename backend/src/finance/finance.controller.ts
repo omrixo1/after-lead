@@ -85,7 +85,7 @@ export class FinanceController {
     return { from: p.from, to: p.to }
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.overview')
   @TenantRoles(...MANAGERS)
   @Get('overview')
   async overview(
@@ -101,7 +101,7 @@ export class FinanceController {
     })
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.overview', 'finance.remittances', 'finance.expenses', 'finance.payables', 'finance.reports')
   @TenantRoles(...MANAGERS)
   @Get('settings')
   async getSettings(@Req() req: AuthedRequest) {
@@ -121,7 +121,7 @@ export class FinanceController {
   }
 
   // Remittances
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.remittances')
   @TenantRoles(...MANAGERS)
   @Get('remittances')
   async listRemittances(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
@@ -129,7 +129,7 @@ export class FinanceController {
     return this.finance.listRemittances(tenantId, await this.storeFilter(req, tenantId, boutiqueId))
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.overview', 'finance.remittances', 'finance.expenses', 'finance.payables', 'finance.reports')
   @TenantRoles(...MANAGERS)
   @Get('reconciliation')
   async reconciliation(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
@@ -174,7 +174,7 @@ export class FinanceController {
   }
 
   // Expenses
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.expenses')
   @TenantRoles(...MANAGERS)
   @Get('categories')
   async categories(@Req() req: AuthedRequest) {
@@ -182,7 +182,7 @@ export class FinanceController {
     return this.finance.listCategories(tenantId)
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.expenses')
   @TenantRoles(...MANAGERS)
   @Get('expenses')
   async expenses(
@@ -259,7 +259,7 @@ export class FinanceController {
     })
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.expenses')
   @TenantRoles(...MANAGERS)
   @Get('expenses/export.csv')
   async exportExpenses(
@@ -296,7 +296,7 @@ export class FinanceController {
     return { tenantId, actor }
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.payroll')
   @TenantRoles(...MANAGERS)
   @Get('employees')
   async employees(@Req() req: AuthedRequest) {
@@ -347,7 +347,7 @@ export class FinanceController {
     return this.finance.markPayrollPaid(tenantId, actor, id)
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.payroll')
   @TenantRoles(...MANAGERS)
   @Get('payroll/:id/payslip.txt')
   async payslip(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) {
@@ -686,14 +686,14 @@ export class FinanceController {
     return this.procurement.listReceipts(tenantId)
   }
 
-  @RequirePermission('procurement.view', 'finance.view')
+  @RequirePermission('procurement.view', 'finance.payables')
   @Get('payables')
   async payables(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)
     return this.procurement.listPayables(tenantId)
   }
 
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.payables')
   @TenantRoles(...MANAGERS)
   @Get('supplier-payments')
   async supplierPayments(
@@ -713,7 +713,7 @@ export class FinanceController {
   }
 
   // Reports
-  @RequirePermission('finance.view')
+  @RequirePermission('finance.reports')
   @TenantRoles(...MANAGERS)
   @Get('reports')
   async reports(
@@ -754,6 +754,7 @@ export class FinanceController {
   }
 
   /** Lecture fichier via URL signée (pas de JWT — signature HMAC). */
+  @RequirePermission('finance.overview')
   @Get('attachments/file')
   async file(
     @Query('key') key: string,

@@ -8,6 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { MembershipRole } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -52,6 +53,7 @@ export class ScanController {
     @Optional() private readonly stores?: StoreAccessService,
   ) {}
 
+  @RequirePermission('shipping.scan')
   @Post('scan/resolve')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -124,6 +126,7 @@ export class ScanController {
     return { kind: 'order' as const, needsAuth: true, orderId: hit.orderId }
   }
 
+  @RequirePermission('shipping.handover')
   @Post('shipping/manifests/:id/courier-link')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -201,6 +204,7 @@ export class ScanController {
     })
   }
 
+  @RequirePermission('shipping.handover')
   @Get('courier/cash')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)

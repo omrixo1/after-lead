@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Time24Input } from '@/components/ui/time-24-input'
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
@@ -29,9 +29,9 @@ const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/
  * Workflow → Transmission à l’entrepôt: when confirmed orders are handed to WMS/carriers.
  */
 export function SettingsWarehouseReleasePage() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.inventory')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
   const [mode, setMode] = useState<ReleaseMode>('AUTO_ON_CONFIRM')

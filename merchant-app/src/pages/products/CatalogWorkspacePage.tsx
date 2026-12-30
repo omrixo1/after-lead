@@ -3,7 +3,7 @@ import { Navigate, useSearchParams } from 'react-router-dom'
 import { PackageCheck, TriangleAlert } from 'lucide-react'
 import { toast } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import { dt } from '@/components/data-table'
@@ -31,10 +31,10 @@ const TABS = CATALOG_TABS
 /** Produits › Catalogue — products · kits · categories · unmapped · quantity offers · SKU conflicts. */
 export function CatalogWorkspacePage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const queryScope = useQueryScope()
   const skuConflictCountQ = useSkuConflictCountQuery(token, queryScope)
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('products.edit')
   const [params, setParams] = useSearchParams()
   const [candidates, setCandidates] = useState(0)
   // Offers tab: candidates, ignored candidates (to reset them) or already-converted offer variants.

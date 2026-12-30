@@ -29,7 +29,7 @@ import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOut
 import { usableLogoUrl } from '@afterlead/shared'
 import { formatBadgeCount, MotionPage, RollingNumber, useScrollRestoration } from '@afterlead/ui'
 
-import { canManageApps, canViewHrPayroll } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ensureClientPrefsHydrated } from '@/lib/client-prefs-sync'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
@@ -343,7 +343,7 @@ export function AppShell() {
   const childLinkClass = navTreeChildDarkClass
   const childPillClass = navTreeChildDarkActiveClass
 
-  const canSupervise = canManageApps(user)
+  const canSupervise = hasUiPermission('confirmation.supervise')
   const { access } = useMyAccess(token)
 
   useEffect(() => {
@@ -423,30 +423,21 @@ export function AppShell() {
   const productsChildren = useMemo(() => filterMerchant(PRODUCTS_NAV), [filterMerchant])
   const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
   const analyticsChildren = useMemo(() => filterMerchant(ANALYTICS_NAV), [filterMerchant])
-  const financeChildren = useMemo(
-    () => (!canSee('finance.view') ? [] : filterMerchant(FINANCE_NAV)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filterMerchant, access],
-  )
+  const financeChildren = useMemo(() => filterMerchant(FINANCE_NAV), [filterMerchant])
   const hrChildren = useMemo(() => {
     if (!HR_MODULE_ENABLED) return []
-    return filterMerchant(HR_NAV).filter(
-      (item) => !item.hrPayrollOnly || canViewHrPayroll(user),
-    )
-  }, [filterMerchant, user])
+    return filterMerchant(HR_NAV)
+  }, [filterMerchant])
 
   const countsFilters = useMemo(
     () => (storeId ? { boutiqueId: storeId } : {}),
     [storeId],
   )
   const countsQ = useOrderCountsQuery(token, queryScope, countsFilters, canSee('orders.view'))
-  const canExpeditionBadge = canSee('manifests.view') || canSee('delivery.manage') || canSee('orders.manage')
+  const canExpeditionBadge = canSee('shipping.view') || canSee('shipping.scan') || canSee('orders.edit')
   // Agents must not see queue size on « Appels à confirmer » — skip the badge poll entirely.
   const canConfirmBadge =
-    user?.membershipRole !== 'AGENT' &&
-    (canSee('confirmation.view') ||
-      canSee('confirmation.view_assigned') ||
-      canSee('supervision.view'))
+    canSee('confirmation.view') || canSee('confirmation.supervise')
   const shipBadgeQ = useQuery({
     queryKey: queryScope
       ? [...queryKeys.orders.shipBadge(queryScope), storeId ?? 'all']

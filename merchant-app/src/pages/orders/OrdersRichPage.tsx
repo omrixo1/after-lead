@@ -10,7 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { canChangeCarrier, formatMoney, linePackDisplay } from '@afterlead/shared'
+import { formatMoney, linePackDisplay } from '@afterlead/shared'
 import { translateDiscountLabel } from '@/lib/discount-label'
 import { shortDate } from '@/lib/tunis-day'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -75,7 +75,7 @@ import {
   Undo2,
 } from 'lucide-react'
 
-import { canManageApps, canManageTeam } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { FloatingBar } from '@/components/layout/FloatingBar'
 import { usePageLocationDetail } from '@/components/layout/page-location-detail'
@@ -116,6 +116,7 @@ import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
   bulkStatusForAction,
   getOrderActions,
+  orderAccessFromCan,
   intersectOrderActions,
   type OrderAction,
   type OrderActionContext,
@@ -186,7 +187,6 @@ import { cancelReasonLabelKey } from '@/pages/orders/cancel-order-model'
 import { cancelledListTooltip } from '@/lib/order-cancel-meta'
 import { isDeadOrderStatus } from '@/pages/orders/order-dead'
 import { splitLineTitle } from '@/lib/variant-display'
-import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
   UI_TO_API_STATUS,
@@ -1792,14 +1792,17 @@ export function OrdersRichPage() {
   const below1280 = useBelow1280()
   const atMost1600 = useAtMost1600()
   const compactTabs = useBelowLg() && !belowMd
-  const manageApps = canManageApps(user)
-  const canForcePrepare = canManageTeam(user)
-  const membershipRole = (user?.membershipRole ?? null) as MembershipRole | null
+  const manageApps = hasUiPermission('orders.edit')
   const { can } = useMyAccess(token)
-  const canPickTemplate = can('wms.handouts.manage')
-  const canShelfRelease = can('wms.handouts.manage') || can('inventory.adjust')
-  const canShippingUnblock = can('delivery.manage') || can('orders.manage')
-  const carrierEditable = canChangeCarrier(membershipRole)
+  const orderAccess = orderAccessFromCan(can)
+  const canForcePrepare = can('warehouse.prep.manual_confirm')
+  const canCreateOrder = can('orders.create')
+  const canExportOrders = can('orders.export')
+  const canImportLeads = can('orders.import_leads')
+  const canPickTemplate = can('warehouse.ready.plan')
+  const canShelfRelease = can('warehouse.ready.plan') || can('inventory.adjust')
+  const canShippingUnblock = can('shipping.scan') || can('orders.edit')
+  const carrierEditable = can('orders.change_carrier')
   const [searchParams, setSearchParams] = useSearchParams()
 
   const savedPageSize = (() => {
@@ -2969,7 +2972,7 @@ export function OrdersRichPage() {
     return buildNextStatuses({
       current: UI_TO_API_STATUS[order.status],
       currentStageId: order.stageId,
-      actions: getOrderActions(toActionContext(order), membershipRole),
+      actions: getOrderActions(toActionContext(order), orderAccess),
       stages: workflowStages,
       stageLabel,
       statusLabel: (status) => t(orderStatusLabelKey(status)),
@@ -3032,9 +3035,9 @@ export function OrdersRichPage() {
     () =>
       intersectOrderActions(
         selectedOrders.map(toActionContext),
-        membershipRole,
+        orderAccess,
       ).filter((a) => a.id !== 'view' && a.id !== 'call' && a.id !== 'whatsapp'),
-    [selectedOrders, membershipRole, stage, canPickTemplate, canShelfRelease, canShippingUnblock],
+    [selectedOrders, orderAccess, stage, canPickTemplate, canShelfRelease, canShippingUnblock],
   )
 
   const hasActiveFilters =
@@ -5352,7 +5355,7 @@ export function OrdersRichPage() {
       const map = new Map<OrderRow, OrderRowDerived>()
       const rowOrders = readyLotGroups ? readyLotGroups.flatMap((g) => g.orders) : renderedRows
       for (const order of rowOrders) {
-        const actions = getOrderActions(toActionContext(order), membershipRole)
+        const actions = getOrderActions(toActionContext(order), orderAccess)
         map.set(order, {
           actions,
           quickActions: QUICK_ACTION_IDS.flatMap((id) => actions.filter((a) => a.id === id)),
@@ -5366,7 +5369,7 @@ export function OrdersRichPage() {
     },
     // The helpers are re-declared every render; these are the values they read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [readyLotGroups, renderedRows, t, locale, stageLabel, membershipRole, packStation, reservationMode, workflowStagesData, slaHours, stage, canPickTemplate, canShelfRelease, canShippingUnblock],
+    [readyLotGroups, renderedRows, t, locale, stageLabel, orderAccess, packStation, reservationMode, workflowStagesData, slaHours, stage, canPickTemplate, canShelfRelease, canShippingUnblock],
   )
   const livreurSelection = useMemo(
     () => ({ ids: [...selected], orders: selectedOrders }),
@@ -5580,15 +5583,19 @@ export function OrdersRichPage() {
       <OrdersHeaderActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <ResponsiveHeaderActions
           primary={
-            <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="size-3.5" />
-              {t('orders.create')}
-            </Button>
+            canCreateOrder ? (
+              <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="size-3.5" />
+                {t('orders.create')}
+              </Button>
+            ) : undefined
           }
           overflow={[
             { id: 'reload', label: t('orders.reload'), onSelect: () => reload() },
-            { id: 'export', label: t('orders.export'), onSelect: () => exportFilteredCsv() },
-            ...(canManageTeam(user)
+            ...(canExportOrders
+              ? [{ id: 'export', label: t('orders.export'), onSelect: () => exportFilteredCsv() }]
+              : []),
+            ...(canImportLeads
               ? [{ id: 'import-leads', label: t('leads.import'), onSelect: () => setLeadsOpen(true) }]
               : []),
           ]}
@@ -5610,17 +5617,21 @@ export function OrdersRichPage() {
                   <UpdatedAgo since={updatedAtMs} />
                 </TooltipContent>
               </Tooltip>
-              <Button type="button" variant="secondary" onClick={() => exportFilteredCsv()}>
-                {t('orders.export')}
-              </Button>
-              {canManageTeam(user) ? (
+              {canExportOrders ? (
+                <Button type="button" variant="secondary" onClick={() => exportFilteredCsv()}>
+                  {t('orders.export')}
+                </Button>
+              ) : null}
+              {canImportLeads ? (
                 <Button type="button" variant="secondary" onClick={() => setLeadsOpen(true)}>
                   {t('leads.import')}
                 </Button>
               ) : null}
-              <Button type="button" onClick={() => setCreateOpen(true)}>
-                {t('orders.create')}
-              </Button>
+              {canCreateOrder ? (
+                <Button type="button" onClick={() => setCreateOpen(true)}>
+                  {t('orders.create')}
+                </Button>
+              ) : null}
             </div>
           }
         />
@@ -7565,7 +7576,6 @@ export function OrdersRichPage() {
           openOrder ? orderListStatusLabel(openOrder, t, stageLabel, UI_TO_API_STATUS) : ''
         }
         statusTone={openOrder ? orderRowStatusTone(openOrder) : 'stone'}
-        role={membershipRole}
         onNavigatePrev={() => navigateOrder(-1)}
         onNavigateNext={() => navigateOrder(1)}
         canNavigatePrev={

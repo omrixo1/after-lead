@@ -132,10 +132,12 @@ export function ConfirmationsReportView({
   data,
   onExport,
   t,
+  canSeeCosts = true,
 }: {
   data: Record<string, unknown>
   onExport: (table: string) => void
   t: TFn
+  canSeeCosts?: boolean
 }) {
   const { locale } = useI18n()
   const [costOn, setCostOn] = useState<Record<CostKey, boolean>>({
@@ -694,6 +696,7 @@ export function ConfirmationsReportView({
       </AnalyticsSection>
 
       {/* 7. Cost per delivered */}
+      {canSeeCosts ? (
       <AnalyticsSection
         title={t('analytics.conf.costs')}
         tip={t('analytics.conf.costs.tip')}
@@ -753,6 +756,7 @@ export function ConfirmationsReportView({
           </ul>
         </div>
       </AnalyticsSection>
+      ) : null}
 
       {/* Daily rate charts */}
       <ChartGrid>

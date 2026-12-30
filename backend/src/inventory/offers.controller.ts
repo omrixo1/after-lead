@@ -16,8 +16,8 @@ import { WmsPrepackService } from './wms-prepack.service'
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
 const ROLES = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
-const READ = ['products.view', 'confirmation.act', 'orders.manage', 'settings.manage'] as const
-const MANAGE = ['products.manage', 'settings.manage'] as const
+const READ = ['products.view', 'confirmation.act', 'orders.edit', 'settings.company'] as const
+const MANAGE = ['products.kits', 'products.edit', 'settings.company'] as const
 
 /** Offres de quantité (1 / 2 / 3 unités à prix fixe) : défauts de l'espace + surcharges par produit. */
 @Controller('offers')

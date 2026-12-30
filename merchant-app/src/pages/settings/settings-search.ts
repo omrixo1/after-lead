@@ -30,7 +30,7 @@ const EXTRA: readonly (SettingsSearchEntry & {
     labelKey: 'settings.inv.sellWithoutStock.title',
     parentKey: 'settings.nav.stockHub',
     visible: (access) =>
-      access.isAdmin || access.can('inventory.view') || access.can('products.settings'),
+      access.isAdmin || access.can('inventory.view') || access.can('settings.inventory'),
   },
   {
     id: 'point-worth',
@@ -41,7 +41,7 @@ const EXTRA: readonly (SettingsSearchEntry & {
     extraKeys: ['settings.upsell.base.pointWorth'],
     visible: (access) =>
       canSeeSettingsPoints(access) &&
-      (access.isAdmin || access.can('confirmation.settings')),
+      (access.isAdmin || access.can('settings.confirmation')),
   },
   {
     id: 'kits',

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, Trash2 } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import {
@@ -115,9 +115,9 @@ function StatePill({
 
 export function SettingsSalesChannelsPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const navigate = useNavigate()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [items, setItems] = useState<SalesChannelView[]>([])
   const [boutiques, setBoutiques] = useState<BoutiqueView[]>([])

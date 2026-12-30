@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 import { Throttle } from '@nestjs/throttler'
 import { PlatformPermission, PlatformRole } from '@prisma/client'
 import type { Request } from 'express'
@@ -24,6 +25,7 @@ type AuthedRequest = Request & { user: JwtPayloadUser }
 export class PlatformInvitationsController {
   constructor(private readonly invitations: PlatformInvitationService) {}
 
+  @OwnerOnly('platform console')
   @Post('admins/invitations')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
@@ -42,6 +44,7 @@ export class PlatformInvitationsController {
     return this.invitations.listPending(req.user, auditMetaFromRequest(req))
   }
 
+  @OwnerOnly('platform console')
   @Delete('admins/invitations/:id')
   @PlatformRoles(PlatformRole.SUPER_ADMIN)
   revoke(@Param('id') id: string, @Req() req: AuthedRequest) {

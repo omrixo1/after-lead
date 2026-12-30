@@ -2,7 +2,7 @@ import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { RAIL_FLYOUT_OFFSET, RailTooltip, railItemClass, useRailSide } from '@/components/layout/sidebar-rail'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -27,14 +27,14 @@ const EXTRA_LINKS: {
   {
     to: '/app/orders/supervision',
     key: 'nav.orders.supervision',
-    viewPermission: 'supervision.view',
+    viewPermission: 'confirmation.supervise',
     managersOnly: true,
   },
 ]
 
 export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { can } = useMyAccess(token)
   const { boutiques, select: selectBoutique } = useStoreScope()
   const navigate = useNavigate()
@@ -45,7 +45,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const canSupervise = canManageApps(user)
+  const canSupervise = hasUiPermission('confirmation.supervise')
 
   const links = useMemo(() => {
     type SearchLink = {

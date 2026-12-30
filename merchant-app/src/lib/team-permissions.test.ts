@@ -15,6 +15,7 @@ describe('team permissions', () => {
     const missing = ids.filter((id) => !NAV_VIEW_KEYS[id])
     expect(missing).toEqual([])
     for (const id of ids) {
+      expect(NAV_VIEW_KEYS[id], id).toBeTruthy()
       expect(PERMISSION_KEYS).toContain(NAV_VIEW_KEYS[id])
     }
     const viewKeys = Object.values(NAV_VIEW_KEYS)

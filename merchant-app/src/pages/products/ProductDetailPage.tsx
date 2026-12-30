@@ -12,7 +12,7 @@ import { SuggestedProductsField, type SuggestedProduct } from '@/pages/products/
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
-import { canManageApps } from '@/auth/access'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useAuth } from '@/auth/auth-context'
 import { usePageLocationDetail } from '@/components/layout/page-location-detail'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -218,9 +218,11 @@ export function ProductDetailSheet({
   /** Tab to open on (« Définir les packs » links to `offres`). */
   initialTab?: 'stock' | 'offres' | 'commandes' | 'historique' | 'details'
 }) {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
-  const canManage = canManageApps(user)
+  const { can } = useMyAccess(token)
+  const canManage = can('products.edit')
+  const canSeeCosts = can('analytics.view_costs')
   const id = productId
   const [tab, setTab] = useState<string>(initialTab ?? 'stock')
   const [offersOpen, setOffersOpen] = useState(false)
@@ -588,12 +590,13 @@ export function ProductDetailSheet({
         secondary: true,
         cell: (v) => formatMoneyAmount(Number(v.price ?? 0)),
       },
-      {
+      ...(canSeeCosts
+        ? [{
         id: 'cost',
         header: t('productsUi.detail.col.cost'),
-        align: 'end',
+        align: 'end' as const,
         secondary: true,
-        cell: (v) => (
+        cell: (v: VariantRow) => (
           <span onClick={(e) => e.stopPropagation()}>
             <InlineNumber
               value={v.costPrice != null ? Number(v.costPrice) : null}
@@ -616,7 +619,7 @@ export function ProductDetailSheet({
             />
           </span>
         ),
-      },
+      }] : []),
       ...(productIsKit
         ? [
             {

@@ -51,7 +51,7 @@ export function WmsPickPage() {
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
   const { access, can } = useMyAccess(token)
-  const canClaim = Boolean(access?.isAdmin || can('wms.pick') || can('inventory.adjust'))
+  const canClaim = Boolean(access?.isAdmin || can('warehouse.prep.pick') || can('inventory.adjust'))
   const canAssign = Boolean(access?.isAdmin)
   const boardQ = useWmsPickBoardQuery(token, queryScope, warehouseId, !taskId && !whLoading)
   useOrdersSse(token, taskId ? null : queryScope)

@@ -28,7 +28,7 @@ export class OrderWorkflowController {
   ) {}
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.view', 'orders.view_assigned', 'orders.settings', 'confirmation.view')
+  @RequirePermission('orders.view', 'orders.view_assigned', 'settings.workflow', 'confirmation.view')
   @Get('stages')
   async stages(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -36,7 +36,7 @@ export class OrderWorkflowController {
   }
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Post('stages')
   async create(
     @Req() req: AuthedRequest,
@@ -57,7 +57,7 @@ export class OrderWorkflowController {
   }
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Patch('stages/reorder')
   async reorder(@Req() req: AuthedRequest, @Body() body: { ids: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -65,7 +65,7 @@ export class OrderWorkflowController {
   }
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Patch('stages/:id')
   async update(
     @Req() req: AuthedRequest,
@@ -89,7 +89,7 @@ export class OrderWorkflowController {
   }
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Post('stages/:id/duplicate')
   async duplicate(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -97,7 +97,7 @@ export class OrderWorkflowController {
   }
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.settings')
+  @RequirePermission('settings.workflow')
   @Delete('stages/:id')
   async remove(
     @Req() req: AuthedRequest,
@@ -109,7 +109,7 @@ export class OrderWorkflowController {
   }
 
   @TenantRoles(...ALL)
-  @RequirePermission('orders.manage')
+  @RequirePermission('orders.edit')
   @Post('orders/:orderId/move')
   async move(@Req() req: AuthedRequest, @Param('orderId') orderId: string, @Body() body: { stageId: string }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

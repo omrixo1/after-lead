@@ -24,7 +24,7 @@ import {
   FilterSelectItem,
   StatusBadge,
 } from '@afterlead/ui'
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { BrandChipsList } from '@/components/BrandChipsList'
 import { dt, dtFont } from '@/components/data-table'
@@ -108,14 +108,14 @@ const BUCKET_LABEL_KEYS: Record<BucketMoveAction, MessageKey> = {
 }
 
 export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'counts' | 'damaged' } = {}) {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
   const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const sourcesQ = useOrderSourcesQuery(token, queryScope)
   const warehousesQ = useWarehousesQuery(token, queryScope)
   const { t } = useI18n()
-  const canManage = canManageApps(user)
+  const canManage = hasUiPermission('inventory.adjust')
   const [items, setItems] = useState<StockVariantRow[]>([])
   const [kits, setKits] = useState<StockKitRow[]>([])
   const [kitsOpen, setKitsOpen] = useState(true)
@@ -461,11 +461,12 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   }
 
   function exportCsv() {
+    const canSeeCosts = hasUiPermission('analytics.view_costs')
     const header = [
       'product',
       'variant',
       'sku',
-      'costPrice',
+      ...(canSeeCosts ? ['costPrice'] : []),
       'available',
       'reserved',
       'onHand',
@@ -480,7 +481,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           JSON.stringify(r.productTitle),
           JSON.stringify(r.variantTitle),
           JSON.stringify(r.sku ?? ''),
-          r.costPrice ?? '',
+          ...(canSeeCosts ? [r.costPrice ?? ''] : []),
           r.available ?? '',
           r.reserved,
           r.onHand,

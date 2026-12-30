@@ -3,6 +3,7 @@ import { Sparkles } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { DemoVizPreview } from '@/components/ask-ai/ask-ai-demo-charts'
 import { AskAiMarkdown } from '@/components/ask-ai/ask-ai-markdown'
@@ -39,7 +40,7 @@ export function AskAiVizTiles({
   onOpenInConversation: (prompt: string, content: string) => void
 }) {
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const session = useAskAiSession()
   const motionEnabled = useMotionEnabled()
   const [cycle, setCycle] = useState(0)
@@ -47,8 +48,7 @@ export function AskAiVizTiles({
     VIZ_TILE_PRESETS.map((p) => emptyTile(t(p.placeholderKey))),
   )
 
-  const role = user?.membershipRole ?? null
-  const canFinance = role === 'OWNER' || role === 'TENANT_ADMIN'
+  const canFinance = hasUiPermission('finance.overview')
 
   // Relance les démos animées toutes les 4 s (caption stable = preset de la tuile).
   useEffect(() => {

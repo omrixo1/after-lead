@@ -4,7 +4,7 @@ import { formatCallDuration, formatMoney } from '@afterlead/shared'
 import { MoreHorizontal } from 'lucide-react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { KpiStrip, useDateRangeUrl } from '@/components/charts'
 import { dt, dtFont } from '@/components/data-table'
@@ -74,7 +74,7 @@ function useNow(intervalMs = 1000) {
 }
 
 export function ConfirmationSupervisorPage() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t, locale } = useI18n()
   const scope = useQueryScope()
   const queryClient = useQueryClient()
@@ -86,7 +86,7 @@ export function ConfirmationSupervisorPage() {
   const [drawerUserId, setDrawerUserId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const now = useNow()
-  const canSupervise = canManageApps(user)
+  const canSupervise = hasUiPermission('confirmation.supervise')
 
   const agentIds = useMemo(
     () => (params.get('agents') ?? '').split(',').map((id) => id.trim()).filter(Boolean),

@@ -51,7 +51,7 @@ export class IntigoController {
 
   // ————— Connexion —————
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('test')
   test(@Body() body: { apiKey?: string; environment?: 'production' | 'staging' }) {
     return this.intigo.testKey(body.apiKey ?? '', {
@@ -59,7 +59,7 @@ export class IntigoController {
     })
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('connect')
   async connect(
     @Req() req: AuthedRequest,
@@ -80,7 +80,7 @@ export class IntigoController {
     }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/disconnect')
   async disconnect(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -88,7 +88,7 @@ export class IntigoController {
     return { ok: true as const }
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('account')
   async account(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -129,21 +129,21 @@ export class IntigoController {
     }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/webhook-test')
   async testWebhook(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.webhooks.testWebhook(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/webhook-secret')
   async generateWebhookSecret(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.webhooks.generateWebhookSecret(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('settings.shipping')
   @Patch('accounts/:id/settings')
   async updateSettings(
     @Req() req: AuthedRequest,
@@ -155,7 +155,7 @@ export class IntigoController {
     return { settings }
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('accounts/:id/pickup-addresses')
   async pickupAddresses(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -164,7 +164,7 @@ export class IntigoController {
     return { items }
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/pickup-addresses/sync')
   async syncPickupAddresses(
     @Req() req: AuthedRequest,
@@ -189,7 +189,7 @@ export class IntigoController {
   }
 
   /** @deprecated Manual street create removed — use pickup-addresses/sync. Kept for old clients. */
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/pickup-addresses')
   async createPickupAddress(
     @Req() req: AuthedRequest,
@@ -217,7 +217,7 @@ export class IntigoController {
 
   // ————— Régions —————
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/regions/sync')
   async syncRegions(
     @Req() req: AuthedRequest,
@@ -229,7 +229,7 @@ export class IntigoController {
     return this.intigo.syncRegions(account.id, { neighborhoods: Boolean(body?.neighborhoods) })
   }
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('regions')
   async regions(@Query('level') level?: string) {
     const items = await this.intigo.listRegions(level === 'district' ? 'district' : 'city')
@@ -250,14 +250,14 @@ export class IntigoController {
 
   // ————— Actions colis (par commande) —————
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.cancel')
   @Post('orders/:orderId/cancel')
   async cancel(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.actions.cancel(tenantId, orderId, this.actor(req))
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/change-address')
   async changeAddress(
     @Req() req: AuthedRequest,
@@ -278,7 +278,7 @@ export class IntigoController {
     )
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/change-phone')
   async changePhone(
     @Req() req: AuthedRequest,
@@ -289,7 +289,7 @@ export class IntigoController {
     return this.actions.changePhone(tenantId, orderId, String(body.phone ?? ''), this.actor(req))
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/change-price')
   async changePrice(
     @Req() req: AuthedRequest,
@@ -300,7 +300,7 @@ export class IntigoController {
     return this.actions.changePrice(tenantId, orderId, Number(body.price), this.actor(req))
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Patch('orders/:orderId')
   async patch(
     @Req() req: AuthedRequest,
@@ -311,7 +311,7 @@ export class IntigoController {
     return this.actions.patch(tenantId, orderId, body, this.actor(req))
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/relance')
   async relance(
     @Req() req: AuthedRequest,
@@ -330,7 +330,7 @@ export class IntigoController {
     )
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/report-delay')
   async reportDelay(
     @Req() req: AuthedRequest,
@@ -341,7 +341,7 @@ export class IntigoController {
     return this.actions.reportDelay(tenantId, orderId, body?.reason, this.actor(req))
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/reroute')
   async reroute(
     @Req() req: AuthedRequest,
@@ -374,7 +374,7 @@ export class IntigoController {
     )
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Post('orders/:orderId/exchange')
   async exchange(
     @Req() req: AuthedRequest,
@@ -398,14 +398,14 @@ export class IntigoController {
 
   // ————— Finance —————
 
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   @Get('accounts/:id/finance/payment-requests')
   async paymentRequests(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.actions.listPaymentRequests(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print')
   @Post('accounts/:id/finance/payment-request')
   async createPaymentRequest(
     @Req() req: AuthedRequest,

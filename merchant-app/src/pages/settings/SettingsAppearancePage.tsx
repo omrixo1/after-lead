@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { SegmentedControl, useConfirm } from '@afterlead/ui'
 
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import {
   applyAppearance,
@@ -200,11 +201,11 @@ type TabId = 'personal' | 'team'
 
 export function SettingsAppearancePage() {
   const { t, locale: appliedLocale } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const confirm = useConfirm()
   const isAdmin =
-    user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+    hasUiPermission('settings.company')
 
   const [tab, setTab] = useState<TabId>('personal')
   const [loading, setLoading] = useState(true)

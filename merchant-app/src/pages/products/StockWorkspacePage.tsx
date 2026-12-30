@@ -26,7 +26,7 @@ export function StockWorkspacePage() {
   }
 
   const canView = can('inventory.view')
-  const canCount = can('wms.counts') || can('inventory.adjust')
+  const canCount = can('warehouse.counts.view') || can('inventory.adjust')
   const visible = STOCK_PAGE_TABS.filter((tab) => (tab.id === 'comptage' ? canCount : canView))
   const tabs = (visible.length ? visible : STOCK_PAGE_TABS).map((tab) => ({
     id: tab.id,

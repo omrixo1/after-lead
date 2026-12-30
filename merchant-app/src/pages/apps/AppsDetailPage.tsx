@@ -4,7 +4,7 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Store } from 'lucide-react'
 import { Skeleton, SkeletonTable } from '@afterlead/ui'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { DataTable, DataTableCell, DataTableRow, dt as tone, type DataColumn } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -50,10 +50,10 @@ const CATEGORY_KEY = {
 export function AppsDetailPage() {
   const { provider = '' } = useParams()
   const { t } = useI18n()
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const qc = useQueryClient()
   const scope = useQueryScope()
-  const manageApps = canManageApps(user)
+  const manageApps = hasUiPermission('settings.brands')
   const [meta, setMeta] = useState<AppCatalogItem | null>(
     () => peekAppsCatalog()?.find((item) => item.key === provider) ?? null,
   )

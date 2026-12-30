@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, RefreshCw, Settings2 } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { Button } from '@/components/ui/button'
@@ -93,8 +93,8 @@ function DirectionFlow({ row }: { row: StockSyncRow }) {
 
 export function StockSyncPage() {
   const { t } = useI18n()
-  const { token, user } = useAuth()
-  const manage = canManageApps(user)
+  const { token } = useAuth()
+  const manage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useProductsToast()
   const [rows, setRows] = useState<StockSyncRow[]>([])
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { hasUiPermission } from '@/auth/access'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import {
@@ -49,13 +50,11 @@ import {
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
 
-const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
-
 function ShipperConnectPanel() {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t } = useI18n()
   usePageLocationDetail('Shipper')
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const canManage = hasUiPermission('settings.shipping')
   const [account, setAccount] = useState<ShipperAccount | null>(null)
   const [loading, setLoading] = useState(true)
   const [apiKey, setApiKey] = useState('')
@@ -324,10 +323,10 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
 }
 
 function GenericFulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   usePageLocationDetail(meta.displayName)
   const { t } = useI18n()
-  const canManage = MANAGERS.has(user?.membershipRole ?? '')
+  const canManage = hasUiPermission('settings.shipping')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [accounts, setAccounts] = useState<CarrierAccount[]>([])
   const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])

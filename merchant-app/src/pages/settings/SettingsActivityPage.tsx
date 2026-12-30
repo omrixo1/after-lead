@@ -14,6 +14,7 @@ import {
 
 import { Link } from 'react-router-dom'
 import { AsyncBoundary, FilterSelect, FilterSelectItem, usePrompt } from '@afterlead/ui'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import {
   exportActivityCsv,
@@ -131,7 +132,7 @@ export function SettingsActivityPage() {
   const { token, user } = useAuth()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const isOwner = user?.membershipRole === 'OWNER'
-  const isAgent = user?.membershipRole === 'AGENT'
+  const isAgent = !hasUiPermission('settings.users')
 
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [items, setItems] = useState<ActivityListItem[]>([])

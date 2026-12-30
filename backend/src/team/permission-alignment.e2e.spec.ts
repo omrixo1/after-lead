@@ -102,8 +102,8 @@ describe('Permission alignment (returns scan, payables, labels)', () => {
 
     tokens.returns = await member(emails.returns, ['returns.view', 'returns.manage'])
     tokens.returnsView = await member(emails.returnsView, ['returns.view'])
-    tokens.finance = await member(emails.finance, ['finance.view'])
-    tokens.labels = await member(emails.labels, ['wms.labels'])
+    tokens.finance = await member(emails.finance, ['finance.payables'])
+    tokens.labels = await member(emails.labels, ['shipping.print', 'warehouse.prep.view'])
   })
 
   afterAll(async () => {

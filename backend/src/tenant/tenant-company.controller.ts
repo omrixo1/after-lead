@@ -25,6 +25,7 @@ export class TenantCompanyController {
     private readonly tenantContext: TenantContextService,
   ) {}
 
+  @RequirePermission('home.view')
   @Get()
   @TenantRoles(
     MembershipRole.OWNER,
@@ -38,7 +39,7 @@ export class TenantCompanyController {
 
   @Patch()
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
-  @RequirePermission('settings.manage')
+  @RequirePermission('settings.company')
   async patch(@Req() req: AuthedRequest, @Body() body: UpdateTenantCompanyDto) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.company.patch(tenantId, body, req.user.membershipRole!)

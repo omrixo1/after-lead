@@ -17,7 +17,7 @@ import {
   XCircle,
 } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
@@ -117,8 +117,8 @@ export function SettingsChannelConnectionPage() {
   const stageLabel = useStageLabel()
   const { channelId = '' } = useParams()
   const navigate = useNavigate()
-  const { token, user } = useAuth()
-  const canManage = canManageApps(user)
+  const { token } = useAuth()
+  const canManage = hasUiPermission('settings.brands')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
   const [overview, setOverview] = useState<ChannelOverview | null>(null)

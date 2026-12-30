@@ -37,7 +37,7 @@ export class CarrierStageMappingController {
   ) {}
 
   @Get()
-  @RequirePermission('delivery.view')
+  @RequirePermission('shipping.view', 'settings.shipping')
   async list(@Req() req: Authed) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
     const data = await this.mappings.listForTenant(tenantId)
@@ -45,7 +45,7 @@ export class CarrierStageMappingController {
   }
 
   @Put()
-  @RequirePermission('delivery.manage')
+  @RequirePermission('shipping.view')
   async set(@Req() req: Authed, @Body() body: SetMappingDto) {
     const tenantId = await this.tenants.resolveTenantId(req.user)
     return this.mappings.setMapping(tenantId, {

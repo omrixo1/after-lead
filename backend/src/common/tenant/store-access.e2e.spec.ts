@@ -23,14 +23,16 @@ const stamp = `${Date.now()}`
 const password = 'StoreScope!2026Aa'
 const PERMS = [
   'orders.view',
-  'orders.manage',
-  'analytics.view',
+  'orders.edit',
+  'orders.create',
+  'orders.export',
+  'analytics.overview',
   'confirmation.view',
   'confirmation.act',
-  'manifests.view',
-  'manifests.manage',
-  'manifests.create',
-  'users.manage',
+  'shipping.view',
+  'shipping.handover',
+  'shipping.transmit',
+  'settings.users',
 ]
 
 describe('Store (boutique) access inside a workspace', () => {

@@ -32,7 +32,7 @@ export function useOverdueHandouts(warehouseId: string | null = null) {
   const { pathname } = useLocation()
   const { loaded, can } = useMyAccess(token)
   const snoozeVersion = useBannerSnoozeVersion()
-  const allowed = loaded && (can('wms.view') || can('inventory.view'))
+  const allowed = loaded && (can('warehouse.prep.view') || can('inventory.view'))
   // Accueil banner + Préparation / Expédition only — never poll on Commandes.
   const onOverdueSurface =
     pathname === '/app' ||

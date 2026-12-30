@@ -84,15 +84,8 @@ const STATUS_KEYS: Record<string, string> = {
 
 export function useProcurementGate(token: string | null) {
   const { can } = useMyAccess(token)
-  const { user } = useAuth()
-  const ok =
-    can('procurement.view') ||
-    user?.membershipRole === 'OWNER' ||
-    user?.membershipRole === 'TENANT_ADMIN'
-  const manage =
-    can('procurement.manage') ||
-    user?.membershipRole === 'OWNER' ||
-    user?.membershipRole === 'TENANT_ADMIN'
+    const ok = can('procurement.view')
+  const manage = can('procurement.manage')
   return { ok, manage }
 }
 

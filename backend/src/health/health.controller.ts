@@ -1,6 +1,7 @@
 import { readFileSync } from 'fs'
 
 import { Controller, Get, ServiceUnavailableException, UseGuards } from '@nestjs/common'
+import { OwnerOnly } from '../common/decorators/owner-only.decorator'
 
 import { SuperAdminOrTenantsManageGuard } from '../apps/guards/super-admin-or-tenants-manage.guard'
 import { TOKEN_AUDIENCE_ADMIN } from '../auth/token-audience'
@@ -64,6 +65,7 @@ export class HealthController {
   ) {}
 
   /** Admin console Monitoring: renders one small label through the live PDF renderer. */
+  @OwnerOnly('platform print health')
   @Get('print')
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_ADMIN)

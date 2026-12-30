@@ -45,7 +45,7 @@ import {
 } from '@afterlead/ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 
-import { canManageApps } from '@/auth/access'
+import { hasUiPermission } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { claimHelpKey } from '@/lib/keyboard-shortcuts'
 import { queryKeys } from '@/lib/query-keys'
@@ -138,7 +138,7 @@ import {
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
-import { canChangeCarrier, dateFormatter, type ComputedOffer } from '@afterlead/shared'
+import { dateFormatter, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
 import { OrderNotesPair } from '@/pages/orders/OrderNotesPair'
@@ -1087,9 +1087,9 @@ export function DecisionPanel(props: {
 }
 
 export function ConfirmationQueuePage() {
-  const { token, user } = useAuth()
-  const canDefinePacks = canManageApps(user)
-  const carrierEditable = canChangeCarrier(user?.membershipRole)
+  const { token } = useAuth()
+  const canDefinePacks = hasUiPermission('products.kits')
+  const carrierEditable = hasUiPermission('orders.change_carrier')
   const { t } = useI18n()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
@@ -2892,7 +2892,7 @@ export function ConfirmationQueuePage() {
   const active = state.state === 'ACTIVE'
   const paused = state.state === 'PAUSED'
 
-  const hideQueueSize = user?.membershipRole === 'AGENT'
+  const hideQueueSize = !hasUiPermission('confirmation.view')
   const waitingCount = hideQueueSize ? undefined : stats.waiting
 
   return (
@@ -2903,7 +2903,7 @@ export function ConfirmationQueuePage() {
             {agentInitials(state.agent.name)}
           </span>
           <span className="truncate">{state.agent.name}</span>
-          {user?.membershipRole === 'AGENT' ? (
+          {!hasUiPermission('confirmation.supervise') ? (
             <span className="text-badge font-normal text-muted-foreground">{t('confirmationQueue.agentBadge')}</span>
           ) : null}
         </div>
@@ -3127,7 +3127,7 @@ export function ConfirmationQueuePage() {
                               confirmed: state.session.confirmedCount,
                               durationMs: sessionActiveDurationMs(state.session),
                               waiting:
-                                user?.membershipRole === 'AGENT'
+                                !hasUiPermission('confirmation.view')
                                   ? undefined
                                   : state.stats.waiting,
                             }
@@ -3139,7 +3139,7 @@ export function ConfirmationQueuePage() {
                           setEndSummary({
                             ...snap,
                             waiting:
-                              user?.membershipRole === 'AGENT'
+                              !hasUiPermission('confirmation.view')
                                 ? undefined
                                 : ended.stats.waiting,
                           })
@@ -3275,7 +3275,7 @@ export function ConfirmationQueuePage() {
                               confirmed: state.session.confirmedCount,
                               durationMs: sessionActiveDurationMs(state.session),
                               waiting:
-                                user?.membershipRole === 'AGENT'
+                                !hasUiPermission('confirmation.view')
                                   ? undefined
                                   : state.stats.waiting,
                             }
@@ -3287,7 +3287,7 @@ export function ConfirmationQueuePage() {
                           setEndSummary({
                             ...snap,
                             waiting:
-                              user?.membershipRole === 'AGENT'
+                              !hasUiPermission('confirmation.view')
                                 ? undefined
                                 : ended.stats.waiting,
                           })

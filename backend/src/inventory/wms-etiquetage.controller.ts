@@ -61,7 +61,7 @@ export class WmsEtiquetageController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission('wms.pack', 'inventory.adjust', 'inventory.view')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust', 'inventory.view')
   @TenantRoles(...WMS_OPS)
   @Get('queue')
   async queue(
@@ -79,7 +79,7 @@ export class WmsEtiquetageController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission('wms.pack', 'inventory.adjust', 'inventory.view')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust', 'inventory.view')
   @TenantRoles(...WMS_OPS)
   @Get('station')
   async station(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
@@ -90,7 +90,7 @@ export class WmsEtiquetageController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @TenantRoles(...WMS_OPS)
   @Post('batch-print')
   async batchPrint(@Req() req: AuthedRequest, @Body() body: { orderIds?: string[] }) {
@@ -101,7 +101,7 @@ export class WmsEtiquetageController {
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
-  @RequirePermission('wms.pack', 'inventory.adjust')
+  @RequirePermission('warehouse.prep.pack', 'inventory.adjust')
   @TenantRoles(...WMS_OPS)
   @Post('scan')
   async scan(

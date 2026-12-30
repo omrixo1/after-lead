@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { useMyAccess } from '@/lib/use-my-access'
 import { getApiFetchBase } from '@/lib/api-base'
 import {
   ANALYTICS_REPORTS,
@@ -79,6 +80,8 @@ function kpiVal(
 export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath?: string } = {}) {
   const { locale, t } = useI18n()
   const { token } = useAuth()
+  const { can } = useMyAccess(token)
+  const canSeeCosts = can('analytics.view_costs')
   const { reportPath: reportPathParam } = useParams()
   const reportPath = reportPathProp ?? reportPathParam
   const reportId = PATH_TO_ID[reportPath ?? ''] ?? 'orders'
@@ -243,7 +246,12 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
             {data ? (
               <div className="flex flex-col gap-4">
                 <EmptyHint messages={emptyHintTexts(data, locale, t)} />
-                <ReportBody reportId={reportId} data={data} onExport={(table) => void downloadCsv(table)} />
+                <ReportBody
+                  reportId={reportId}
+                  data={data}
+                  canSeeCosts={canSeeCosts}
+                  onExport={(table) => void downloadCsv(table)}
+                />
               </div>
             ) : null}
           </LoadingCrossfade>
@@ -256,23 +264,25 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
 function ReportBody({
   reportId,
   data,
+  canSeeCosts,
   onExport,
 }: {
   reportId: AnalyticsReportId
   data: Record<string, unknown>
+  canSeeCosts: boolean
   onExport: (table: string) => void
 }) {
   const { t } = useI18n()
 
   if (reportId === 'orders') return <OrdersReport data={data} onExport={onExport} t={t} />
-  if (reportId === 'products') return <ProductsReport data={data} onExport={onExport} t={t} />
+  if (reportId === 'products') return <ProductsReport data={data} onExport={onExport} t={t} canSeeCosts={canSeeCosts} />
   if (reportId === 'agents') return <AgentsReport data={data} onExport={onExport} t={t} />
   if (reportId === 'teams') return <TeamsReport data={data} onExport={onExport} t={t} />
   if (reportId === 'confirmations')
-    return <ConfirmationsReportView data={data} onExport={onExport} t={t} />
+    return <ConfirmationsReportView data={data} onExport={onExport} t={t} canSeeCosts={canSeeCosts} />
   if (reportId === 'presence') return <PresenceReport data={data} onExport={onExport} t={t} />
   if (reportId === 'leads') return <LeadsReportView data={data} loading={false} />
-  return <DeliveryReport data={data} onExport={onExport} t={t} />
+  return <DeliveryReport data={data} onExport={onExport} t={t} canSeeCosts={canSeeCosts} />
 }
 
 type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
@@ -532,10 +542,12 @@ function ProductsReport({
   data,
   onExport,
   t,
+  canSeeCosts,
 }: {
   data: Record<string, unknown>
   onExport: (t: string) => void
   t: TFn
+  canSeeCosts: boolean
 }) {
   const { locale } = useI18n()
   const revenue = kpiVal(data, 'revenue')
@@ -600,13 +612,17 @@ function ProductsReport({
         cell: (r) => formatMoneyTable(r.revenue),
         sortValue: (r) => r.revenue,
       },
-      {
-        id: 'margin',
-        header: t('analytics.products.kpi.margin'),
-        align: 'end',
-        cell: (r) => (r.margin == null ? '—' : formatPct(r.margin)),
-        sortValue: (r) => r.margin,
-      },
+      ...(canSeeCosts
+        ? [
+            {
+              id: 'margin',
+              header: t('analytics.products.kpi.margin'),
+              align: 'end' as const,
+              cell: (r: ProductRow) => (r.margin == null ? '—' : formatPct(r.margin)),
+              sortValue: (r: ProductRow) => r.margin,
+            },
+          ]
+        : []),
       {
         id: 'returnRate',
         header: t('analytics.col.returnRate'),
@@ -615,7 +631,7 @@ function ProductsReport({
         sortValue: (r) => r.returnRate,
       },
     ],
-    [t],
+    [t, canSeeCosts],
   )
 
   const revDefs = useMemo(
@@ -658,22 +674,26 @@ function ProductsReport({
           series={sparkFromSeries(series, compareSeries, 'orders')}
           staggerIndex={1}
         />
-        <AnalyticsKpi
-          label={t('analytics.products.kpi.margin')}
-          value={margin.value}
-          delta={margin.delta}
-          deltaPrevious={margin.previous}
-          kind="pct"
-          staggerIndex={2}
-        />
-        <AnalyticsKpi
-          label={t('analytics.products.kpi.profit')}
-          value={profit.value}
-          delta={profit.delta}
-          deltaPrevious={profit.previous}
-          kind="money"
-          staggerIndex={3}
-        />
+        {canSeeCosts ? (
+          <AnalyticsKpi
+            label={t('analytics.products.kpi.margin')}
+            value={margin.value}
+            delta={margin.delta}
+            deltaPrevious={margin.previous}
+            kind="pct"
+            staggerIndex={2}
+          />
+        ) : null}
+        {canSeeCosts ? (
+          <AnalyticsKpi
+            label={t('analytics.products.kpi.profit')}
+            value={profit.value}
+            delta={profit.delta}
+            deltaPrevious={profit.previous}
+            kind="money"
+            staggerIndex={3}
+          />
+        ) : null}
         <AnalyticsKpi
           label={t('analytics.kpi.returnRate')}
           value={returns.value}
@@ -753,14 +773,18 @@ function ProductsReport({
             { label: t('analytics.products.col.product'), value: (r) => r.productTitle },
             { label: t('analytics.col.units'), value: (r) => formatCount(r.units) },
             { label: t('analytics.col.revenue'), value: (r) => formatMoneyTable(r.revenue) },
-            {
-              label: t('analytics.col.profit'),
-              value: (r) => (r.profit == null ? '—' : formatMoneyTable(r.profit)),
-            },
-            {
-              label: t('analytics.products.kpi.margin'),
-              value: (r) => (r.margin == null ? '—' : formatPct(r.margin)),
-            },
+            ...(canSeeCosts
+              ? [
+                  {
+                    label: t('analytics.col.profit'),
+                    value: (r: ProductRow) => (r.profit == null ? '—' : formatMoneyTable(r.profit)),
+                  },
+                  {
+                    label: t('analytics.products.kpi.margin'),
+                    value: (r: ProductRow) => (r.margin == null ? '—' : formatPct(r.margin)),
+                  },
+                ]
+              : []),
             {
               label: t('analytics.col.deliveryRate'),
               value: (r) => (r.deliveryRate == null ? '—' : formatPct(r.deliveryRate)),
@@ -1540,10 +1564,12 @@ function DeliveryReport({
   data,
   onExport,
   t,
+  canSeeCosts,
 }: {
   data: Record<string, unknown>
   onExport: (t: string) => void
   t: TFn
+  canSeeCosts: boolean
 }) {
   const { locale } = useI18n()
   const govLabel = useGovernorateLabel()
@@ -1631,15 +1657,19 @@ function DeliveryReport({
         cell: (r) => (r.returnRate == null ? '—' : formatPct(r.returnRate)),
         sortValue: (r) => r.returnRate,
       },
-      {
-        id: 'cost',
-        header: t('analytics.col.cost'),
-        align: 'end',
-        cell: (r) => (r.cost == null ? '—' : formatMoneyTable(r.cost)),
-        sortValue: (r) => r.cost,
-      },
+      ...(canSeeCosts
+        ? [
+            {
+              id: 'cost',
+              header: t('analytics.col.cost'),
+              align: 'end' as const,
+              cell: (r: DeliveryRow) => (r.cost == null ? '—' : formatMoneyTable(r.cost)),
+              sortValue: (r: DeliveryRow) => r.cost,
+            },
+          ]
+        : []),
     ],
-    [seg, t],
+    [seg, t, canSeeCosts],
   )
 
   const rateDefs = useMemo(
@@ -1708,14 +1738,16 @@ function DeliveryReport({
           series={returnRateSpark(series, compareSeries)}
           staggerIndex={2}
         />
-        <AnalyticsKpi
-          label={t('analytics.kpi.avgDeliveryCost')}
-          value={avgCost.value}
-          delta={avgCost.delta}
-          deltaPrevious={avgCost.previous}
-          kind="money"
-          staggerIndex={3}
-        />
+        {canSeeCosts ? (
+          <AnalyticsKpi
+            label={t('analytics.kpi.avgDeliveryCost')}
+            value={avgCost.value}
+            delta={avgCost.delta}
+            deltaPrevious={avgCost.previous}
+            kind="money"
+            staggerIndex={3}
+          />
+        ) : null}
         <AnalyticsKpi
           label={t('analytics.kpi.sameDayShip')}
           value={sameDay.value}
@@ -1811,10 +1843,14 @@ function DeliveryReport({
               label: t('analytics.col.revenue'),
               value: (r) => (r.revenue == null ? '—' : formatMoneyTable(r.revenue)),
             },
-            {
-              label: t('analytics.col.cost'),
-              value: (r) => (r.cost == null ? '—' : formatMoneyTable(r.cost)),
-            },
+            ...(canSeeCosts
+              ? [
+                  {
+                    label: t('analytics.col.cost'),
+                    value: (r: DeliveryRow) => (r.cost == null ? '—' : formatMoneyTable(r.cost)),
+                  },
+                ]
+              : []),
           ]}
         />
       </AnalyticsSection>

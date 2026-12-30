@@ -221,8 +221,47 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
 
 const tr = (key: MessageKey) => translate(getAppLocale(), key)
 
-function isManager(role: MembershipRole | null | undefined): boolean {
-  return role === 'OWNER' || role === 'TENANT_ADMIN'
+/** Permission bag used by the UI. Role strings stay for unit tests. */
+export type OrderActionAccess =
+  | MembershipRole
+  | null
+  | undefined
+  | {
+      manage: boolean
+      canDelete?: boolean
+      canUnblock?: boolean
+    }
+
+export function orderAccessFromCan(can: (key: string) => boolean): {
+  manage: boolean
+  canDelete: boolean
+  canUnblock: boolean
+} {
+  return {
+    manage: can('orders.edit') || can('orders.cancel') || can('orders.delete') || can('orders.assign'),
+    canDelete: can('orders.delete'),
+    canUnblock: can('orders.unblock'),
+  }
+}
+
+function resolveOrderAccess(access: OrderActionAccess): {
+  manage: boolean
+  canDelete: boolean
+  canUnblock: boolean
+} {
+  if (access && typeof access === 'object') {
+    return {
+      manage: access.manage,
+      canDelete: access.canDelete ?? access.manage,
+      canUnblock: access.canUnblock ?? access.manage,
+    }
+  }
+  const manage = access === 'OWNER' || access === 'TENANT_ADMIN'
+  return {
+    manage,
+    canDelete: manage,
+    canUnblock: access != null && access !== 'AGENT',
+  }
 }
 
 function isManualSource(source?: string | null): boolean {
@@ -232,8 +271,8 @@ function isManualSource(source?: string | null): boolean {
 
 const NEVER_CONFIRMED_STATUSES: OrderUiStatus[] = ['pending', 'rescheduled', 'unreachable', 'cancelled']
 
-function canDelete(order: OrderActionContext, role: MembershipRole | null | undefined): boolean {
-  if (!isManager(role)) return false
+function canDelete(order: OrderActionContext, access: OrderActionAccess): boolean {
+  if (!resolveOrderAccess(access).canDelete) return false
   if (!isManualSource(order.source)) return false
   if (order.confirmedAt) return false
   if (!NEVER_CONFIRMED_STATUSES.includes(order.status)) return false
@@ -245,9 +284,9 @@ function canDelete(order: OrderActionContext, role: MembershipRole | null | unde
 function pushDelete(
   actions: OrderAction[],
   order: OrderActionContext,
-  role: MembershipRole | null | undefined,
+  access: OrderActionAccess,
 ) {
-  if (canDelete(order, role)) {
+  if (canDelete(order, access)) {
     actions.push({
       id: 'delete',
       label: tr('orderActions.delete'),
@@ -289,9 +328,9 @@ function sortActions(actions: OrderAction[]): OrderAction[] {
  */
 export function getOrderActions(
   order: OrderActionContext,
-  role: MembershipRole | null | undefined,
+  access: OrderActionAccess,
 ): OrderAction[] {
-  const manage = isManager(role)
+  const manage = resolveOrderAccess(access).manage
   const actions: OrderAction[] = []
   const phone = (order.phone ?? '').replace(/\D/g, '')
 
@@ -336,14 +375,14 @@ export function getOrderActions(
         actions.push({ id: 'whatsapp', label: 'WhatsApp', icon: 'message' })
       }
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     case 'stock':
       if (order.reservationMode === 'PARCEL_ONLY') {
         // Parcel workspaces use Attente colis, not Attente stock.
         actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-        pushDelete(actions, order, role)
+        pushDelete(actions, order, access)
         break
       }
       // Shipper fulfillment (3PL) is disabled: no « send to Shipper » action.
@@ -370,7 +409,7 @@ export function getOrderActions(
         toStatus: 'CANCELLED',
       })
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     case 'parcel':
@@ -396,7 +435,7 @@ export function getOrderActions(
         toStatus: 'CANCELLED',
       })
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     case 'confirmed': {
@@ -453,13 +492,13 @@ export function getOrderActions(
         toStatus: 'CANCELLED',
       })
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
     }
 
     case 'fulfillment':
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     case 'packing':
@@ -498,7 +537,7 @@ export function getOrderActions(
         })
       }
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     case 'ready':
@@ -515,7 +554,7 @@ export function getOrderActions(
       })
       // Manifests are created by the Expédier scan and their pickup is validated on the Manifestes screen.
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     case 'storePickup':
@@ -642,7 +681,7 @@ export function getOrderActions(
         })
       }
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
-      pushDelete(actions, order, role)
+      pushDelete(actions, order, access)
       break
 
     default:
@@ -651,17 +690,17 @@ export function getOrderActions(
   }
 
   pushIntigoOrderCancel(actions, order)
-  pushUnblockActions(actions, order, role)
+  pushUnblockActions(actions, order, access)
   return sortActions(actions)
 }
 
 function pushUnblockActions(
   actions: OrderAction[],
   order: OrderActionContext,
-  role: MembershipRole | null | undefined,
+  access: OrderActionAccess,
 ) {
   if (!order.releaseBlocked) return
-  if (role === 'AGENT') return
+  if (!resolveOrderAccess(access).canUnblock) return
   const reasons = order.blockReasons ?? []
   if (reasons.includes('no_template') && order.canPickTemplate) {
     actions.push({
@@ -751,10 +790,10 @@ export function bulkStatusForAction(
 
 export function intersectOrderActions(
   orders: OrderActionContext[],
-  role: MembershipRole | null | undefined,
+  access: OrderActionAccess,
 ): OrderAction[] {
   if (orders.length === 0) return []
-  const lists = orders.map((o) => getOrderActions(o, role))
+  const lists = orders.map((o) => getOrderActions(o, access))
   const first = lists[0]!
   return first.filter((action) => {
     if (!lists.every((list) => list.some((a) => a.id === action.id))) return false
@@ -769,16 +808,16 @@ export function intersectOrderActions(
 /** Actions affichables dans le dropdown pastille (hors liens utilitaires). */
 export function getStatusPillActions(
   order: OrderActionContext,
-  role: MembershipRole | null | undefined,
+  access: OrderActionAccess,
 ): OrderAction[] {
-  return getOrderActions(order, role).filter((a) => PILL_ACTION_IDS.has(a.id))
+  return getOrderActions(order, access).filter((a) => PILL_ACTION_IDS.has(a.id))
 }
 
 export function statusPillReadonly(
   order: OrderActionContext,
-  role: MembershipRole | null | undefined,
+  access: OrderActionAccess,
 ): boolean {
-  return getStatusPillActions(order, role).length === 0
+  return getStatusPillActions(order, access).length === 0
 }
 
 const PICKUP_PENDING_MANIFEST = new Set(['OPEN', 'CLOSED'])
@@ -812,8 +851,10 @@ export function buildDrawerActions(args: {
   allowedNext: OrderStatusApi[]
   canManage: boolean
 }): OrderAction[] {
-  const role: MembershipRole = args.canManage ? 'OWNER' : 'AGENT'
-  return getOrderActions({ status: args.status }, role).filter(
+  const access = args.canManage
+    ? { manage: true, canDelete: true, canUnblock: true }
+    : { manage: false, canDelete: false, canUnblock: false }
+  return getOrderActions({ status: args.status }, access).filter(
     (a) => a.id !== 'view' && a.id !== 'call' && a.id !== 'whatsapp' && a.id !== 'identify',
   )
 }

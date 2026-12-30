@@ -54,56 +54,56 @@ export class ScanDispatchController {
     return { tenantId, userId: req.user.sub, storeIds }
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned', 'warehouse.prep.pack')
   @Get()
   async state(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, userId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.state(tenantId, userId, storeIds)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.print', 'orders.view', 'orders.view_assigned', 'warehouse.prep.pack')
   @Get('to-print')
   async toPrint(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.toPrint(tenantId, storeIds)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.print', 'orders.view', 'orders.view_assigned', 'warehouse.prep.pack')
   @Get('printed')
   async printed(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.printedList(tenantId, storeIds)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned', 'warehouse.prep.pack')
   @Get('missing')
   async missing(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, userId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.missing(tenantId, userId, storeIds)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned', 'warehouse.prep.pack')
   @Get('index')
   async index(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, userId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.index(tenantId, userId, storeIds)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.scan', 'orders.edit', 'warehouse.prep.pack')
   @Post('scan')
   async scan(@Req() req: AuthedRequest, @Body() body: { barcode?: string; boutiqueId?: string | null }) {
     const { tenantId, userId, storeIds } = await this.ctx(req, body?.boutiqueId)
     return this.dispatch.scan(tenantId, userId, { barcode: body?.barcode ?? '', storeIds })
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.delete', 'warehouse.prep.pack')
   @Delete('items/:orderId')
   async remove(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.removeItem(tenantId, userId, orderId)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit')
   @Patch('items/:orderId')
   async correct(
     @Req() req: AuthedRequest,
@@ -119,28 +119,28 @@ export class ScanDispatchController {
     })
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.print', 'orders.edit', 'warehouse.prep.pack')
   @Post('add-printed')
   async addPrinted(@Req() req: AuthedRequest, @Body() body?: { boutiqueId?: string | null }) {
     const { tenantId, userId, storeIds } = await this.ctx(req, body?.boutiqueId)
     return this.dispatch.addAllPrinted(tenantId, userId, storeIds)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit', 'warehouse.prep.pack')
   @Post('close')
   async close(@Req() req: AuthedRequest, @Body() body: { discard?: boolean }) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.close(tenantId, userId, { discard: body?.discard === true })
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.scan', 'shipping.transmit', 'shipping.handover', 'shipping.print', 'orders.edit', 'warehouse.prep.pack')
   @Put('filter')
   async filter(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string | null }) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.setFilter(tenantId, userId, body?.carrierAccountId || null)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.transmit', 'orders.edit')
   @Post('send')
   async send(@Req() req: AuthedRequest, @Body() body: { sendKey?: string; carrierAccountId?: string }) {
     const { tenantId, userId } = await this.ctx(req)
@@ -150,14 +150,14 @@ export class ScanDispatchController {
     })
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.retry_cancel', 'orders.edit')
   @Post('retry')
   async retry(@Req() req: AuthedRequest, @Body() body: { orderId?: string }) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.retry(tenantId, userId, { ...(body?.orderId ? { orderId: body.orderId } : {}) })
   }
 
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @Get('today')
   async today(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, storeIds } = await this.ctx(req, boutiqueId)
@@ -165,21 +165,21 @@ export class ScanDispatchController {
   }
 
   /** Full Expédition page payload (station + today + late) — one round trip on first load. */
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage', 'wms.pack')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned', 'warehouse.prep.pack')
   @Get('page')
   async page(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, userId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.page(tenantId, userId, storeIds)
   }
 
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @Get('nav-badge')
   async navBadge(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, userId, storeIds } = await this.ctx(req, boutiqueId)
     return this.dispatch.navBadge(tenantId, userId, storeIds)
   }
 
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'orders.view', 'orders.view_assigned')
   @Get('history')
   async history(
     @Req() req: AuthedRequest,
@@ -210,14 +210,14 @@ export class ScanDispatchController {
     })
   }
 
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'shipping.handover', 'orders.view', 'orders.view_assigned')
   @Get('bordereaux')
   async manifests(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, storeIds } = await this.ctx(req, boutiqueId)
     return { items: await this.dispatch.list(tenantId, storeIds) }
   }
 
-  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @RequirePermission('shipping.view', 'shipping.print', 'orders.edit')
   @Post('bordereaux/:id/printed')
   async manifestPrinted(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, userId } = await this.ctx(req)
