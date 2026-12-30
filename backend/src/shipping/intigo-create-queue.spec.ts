@@ -9,6 +9,7 @@ describe('IntigoCreateQueueService', () => {
     trackingNumber: null as string | null,
     carrier: null as string | null,
     shipmentLastError: null as string | null,
+    releasedToWarehouseAt: new Date() as Date | null,
     assignedCarrierAccountId: 'acc-intigo',
     warehouseId: 'wh-1',
     shippingGov: 'Tunis',
@@ -69,6 +70,7 @@ describe('IntigoCreateQueueService', () => {
     order.trackingNumber = null
     order.carrier = null
     order.shipmentLastError = null
+    order.releasedToWarehouseAt = new Date()
     process.env.JOBS_TENANT_ALLOWLIST = 'vea'
   })
 
@@ -115,5 +117,27 @@ describe('IntigoCreateQueueService', () => {
       if (prevEnv === undefined) delete process.env.NODE_ENV
       else process.env.NODE_ENV = prevEnv
     }
+  })
+
+  it('does not create a parcel for a confirmed order that was not transmitted', async () => {
+    const { queue, intigo } = makeQueue()
+    order.releasedToWarehouseAt = null
+    await queue.enqueueIfReady('t1', ['o1'])
+    await queue.drain(['t1'])
+    expect(intigo.createParcelsForOrders).not.toHaveBeenCalled()
+  })
+
+  it('retries a transient error only after the order was transmitted', async () => {
+    const { queue, intigo, prisma } = makeQueue()
+    order.shipmentLastError = 'ETIMEDOUT'
+    prisma.order.findMany = jest.fn(async (args?: { where?: { shipmentLastError?: unknown } }) => {
+      if (args?.where && 'shipmentLastError' in (args.where ?? {})) {
+        return [{ id: order.id, tenantId: order.tenantId, shipmentLastError: order.shipmentLastError }]
+      }
+      return [{ ...order }]
+    }) as never
+    await queue.enqueueTransientRetries(['t1'])
+    await queue.drain(['t1'])
+    expect(intigo.createParcelsForOrders).toHaveBeenCalled()
   })
 })

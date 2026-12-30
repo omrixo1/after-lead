@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional, forwardRef } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable, Logger, OnModuleDestroy, Optional, forwardRef } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 import { OrderStatus } from '@prisma/client'
 
@@ -7,7 +7,6 @@ import { isProductionRuntime, parseJobsTenantAllowlist } from '../common/backgro
 import { withJobSlot } from '../common/job-concurrency'
 import { jobTenantIdFilter, jobTenantIds } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
-import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrdersEventsService } from '../orders/orders-events.service'
 import { NOT_SCHEDULE_HELD } from '../orders/scheduled-delivery'
 import { PrismaService } from '../prisma/prisma.service'
@@ -23,7 +22,7 @@ const KICK_DELAY_MS = 50
 const CREATE_CHUNK = 20
 const MAX_ATTEMPTS = 3
 const RETRY_BASE_MS = 5_000
-const SAFETY_LIMIT = 200
+const RETRY_LIMIT = 200
 
 type PendingCreate = {
   tenantId: string
@@ -33,11 +32,12 @@ type PendingCreate = {
 }
 
 /**
- * Creates the Intigo parcel as soon as the order is ready to ship, before anyone prints.
- * Idempotent by cid (see IntigoService.createParcelsForOrders). Print only downloads the bordereau.
+ * Retries Intigo parcel create after a user transmitted the order.
+ * Confirm and print never enqueue. Idempotent by cid (see IntigoService.createParcelsForOrders).
+ * Print only downloads the bordereau.
  */
 @Injectable()
-export class IntigoCreateQueueService implements OnModuleInit, OnModuleDestroy {
+export class IntigoCreateQueueService implements OnModuleDestroy {
   private readonly logger = new Logger(IntigoCreateQueueService.name)
   private readonly pending = new Map<string, PendingCreate>()
   private readonly kickTenants = new Set<string>()
@@ -50,18 +50,8 @@ export class IntigoCreateQueueService implements OnModuleInit, OnModuleDestroy {
     private readonly orderCarriers: OrderCarrierService,
     @Inject(forwardRef(() => ShipmentService))
     private readonly shipments: ShipmentService,
-    @Optional() private readonly changeHooks?: OrderChangeHooks,
     @Optional() private readonly ordersEvents?: OrdersEventsService,
   ) {}
-
-  onModuleInit() {
-    this.changeHooks?.register('intigo.createOnReady', async (change) => {
-      if (change.toStatus !== OrderStatus.CONFIRMED && change.toStatus !== OrderStatus.PACKING && change.toStatus !== OrderStatus.READY_TO_SHIP) {
-        return
-      }
-      await this.enqueueIfReady(change.tenantId, [change.orderId])
-    })
-  }
 
   onModuleDestroy() {
     if (this.kickTimer) clearTimeout(this.kickTimer)
@@ -122,7 +112,7 @@ export class IntigoCreateQueueService implements OnModuleInit, OnModuleDestroy {
     await runScheduledJob('shipping.intigo.create', async () => {
       const tenantIds = await jobTenantIds(this.prisma)
       if (tenantIds && !tenantIds.length) return
-      await this.enqueueSafetyNet(tenantIds)
+      await this.enqueueTransientRetries(tenantIds)
       await this.drain(tenantIds)
     })
   }
@@ -153,23 +143,33 @@ export class IntigoCreateQueueService implements OnModuleInit, OnModuleDestroy {
     return processed
   }
 
-  private async enqueueSafetyNet(tenantIds: string[] | null) {
+  /**
+   * After a restart the in-memory queue is empty. Re-queue only transmitted orders
+   * whose last Intigo error is transient (timeout, 502, …).
+   */
+  async enqueueTransientRetries(tenantIds: string[] | null) {
     const rows = await this.prisma.order.findMany({
       where: {
         cancelled: false,
         ...NOT_SCHEDULE_HELD,
         ...jobTenantIdFilter(tenantIds),
-        status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY_TO_SHIP] },
-        OR: [{ carrier: 'intigo' }, { assignedCarrierAccountId: { not: null } }],
-        AND: [{ OR: [{ trackingNumber: null }, { trackingNumber: { startsWith: 'AL' } }] }],
+        shipmentLastError: { not: null },
+        OR: [
+          { releasedToWarehouseAt: { not: null } },
+          { status: { in: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP] } },
+        ],
+        AND: [
+          { OR: [{ carrier: 'intigo' }, { assignedCarrierAccountId: { not: null } }] },
+          { OR: [{ trackingNumber: null }, { trackingNumber: { startsWith: 'AL' } }] },
+        ],
       },
       select: { id: true, tenantId: true, shipmentLastError: true },
-      take: SAFETY_LIMIT,
+      take: RETRY_LIMIT,
       orderBy: { updatedAt: 'asc' },
     })
     const byTenant = new Map<string, string[]>()
     for (const row of rows) {
-      if (row.shipmentLastError && !isTransientError(row.shipmentLastError)) continue
+      if (!row.shipmentLastError || !isTransientError(row.shipmentLastError)) continue
       const list = byTenant.get(row.tenantId) ?? []
       list.push(row.id)
       byTenant.set(row.tenantId, list)
@@ -198,6 +198,7 @@ export class IntigoCreateQueueService implements OnModuleInit, OnModuleDestroy {
           shippingGov: true,
           shippingCity: true,
           boutiqueId: true,
+          releasedToWarehouseAt: true,
         },
       }),
     ])
@@ -205,7 +206,18 @@ export class IntigoCreateQueueService implements OnModuleInit, OnModuleDestroy {
     const eligible = orders.filter((o) => {
       if (hasIntigoNid(o.trackingNumber) && o.carrier === 'intigo') return false
       if (!force && o.shipmentLastError && !isTransientError(o.shipmentLastError)) return false
-      if (parcelOnly) return o.status === OrderStatus.CONFIRMED
+      const transmitted =
+        Boolean(o.releasedToWarehouseAt) ||
+        o.status === OrderStatus.PACKING ||
+        o.status === OrderStatus.READY_TO_SHIP
+      if (!transmitted) return false
+      if (parcelOnly) {
+        return (
+          o.status === OrderStatus.CONFIRMED ||
+          o.status === OrderStatus.PACKING ||
+          o.status === OrderStatus.READY_TO_SHIP
+        )
+      }
       return o.status === OrderStatus.PACKING || o.status === OrderStatus.READY_TO_SHIP
     })
     if (!eligible.length) return []

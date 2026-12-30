@@ -134,7 +134,7 @@ describe('Intigo print paths use the signed bordereau', () => {
     expect(labels.renderLabelsPdf).not.toHaveBeenCalled()
   })
 
-  it('prints nothing when the order has no NID yet (create still running or failed)', async () => {
+  it('prints nothing and does not create a parcel when the order has no NID yet', async () => {
     const { svc, labels, intigo, intigoActions } = makePrintSvc({ nid: null, lastError: 'solde insuffisant' })
     await expect(svc.printLabelsPdf('t1', ['o-intigo'], 'u1')).rejects.toBeInstanceOf(BadRequestException)
     expect(intigo.createParcelsForOrders).not.toHaveBeenCalled()
