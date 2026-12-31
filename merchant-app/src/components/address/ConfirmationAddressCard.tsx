@@ -26,6 +26,7 @@ import { AddressCardMode } from './AddressCardMode'
 import { customerRawText } from './AddressCard'
 import {
   addressIssues,
+  blankAddressPart,
   composeExactAddress,
   type AddressValue,
 } from './address-model'
@@ -164,7 +165,10 @@ export function ConfirmationAddressCard({
   const streetRef = useRef<HTMLTextAreaElement>(null)
   const delegRef = useRef<HTMLInputElement>(null)
   const sectionRef = useRef<HTMLElement>(null)
-  const exactShown = composeExactAddress(draft)
+  // While typing, show the raw text: composeExactAddress() trims, which removed every
+  // trailing space as it was typed (« Tunis sidi hsine » → « Tunissidihhsine »).
+  // Spaces are trimmed only when saving (addressPatch).
+  const exactShown = blankAddressPart(draft.shippingLandmark) ? draft.shippingAddress : composeExactAddress(draft)
   const guessedFor = useRef<string | null>(null)
   const agentPickedDelegation = useRef(false)
   const baselineRef = useRef<AddressValue>({ ...value })

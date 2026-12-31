@@ -136,6 +136,17 @@ describe('ConfirmationAddressCard', () => {
     expect($('address-cancel')).not.toBeNull()
   })
 
+  it('keeps a trailing space while typing the exact address (no trim until save)', async () => {
+    mount(incomplete, { customerRaw: raw })
+    await flushGeo()
+    await wait(0)
+    const street = $('address-street') as HTMLTextAreaElement
+    typeArea(street, 'Tunis ')
+    expect(street.value).toBe('Tunis ')
+    typeArea(street, 'Tunis sidi hsine')
+    expect(street.value).toBe('Tunis sidi hsine')
+  })
+
   it('confident guess without a chosen gouvernorat still fills gov + délégation', async () => {
     mount({ ...EMPTY_ADDRESS, shippingAddress: 'Rue 1' }, { customerRaw: raw })
     await flushGeo()
