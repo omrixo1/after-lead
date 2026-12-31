@@ -344,29 +344,14 @@ jobs:
 
             upsert_notice_token() {
               local token="$1"
+              local file="backend/.env"
+              local tmp
               [ -n "$token" ] || return 0
-              [ -f backend/.env ] || return 0
-              DEPLOY_NOTICE_TOKEN="$token" python3 - <<'PY'
-import os
-from pathlib import Path
-path = Path("backend/.env")
-key = "DEPLOY_NOTICE_TOKEN"
-val = os.environ.get("DEPLOY_NOTICE_TOKEN", "")
-if not val or not path.exists():
-    raise SystemExit(0)
-lines = path.read_text().splitlines()
-out = []
-found = False
-for line in lines:
-    if line.startswith(key + "="):
-        out.append(key + "=" + val)
-        found = True
-    else:
-        out.append(line)
-if not found:
-    out.append(key + "=" + val)
-path.write_text("\n".join(out) + "\n")
-PY
+              [ -f "$file" ] || return 0
+              tmp="$(mktemp)"
+              grep -v '^DEPLOY_NOTICE_TOKEN=' "$file" > "$tmp" || true
+              printf 'DEPLOY_NOTICE_TOKEN=%s\n' "$token" >> "$tmp"
+              mv "$tmp" "$file"
             }
 
             write_notice_file() {
