@@ -62,6 +62,22 @@ export function isConfirmationConfirmed(order: ConfirmationRateOrder): boolean {
   return CONFIRMATION_CONFIRMED_STATUSES.has(order.status)
 }
 
+/**
+ * Agent confirmed the client. Stock may still land in Attente colis / Attente stock,
+ * and « livrer plus tard » stays CONFIRMED. POSTPONED is not a confirmation.
+ */
+export function isCountedAgentConfirmation(args: {
+  outcome: string
+  nextStatus?: string | null
+  confirmStatus?: string | null
+}): boolean {
+  if (args.outcome !== 'confirmed') return false
+  const status = args.nextStatus ?? args.confirmStatus ?? null
+  if (status === 'POSTPONED') return false
+  if (!status) return true
+  return CONFIRMATION_CONFIRMED_STATUSES.has(status)
+}
+
 export function isConfirmationRefused(order: ConfirmationRateOrder): boolean {
   if (order.status === 'CANCELLED') return true
   return (order.outcomes ?? []).some((o) => CONFIRMATION_REFUSED_OUTCOMES.has(o))

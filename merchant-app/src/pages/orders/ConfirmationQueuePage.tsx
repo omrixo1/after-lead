@@ -139,7 +139,7 @@ import {
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
-import { dateFormatter, type ComputedOffer } from '@afterlead/shared'
+import { dateFormatter, isCountedAgentConfirmation, type ComputedOffer } from '@afterlead/shared'
 import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { ShippingFeeWaiveChips } from '@/pages/orders/ShippingFeeWaiveChips'
 import { OrderNotesPair } from '@/pages/orders/OrderNotesPair'
@@ -2141,9 +2141,10 @@ export function ConfirmationQueuePage() {
     promoteOptimistic()
     setPendingOutcome(null)
 
-    const confirmedBump =
-      outcome === 'confirmed' &&
-      (!extra?.confirmStatus || extra.confirmStatus === 'CONFIRMED')
+    const confirmedBump = isCountedAgentConfirmation({
+      outcome,
+      confirmStatus: extra?.confirmStatus,
+    })
     const bumpStats = (dir: 1 | -1) => {
       setState((prev) => {
         if (!prev?.session || !prev.stats) return prev

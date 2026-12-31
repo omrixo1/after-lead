@@ -510,12 +510,13 @@ export class OrderTransitionService implements OnModuleInit {
         holdKeptReservation: boolean
         stockRuleVersion: number | null
         updatedAt: Date
+        confirmedAt: Date | null
       }>
     >`
       SELECT id, "tenantId", status, lines, "isCod", "stageId",
              total::text AS total, "shippingGov", "shippingCity", source, "connectionId",
              "holdResumeStatus", "holdKeptReservation", "stockRuleVersion",
-             "updatedAt"
+             "updatedAt", "confirmedAt"
       FROM "Order"
       WHERE id = ${orderId} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
@@ -954,13 +955,14 @@ export class OrderTransitionService implements OnModuleInit {
     const patch = { ...(ctx.orderPatch ?? {}) } as Prisma.OrderUpdateInput
     if (typeof patch.customerPhone === 'string') patch.phoneNormalized = phoneNormalizedOf(patch.customerPhone)
     if (order.stockRuleVersion == null) patch.stockRuleVersion = currentVersion
-    // Attente stock / colis : conserver/poser confirmedAt si la commande a été confirmée.
+    // Confirmée / Attente stock / Attente colis : poser confirmedAt dès que l’agent a confirmé le client.
     if (
+      appliedStatus === OrderStatus.CONFIRMED ||
       appliedStatus === OrderStatus.AWAITING_STOCK ||
       appliedStatus === OrderStatus.AWAITING_PARCEL
     ) {
-      const alreadySet = patch.confirmedAt != null
-      if (!alreadySet && (fromStatus === OrderStatus.CONFIRMED || fromStatus === OrderStatus.PENDING)) {
+      const alreadySet = patch.confirmedAt != null || order.confirmedAt != null
+      if (!alreadySet) {
         patch.confirmedAt = new Date()
       }
     }

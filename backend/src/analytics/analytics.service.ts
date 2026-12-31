@@ -775,7 +775,10 @@ export class AnalyticsService {
       SELECT date_trunc('day', ca."createdAt" AT TIME ZONE 'Africa/Tunis') AS day,
              ca."agentUserId" AS "agentId",
              COUNT(*)::bigint AS calls,
-             COUNT(*) FILTER (WHERE ca."outcome" = 'confirmed')::bigint AS confirmed
+             COUNT(*) FILTER (
+               WHERE ca."outcome" = 'confirmed'
+                 AND (ca."nextStatus" IS NULL OR ca."nextStatus" <> 'POSTPONED')
+             )::bigint AS confirmed
       FROM "ConfirmationAttempt" ca
       JOIN "Order" o ON o."id" = ca."orderId"
       WHERE o."tenantId" = ${tenantId}

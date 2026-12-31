@@ -12,6 +12,7 @@ import {
   computeAht,
   countDeltaPct,
   deliveryRatePct,
+  isCountedAgentConfirmation,
   LOCK_STALE_MS,
   ordersPerHour,
   rateDeltaPoints,
@@ -51,6 +52,7 @@ type AttemptRow = {
   agentUserId: string
   orderId: string
   outcome: string
+  nextStatus: OrderStatus | null
   createdAt: Date
   order: {
     id: string
@@ -119,6 +121,7 @@ export class ConfirmationSupervisorService {
             agentUserId: true,
             orderId: true,
             outcome: true,
+            nextStatus: true,
             createdAt: true,
             order: {
               select: {
@@ -609,6 +612,7 @@ export class ConfirmationSupervisorService {
           agentUserId: true,
           orderId: true,
           outcome: true,
+          nextStatus: true,
           createdAt: true,
           order: {
             select: {
@@ -885,6 +889,7 @@ function toEvents(rows: AttemptRow[]): AgentAttemptEvent[] {
   return rows.map((row) => ({
     orderId: row.orderId,
     outcome: row.outcome,
+    nextStatus: row.nextStatus,
     atMs: row.createdAt.getTime(),
   }))
 }
@@ -932,7 +937,9 @@ function lastConfirmedOrders(rows: AttemptRow[]) {
   // Last change per order for this agent list is already per agent; keep last outcome.
   const byOrder = new Map<string, AttemptRow>()
   for (const row of sorted) byOrder.set(row.orderId, row)
-  return [...byOrder.values()].filter((row) => row.outcome === 'confirmed').map((row) => row.order)
+  return [...byOrder.values()]
+    .filter((row) => isCountedAgentConfirmation({ outcome: row.outcome, nextStatus: row.nextStatus }))
+    .map((row) => row.order)
 }
 
 function rollupTeam(

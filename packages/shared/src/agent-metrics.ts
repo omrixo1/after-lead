@@ -5,6 +5,7 @@ import {
   CONFIRMATION_REFUSED_OUTCOMES,
   confirmationRateFromOutcomes,
   confirmationRatePct,
+  isCountedAgentConfirmation,
   rateDeltaPoints,
 } from './confirmation-rate.js'
 
@@ -16,6 +17,7 @@ export type AgentAttemptEvent = {
   orderId: string
   outcome: string
   atMs: number
+  nextStatus?: string | null
 }
 
 export type PresenceSpan = {
@@ -243,17 +245,17 @@ export function computeAgentPeriodMetrics(
     implicitPauseMs: opts.implicitPauseMs,
     spans,
   })
-  const outcomes = lastEvents.map((e) => e.outcome)
   let treated = 0
   let confirmed = 0
-  for (const outcome of outcomes) {
-    if (CONFIRMATION_EXCLUDED_OUTCOMES.has(outcome)) continue
-    if (outcome === CONFIRMED_OUTCOME) {
+  for (const event of lastEvents) {
+    if (CONFIRMATION_EXCLUDED_OUTCOMES.has(event.outcome)) continue
+    if (isCountedAgentConfirmation({ outcome: event.outcome, nextStatus: event.nextStatus })) {
       confirmed += 1
       treated += 1
       continue
     }
-    if (CONFIRMATION_REFUSED_OUTCOMES.has(outcome)) treated += 1
+    if (event.outcome === CONFIRMED_OUTCOME) continue
+    if (CONFIRMATION_REFUSED_OUTCOMES.has(event.outcome)) treated += 1
   }
   const onlineMs = sumSessionMs(
     logs,
@@ -283,7 +285,11 @@ export function computeAgentPeriodMetrics(
     handled: lastEvents.length,
     treated,
     confirmed,
-    confirmationRate: confirmationRateFromOutcomes(outcomes),
+    confirmationRate: confirmationRateFromOutcomes(
+      lastEvents
+        .filter((e) => e.outcome !== CONFIRMED_OUTCOME || isCountedAgentConfirmation({ outcome: e.outcome, nextStatus: e.nextStatus }))
+        .map((e) => e.outcome),
+    ),
     ahtMs: aht.ahtMs,
     idleMs: aht.idleMs,
     onlineMs,

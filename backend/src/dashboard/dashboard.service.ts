@@ -5,6 +5,7 @@ import {
   countConfirmationRate,
   isConfirmationConfirmed,
   isConfirmationTreated,
+  isCountedAgentConfirmation,
   rateDeltaPoints,
   type ConfirmationRateOrder,
 } from '@afterlead/shared'
@@ -321,7 +322,7 @@ type PeriodBundle = {
   orders: OrderJson[]
   history: Array<{ orderId: string; toStatus: string; enteredAt: string; actorUserId: string | null }>
   flags: Array<{ id: string; kind: string }>
-  attempts: Array<{ outcome: string; agentUserId: string; orderId: string }>
+  attempts: Array<{ outcome: string; nextStatus?: string | null; agentUserId: string; orderId: string }>
   products: Array<{
     groupKey?: string | null
     title: string | null
@@ -738,7 +739,7 @@ export class DashboardService {
       ),
       flags AS (${this.flagsSql(tenantId, f, from, to)}),
       att AS (
-        SELECT a."outcome", a."agentUserId", a."orderId" FROM "ConfirmationAttempt" a
+        SELECT a."outcome", a."nextStatus"::text AS "nextStatus", a."agentUserId", a."orderId" FROM "ConfirmationAttempt" a
         WHERE a."tenantId" = ${tenantId} AND a."createdAt" >= ${from} AND a."createdAt" < ${to}
           AND a."undoneAt" IS NULL ${memberFilter}
         LIMIT 50000
@@ -780,7 +781,7 @@ export class DashboardService {
       cstat AS (
         SELECT o."id", o."status"::text AS "status" FROM "Order" o
         WHERE o."tenantId" = ${tenantId}
-          AND o."id" IN (SELECT "orderId" FROM hist WHERE "toStatus" = 'CONFIRMED' AND "actorUserId" IS NOT NULL)
+          AND o."id" IN (SELECT "orderId" FROM hist WHERE "toStatus" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL') AND "actorUserId" IS NOT NULL)
       ),
       audit AS (
         SELECT l."userId", COUNT(*)::int AS "n" FROM "AuditLog" l
@@ -794,7 +795,7 @@ export class DashboardService {
         SELECT u."id", u."fullName", u."email" FROM "User" u
         WHERE u."id" IN (
           SELECT "agentUserId" FROM att
-          UNION SELECT "actorUserId" FROM hist WHERE "toStatus" = 'CONFIRMED' AND "actorUserId" IS NOT NULL
+          UNION SELECT "actorUserId" FROM hist WHERE "toStatus" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL') AND "actorUserId" IS NOT NULL
           UNION SELECT "userId" FROM audit WHERE "userId" IS NOT NULL
         )
       ),
@@ -950,7 +951,7 @@ export class DashboardService {
           COUNT(*) FILTER (WHERE o."isFree" = false AND NOT ${unprocessedLeadPredSql('o')})::int AS "ordersPaid",
           COALESCE(SUM(${kpiAmountSql('o')}) FILTER (WHERE o."isFree" = false), 0)::float8 AS "ordersAmount",
           COUNT(*) FILTER (WHERE o."isFree" = false AND (o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
-            OR o."status" IN ('CONFIRMED', 'PACKING', 'READY_TO_SHIP')))::int AS "confirmed",
+            OR o."status" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP')))::int AS "confirmed",
           COUNT(*) FILTER (WHERE o."isFree" = false
             AND o."id" NOT IN (SELECT "id" FROM flags)
             AND (o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
@@ -1444,7 +1445,11 @@ export class DashboardService {
     let collected = 0
 
     if (f.dateBase === 'action') {
-      const confirmedIds = distinct([OrderStatus.CONFIRMED])
+      const confirmedIds = distinct([
+        OrderStatus.CONFIRMED,
+        OrderStatus.AWAITING_STOCK,
+        OrderStatus.AWAITING_PARCEL,
+      ])
       const shippedIds = distinct([
         OrderStatus.AT_FULFILLMENT,
         OrderStatus.SHIPPED,
@@ -1471,7 +1476,7 @@ export class DashboardService {
       confirmed = orders.filter(
         (o) =>
           !(o as { isFree?: boolean }).isFree &&
-          (o.confirmedAt != null || SHIPPED_STATUSES.includes(o.status) || o.status === OrderStatus.CONFIRMED || o.status === OrderStatus.PACKING || o.status === OrderStatus.READY_TO_SHIP),
+          isConfirmationConfirmed({ status: o.status, confirmedAt: o.confirmedAt }),
       ).length
       shippedOrders = orders.filter((o) => SHIPPED_STATUSES.includes(o.status))
       shipped = shippedOrders.length
@@ -1600,15 +1605,19 @@ export class DashboardService {
     const series = [...days.values()]
 
     // Centre d’appels.
-    const bucketOf = (outcome: string) => {
-      if (outcome === 'confirmed') return 'confirmed'
+    const bucketOf = (attempt: { outcome: string; nextStatus?: string | null }) => {
+      if (isCountedAgentConfirmation({ outcome: attempt.outcome, nextStatus: attempt.nextStatus })) {
+        return 'confirmed'
+      }
+      if (attempt.outcome === 'confirmed') return 'other'
+      const outcome = attempt.outcome
       if (['cancelled', 'rejected', 'price_refuse', 'delivery_refuse', 'do_not_call'].includes(outcome)) return 'cancelled'
       if (['no_answer', 'busy', 'phone_off'].includes(outcome)) return 'unreachable'
       if (['recall', 'hesitant', 'postpone'].includes(outcome)) return 'recall'
       return 'other'
     }
     const callBuckets = { confirmed: 0, cancelled: 0, unreachable: 0, recall: 0, other: 0 }
-    for (const a of attempts) callBuckets[bucketOf(a.outcome)] += 1
+    for (const a of attempts) callBuckets[bucketOf(a)] += 1
     const callsTotal = attempts.length
     const calls = {
       total: callsTotal,
@@ -1624,7 +1633,14 @@ export class DashboardService {
     const agentIds = [...new Set(attempts.map((a) => a.agentUserId))]
     const confirmedByAgent = new Map<string, Set<string>>()
     for (const h of history) {
-      if (h.toStatus !== OrderStatus.CONFIRMED || !h.actorUserId) continue
+      if (
+        !h.actorUserId ||
+        (h.toStatus !== OrderStatus.CONFIRMED &&
+          h.toStatus !== OrderStatus.AWAITING_STOCK &&
+          h.toStatus !== OrderStatus.AWAITING_PARCEL)
+      ) {
+        continue
+      }
       if (!confirmedByAgent.has(h.actorUserId)) confirmedByAgent.set(h.actorUserId, new Set())
       confirmedByAgent.get(h.actorUserId)!.add(h.orderId)
     }
@@ -1635,7 +1651,7 @@ export class DashboardService {
     for (const a of attempts) {
       const row = agentsMap.get(a.agentUserId) ?? { calls: 0, confirmed: 0, cancelled: 0, unreachable: 0, recall: 0 }
       row.calls += 1
-      const b = bucketOf(a.outcome)
+      const b = bucketOf(a)
       if (b === 'confirmed') row.confirmed += 1
       else if (b === 'cancelled') row.cancelled += 1
       else if (b === 'unreachable') row.unreachable += 1

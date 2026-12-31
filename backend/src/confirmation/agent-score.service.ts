@@ -6,6 +6,8 @@ import { apiMessage } from '../common/api-text'
 import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
+import { isCountedAgentConfirmation } from '@afterlead/shared'
+
 import {
   assignAgentTiers,
   computeAgentScore,
@@ -50,6 +52,7 @@ type AttemptRow = {
   agentUserId: string
   orderId: string
   outcome: string
+  nextStatus: OrderStatus | null
   createdAt: Date
   handleTimeMs: number | null
   callbackAt: Date | null
@@ -95,7 +98,7 @@ function metricsForWindow(
   for (const a of inWindow) {
     const m = ensure(a.agentUserId)
     m.handled += 1
-    if (a.outcome === 'confirmed') m.confirmed += 1
+    if (isCountedAgentConfirmation({ outcome: a.outcome, nextStatus: a.nextStatus })) m.confirmed += 1
     if (a.handleTimeMs != null) {
       m.handleSum += a.handleTimeMs
       m.handleCount += 1
@@ -198,6 +201,7 @@ export class AgentScoreService {
         agentUserId: true,
         orderId: true,
         outcome: true,
+        nextStatus: true,
         createdAt: true,
         handleTimeMs: true,
         callbackAt: true,
@@ -208,7 +212,10 @@ export class AgentScoreService {
     const confirmedByWindow = async (since: Date) => {
       const lastConfirmer = new Map<string, string>()
       for (const a of attempts) {
-        if (a.outcome === 'confirmed' && a.createdAt >= since) {
+        if (
+          isCountedAgentConfirmation({ outcome: a.outcome, nextStatus: a.nextStatus }) &&
+          a.createdAt >= since
+        ) {
           lastConfirmer.set(a.orderId, a.agentUserId)
         }
       }

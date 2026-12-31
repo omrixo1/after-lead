@@ -3,6 +3,7 @@ import {
   confirmationRatePct,
   countConfirmationRate,
   isConfirmationTreated,
+  isCountedAgentConfirmation,
   rateDeltaPoints,
 } from '@afterlead/shared'
 
@@ -31,5 +32,14 @@ describe('confirmation rate helper', () => {
     expect(rateDeltaPoints(82.4, 62.9)).toBe(19.5)
     expect(rateDeltaPoints(50, null)).toBeNull()
     expect(confirmationRateFromOutcomes(['confirmed', 'cancelled', 'no_answer', 'recall', 'duplicate'])).toBe(50)
+  })
+
+  it('counts a confirmed outcome in Attente colis / stock, not POSTPONED', () => {
+    expect(isCountedAgentConfirmation({ outcome: 'confirmed', nextStatus: 'CONFIRMED' })).toBe(true)
+    expect(isCountedAgentConfirmation({ outcome: 'confirmed', nextStatus: 'AWAITING_PARCEL' })).toBe(true)
+    expect(isCountedAgentConfirmation({ outcome: 'confirmed', nextStatus: 'AWAITING_STOCK' })).toBe(true)
+    expect(isCountedAgentConfirmation({ outcome: 'confirmed', confirmStatus: 'POSTPONED' })).toBe(false)
+    expect(isCountedAgentConfirmation({ outcome: 'confirmed', nextStatus: 'POSTPONED' })).toBe(false)
+    expect(isCountedAgentConfirmation({ outcome: 'recall', nextStatus: 'POSTPONED' })).toBe(false)
   })
 })

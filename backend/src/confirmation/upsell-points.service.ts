@@ -430,6 +430,7 @@ export class UpsellPointsService {
     })
     if (!order) return
     if (order.isFree) return { created: 0, skipped: 'free' as const }
+    if (!order.confirmedAt) return { created: 0, skipped: 'unconfirmed' as const }
 
     // Remplace d’éventuels points pending de tentatives précédentes
     await this.prisma.upsellPointLedger.deleteMany({

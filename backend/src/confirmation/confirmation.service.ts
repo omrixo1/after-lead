@@ -53,6 +53,7 @@ import {
   totalLineDiscount,
   computeOffer,
   INTIGO_COURIER_NOTE_MAX,
+  isCountedAgentConfirmation,
 } from '@afterlead/shared'
 import { syncCourierNoteToCarrier, type CourierNoteSync } from '../orders/courier-note-sync'
 import { OffersService } from '../inventory/offers.service'
@@ -604,7 +605,7 @@ export class ConfirmationService {
   /**
    * Compteurs file d’appels (agent-scoped pour today/session).
    * - traitées (processed*) = toute ConfirmationAttempt non annulée (confirmée, rappel, no_answer, annulée…).
-   * - confirmées (confirmed*) ⊆ traitées = outcome === 'confirmed' uniquement.
+   * - confirmées (confirmed*) ⊆ traitées = agent confirmed the client (CONFIRMED / Attente colis / Attente stock / scheduled). POSTPONED is out.
    */
   async stats(
     tenantId: string,
@@ -670,6 +671,7 @@ export class ConfirmationService {
               AND "agentUserId" = ${agentUserId}
               AND "undoneAt" IS NULL
               AND outcome = 'confirmed'
+              AND ("nextStatus" IS NULL OR "nextStatus" <> 'POSTPONED'::"OrderStatus")
               AND "createdAt" >= ${dayStart}
           ) AS "confirmedToday",
           (
@@ -2114,7 +2116,13 @@ export class ConfirmationService {
               )
           })
         }
-        if (appliedStatus === OrderStatus.CONFIRMED) {
+        if (isCountedAgentConfirmation({ outcome, nextStatus: appliedStatus })) {
+          if (appliedStatus !== OrderStatus.CONFIRMED) {
+            await this.prisma.order.updateMany({
+              where: { id: order.id, confirmedAt: null },
+              data: { confirmedAt: now },
+            })
+          }
           postCommitJobs.push(async () => {
             await this.upsellPoints
               ?.onConfirmed({
@@ -2131,22 +2139,6 @@ export class ConfirmationService {
         }
         if (tr.shortages?.length) {
           stockShortages = tr.shortages
-          planned.confirmed = false
-          if (tr.appliedStatus === OrderStatus.AWAITING_STOCK) {
-            await this.prisma.order.update({
-              where: { id: order.id },
-              data: { confirmedAt: now },
-            })
-            postCommitJobs.push(async () => {
-              await this.upsellPoints
-                ?.onConfirmed({
-                  tenantId: args.tenantId,
-                  orderId: order.id,
-                  agentUserId: args.agentUserId,
-                })
-                .catch(() => undefined)
-            })
-          }
         }
         pendingAttemptWrites.push({
           orderId: order.id,
@@ -2249,6 +2241,13 @@ export class ConfirmationService {
                 "recallCount" = $6,
                 "unreachableAt" = $7::timestamptz,
                 "needsReviewAt" = $8::timestamptz,
+                "confirmedAt" = CASE
+                  WHEN $15 = 'confirmed'
+                    AND $3::text IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL')
+                    AND o."confirmedAt" IS NULL
+                  THEN $10::timestamptz
+                  ELSE o."confirmedAt"
+                END,
                 "updatedAt" = NOW()
             WHERE o.id = $1
               AND o."tenantId" = $2
@@ -2303,7 +2302,11 @@ export class ConfirmationService {
           ),
           sess AS (
             UPDATE "ConfirmationSession" s
-            SET "processedCount" = s."processedCount" + 1
+            SET "processedCount" = s."processedCount" + 1,
+                "confirmedCount" = s."confirmedCount" + CASE
+                  WHEN $15 = 'confirmed' AND $3::text <> 'POSTPONED' THEN 1
+                  ELSE 0
+                END
             FROM occ
             WHERE s.id = $14
             RETURNING s.id
@@ -2433,7 +2436,10 @@ export class ConfirmationService {
               })
               if (w.orderId === lock.orderId) {
                 primaryAttemptId = created.id
-                primaryConfirmed = w.appliedStatus === OrderStatus.CONFIRMED
+                primaryConfirmed = isCountedAgentConfirmation({
+                  outcome,
+                  nextStatus: w.appliedStatus,
+                })
               }
             }
             await tx.confirmationLock.deleteMany({
@@ -2801,6 +2807,12 @@ export class ConfirmationService {
           attemptCount: attempt.previousAttemptCount,
           unreachableAt: attempt.previousUnreachableAt,
           recallCount: restoredRecallCount,
+          ...(isCountedAgentConfirmation({
+            outcome: attempt.outcome,
+            nextStatus: attempt.nextStatus,
+          })
+            ? { confirmedAt: null }
+            : {}),
           ...(order.deliveryNotBefore
             ? { deliveryNotBefore: null, scheduleReleasedAt: null, recallBeforeShip: true }
             : {}),
@@ -2828,7 +2840,10 @@ export class ConfirmationService {
           where: { id: session.id },
           data: {
             processedCount: { decrement: 1 },
-            ...(attempt.outcome === 'confirmed' && attempt.nextStatus === OrderStatus.CONFIRMED
+            ...(isCountedAgentConfirmation({
+              outcome: attempt.outcome,
+              nextStatus: attempt.nextStatus,
+            })
               ? { confirmedCount: { decrement: 1 } }
               : {}),
           },
@@ -2855,6 +2870,18 @@ export class ConfirmationService {
         }
       }
     })
+
+    if (
+      isCountedAgentConfirmation({
+        outcome: attempt.outcome,
+        nextStatus: attempt.nextStatus,
+      })
+    ) {
+      await this.prisma.upsellPointLedger.updateMany({
+        where: { orderId: attempt.orderId, tenantId, status: 'PENDING' },
+        data: { status: 'CANCELLED', cancelledAt: new Date(), statusReason: 'undo_confirmation' },
+      })
+    }
 
     return this.orderCard(tenantId, attempt.orderId, agentUserId)
   }
@@ -3253,8 +3280,12 @@ export class ConfirmationService {
           nextStatus = OrderStatus.CONFIRMED
           callbackAt = null
         }
-        confirmed =
-          nextStatus === OrderStatus.CONFIRMED || nextStatus === OrderStatus.AWAITING_STOCK
+        confirmed = isCountedAgentConfirmation({
+          outcome: 'confirmed',
+          nextStatus,
+          confirmStatus: target,
+        })
+        if (confirmed) confirmedAt = now
         break
       }
       case 'recall':

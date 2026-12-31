@@ -164,7 +164,7 @@ function aggregate() {
     pending: 3,
     orders: ORDERS.length,
     ordersAmount: sumOf(ORDERS, (o) => Number(o.total)),
-    confirmed: ORDERS.filter((o) => o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'].includes(o.status)).length,
+    confirmed: ORDERS.filter((o) => o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'].includes(o.status)).length,
     rateConfirmed: ORDERS.filter((o) => !['o4', 'o5'].includes(o.id) && (o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'].includes(o.status))).length,
     treated: ORDERS.filter((o) => !['o4', 'o5'].includes(o.id) && (o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'].includes(o.status) || String(o.status) === 'CANCELLED')).length,
     shipped: ORDERS.filter((o) => SHIPPED.includes(o.status)).length,

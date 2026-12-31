@@ -2,7 +2,7 @@
  * Formules canoniques Analytique → Confirmations (et Accueil).
  * Source : docs/METRICS.md § Confirmations.
  */
-import { confirmationRatePct } from '@afterlead/shared'
+import { confirmationRatePct, isConfirmationConfirmed } from '@afterlead/shared'
 
 export type ConfirmationsCounts = {
   prospects: number
@@ -147,14 +147,7 @@ export const FAILED_OR_RETURNED_STATUSES = new Set([
 ])
 
 export function isConfirmedStatus(status: string, confirmedAt: Date | null): boolean {
-  if (confirmedAt) return true
-  return ![
-    'PENDING',
-    'AWAITING_STOCK',
-    'POSTPONED',
-    'UNREACHABLE',
-    'CANCELLED',
-  ].includes(status)
+  return isConfirmationConfirmed({ status, confirmedAt })
 }
 
 export function isDuplicateOrFake(args: {
