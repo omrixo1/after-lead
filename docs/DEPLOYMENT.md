@@ -32,7 +32,8 @@ pour les UIs). Les valeurs `VITE_*` passent uniquement en **build-args**
 ## Ce que vous devez fournir (bloquant)
 
 1. **VPS** : accès SSH + secrets GitHub `SERVER_HOST`, `SERVER_USER`,
-   `SERVER_SSH_KEY`.
+   `SERVER_SSH_KEY`, `DEPLOY_NOTICE_TOKEN` (même valeur que
+   `DEPLOY_NOTICE_TOKEN` dans `backend/.env` sur le VPS).
 2. **DNS** : A → IP du VPS pour `@`, `www`, `api`, `app`, `admin`.
 3. **Postgres** : URL de prod (mot de passe fort).
 4. **SMTP**, **Shopify Partner**, **S3**, clés transporteurs (voir
@@ -207,3 +208,9 @@ Le workflow `.github/workflows/deploy.yml` déploie le SHA vérifié
 (`git checkout --detach`) s’il descend du commit en prod, même si `main`
 a avancé. Il écrit `/var/www/after-lead/DEPLOYED_SHA` ; `GET /health`
 l’expose dans `version`.
+
+Au début du SSH, le workflow appelle `POST /internal/deploy-notice`
+(`deploy_started`) avec `DEPLOY_NOTICE_TOKEN`. Les onglets connectés
+voient la bannière de mise à jour (SSE `/deploy-notice/stream`). À la
+fin (succès ou rollback) il envoie `deploy_finished`. Filet de sécurité :
+la bannière disparaît après 10 minutes.

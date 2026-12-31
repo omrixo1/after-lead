@@ -5,6 +5,8 @@ import { LOCALE_PREFS_CHANGED, normalizeAppLocale, readCachedLocale, type AppLoc
 const messages = {
   fr: {
     'lang.label': 'Langue : {code}',
+    'errors.deployBanner':
+      'Mise à jour en cours — l\'application peut être lente 1 à 2 minutes. Vos actions sont enregistrées.',
     'nav.platform': 'Tableau de bord',
     'nav.back': 'Retour',
     'nav.location': 'Emplacement',
@@ -703,6 +705,8 @@ const messages = {
   },
   en: {
     'lang.label': 'Language: {code}',
+    'errors.deployBanner':
+      'Update in progress — the app may be slow for 1 to 2 minutes. Your actions are saved.',
     'nav.platform': 'Dashboard',
     'nav.back': 'Back',
     'nav.location': 'Location',
@@ -1401,6 +1405,8 @@ const messages = {
   },
   ar: {
     'lang.label': 'اللغة: {code}',
+    'errors.deployBanner':
+      'التحديث جارٍ — قد يكون التطبيق بطيئًا لمدة دقيقة إلى دقيقتين. يتم حفظ إجراءاتك.',
     'nav.platform': 'لوحة التحكم',
     'nav.back': 'رجوع',
     'nav.location': 'الموقع',

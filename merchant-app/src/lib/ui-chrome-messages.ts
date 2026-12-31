@@ -25,6 +25,8 @@ export const UI_CHROME_I18N = {
     'errors.generic': 'Une erreur est survenue. Réessayez dans un instant.',
     'errors.serverUnreachable': 'Impossible de joindre le serveur — réessayez',
     'errors.apiDownBanner': 'Connexion à la base de données perdue — nouvel essai…',
+    'errors.deployBanner':
+      'Mise à jour en cours — l\'application peut être lente 1 à 2 minutes. Vos actions sont enregistrées.',
     'errors.offline': 'Connexion indisponible. Vérifiez votre réseau.',
     'assistant.access.scope.help': 'Aide & documentation',
     'assistant.access.scope.helpHint': 'Toujours actif si l’accès est autorisé.',
@@ -151,6 +153,8 @@ export const UI_CHROME_I18N = {
     'errors.generic': 'Something went wrong. Try again in a moment.',
     'errors.serverUnreachable': 'Can’t reach the server — try again',
     'errors.apiDownBanner': 'Database connection lost — retrying…',
+    'errors.deployBanner':
+      'Update in progress — the app may be slow for 1 to 2 minutes. Your actions are saved.',
     'errors.offline': 'No connection. Check your network.',
     'assistant.access.scope.help': 'Help & documentation',
     'assistant.access.scope.helpHint': 'Always on when access is allowed.',
@@ -277,6 +281,8 @@ export const UI_CHROME_I18N = {
     'errors.generic': 'حدث خطأ. أعد المحاولة بعد قليل.',
     'errors.serverUnreachable': 'تعذّر الوصول إلى الخادم — أعد المحاولة',
     'errors.apiDownBanner': 'انقطع الاتصال بقاعدة البيانات — جارٍ إعادة المحاولة…',
+    'errors.deployBanner':
+      'التحديث جارٍ — قد يكون التطبيق بطيئًا لمدة دقيقة إلى دقيقتين. يتم حفظ إجراءاتك.',
     'errors.offline': 'لا يوجد اتصال. تحقّق من شبكتك.',
     'assistant.access.scope.help': 'المساعدة والتوثيق',
     'assistant.access.scope.helpHint': 'مفعّل دائمًا إذا كان الوصول مسموحًا.',

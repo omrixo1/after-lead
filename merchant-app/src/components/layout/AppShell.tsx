@@ -68,6 +68,7 @@ import {
   NavTreeHeading,
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
+import { DeployNoticeBanner } from '@/components/DeployNoticeBanner'
 import { isApiDown, subscribeApiReachability } from '@/lib/api-reachability'
 import { NavProgressBar } from '@/components/layout/NavProgressBar'
 import { RouteSkeleton } from '@/components/skeletons/route-skeletons'
@@ -788,6 +789,7 @@ export function AppShell() {
           />
         ) : null}
         <KeyboardShortcutsHost />
+        <DeployNoticeBanner />
         <ApiDownBanner />
         <AccessPreviewBanner />
         {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}

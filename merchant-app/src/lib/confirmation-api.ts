@@ -1,4 +1,5 @@
-import { apiFetch } from '@/lib/api'
+import { apiFetch as baseApiFetch, ApiError } from '@/lib/api'
+import { isUnreachableStatus } from '@/lib/api-reachability'
 import { getApiFetchBase } from '@/lib/api-base'
 import {
   effectiveConfirmationStatus,
@@ -10,6 +11,36 @@ import {
   type OfflineQueueScope,
 } from '@/lib/offline-queues'
 import type { MessageKey } from '@/lib/i18n'
+
+const CONFIRMATION_TRIES = 3
+
+function confirmationBackoffMs(attempt: number) {
+  return attempt === 1 ? 600 : 1_800
+}
+
+function isTransientConfirmationError(err: unknown) {
+  if (err instanceof ApiError) return isUnreachableStatus(err.status)
+  const msg = err instanceof Error ? err.message : String(err ?? '')
+  return /Failed to fetch|NETWORK|ECONNREFUSED|AbortError|timeout|délai/i.test(msg)
+}
+
+/** Call-screen requests: retry a restart blip (backoff, 3 tries) instead of surfacing the error. */
+async function apiFetch<T>(
+  path: string,
+  options?: Parameters<typeof baseApiFetch>[1],
+): Promise<T> {
+  let last: unknown
+  for (let tryNo = 1; tryNo <= CONFIRMATION_TRIES; tryNo++) {
+    try {
+      return await baseApiFetch<T>(path, { ...options, skipCircuit: true })
+    } catch (err) {
+      last = err
+      if (tryNo === CONFIRMATION_TRIES || !isTransientConfirmationError(err)) throw err
+      await new Promise((resolve) => setTimeout(resolve, confirmationBackoffMs(tryNo)))
+    }
+  }
+  throw last
+}
 
 export type ConfirmationPrefs = {
   q?: string

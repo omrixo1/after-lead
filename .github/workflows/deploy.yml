@@ -260,13 +260,14 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
           VERIFIED_SHA: ${{ needs.prepare.outputs.sha }}
+          DEPLOY_NOTICE_TOKEN: ${{ secrets.DEPLOY_NOTICE_TOKEN }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           timeout: 600s
           command_timeout: 25m
-          envs: GHCR_TOKEN,GHCR_USER,VERIFIED_SHA
+          envs: GHCR_TOKEN,GHCR_USER,VERIFIED_SHA,DEPLOY_NOTICE_TOKEN
           script: |
             set -euo pipefail
 
@@ -328,6 +329,81 @@ jobs:
               fi
             }
 
+            NOTICE_OPEN=0
+            DEPLOY_NOTICE_FILE="/var/www/after-lead/DEPLOY_NOTICE"
+
+            read_notice_token() {
+              if [ -n "${DEPLOY_NOTICE_TOKEN:-}" ]; then
+                printf '%s' "$DEPLOY_NOTICE_TOKEN"
+                return 0
+              fi
+              if [ -f backend/.env ]; then
+                grep -E '^DEPLOY_NOTICE_TOKEN=' backend/.env | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^"//;s/"$//'
+              fi
+            }
+
+            upsert_notice_token() {
+              local token="$1"
+              [ -n "$token" ] || return 0
+              [ -f backend/.env ] || return 0
+              DEPLOY_NOTICE_TOKEN="$token" python3 - <<'PY'
+import os
+from pathlib import Path
+path = Path("backend/.env")
+key = "DEPLOY_NOTICE_TOKEN"
+val = os.environ.get("DEPLOY_NOTICE_TOKEN", "")
+if not val or not path.exists():
+    raise SystemExit(0)
+lines = path.read_text().splitlines()
+out = []
+found = False
+for line in lines:
+    if line.startswith(key + "="):
+        out.append(key + "=" + val)
+        found = True
+    else:
+        out.append(line)
+if not found:
+    out.append(key + "=" + val)
+path.write_text("\n".join(out) + "\n")
+PY
+            }
+
+            write_notice_file() {
+              local event="$1"
+              local at
+              at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              if [ -d "$DEPLOY_NOTICE_FILE" ]; then
+                echo "ERREUR : $DEPLOY_NOTICE_FILE is a directory" >&2
+                return 1
+              fi
+              printf '{"event":"%s","at":"%s"}\n' "$event" "$at" > "$DEPLOY_NOTICE_FILE"
+            }
+
+            notify_deploy_notice() {
+              local event="$1"
+              local token code
+              write_notice_file "$event" || true
+              token="$(read_notice_token || true)"
+              if [ -z "${token:-}" ]; then
+                echo "Deploy notice ${event}: token missing — file written, HTTP skipped"
+                return 0
+              fi
+              code="$(curl -sS -o /tmp/afterlead-deploy-notice.out -w '%{http_code}' --max-time 8 \
+                -X POST 'http://127.0.0.1:5002/internal/deploy-notice' \
+                -H "Authorization: Bearer ${token}" \
+                -H 'Content-Type: application/json' \
+                -d "{\"event\":\"${event}\"}" || true)"
+              echo "Deploy notice ${event}: HTTP ${code:-000}"
+            }
+
+            finish_deploy_notice() {
+              if [ "${NOTICE_OPEN}" = 1 ]; then
+                notify_deploy_notice deploy_finished || true
+                NOTICE_OPEN=0
+              fi
+            }
+
             echo "=== AfterLead Deploy Started (GHCR pull, no build) ==="
             PREV_SHA="$(git rev-parse HEAD)"
             DEPLOYED_SHA_FILE="/var/www/after-lead/DEPLOYED_SHA"
@@ -370,6 +446,13 @@ jobs:
             if [ ! -f "$DEPLOYED_SHA_FILE" ]; then
               printf '%s\n' "$PROD_SHA" > "$DEPLOYED_SHA_FILE"
             fi
+            if [ ! -e "$DEPLOY_NOTICE_FILE" ]; then
+              printf '%s\n' '{"event":"deploy_finished","at":""}' > "$DEPLOY_NOTICE_FILE"
+            fi
+            upsert_notice_token "$(read_notice_token || true)" || true
+            trap finish_deploy_notice EXIT
+            notify_deploy_notice deploy_started || true
+            NOTICE_OPEN=1
 
             has_new_migrations=0
             if git diff --name-only "$PROD_SHA" "$SHA" | grep -q '^backend/prisma/migrations/'; then
@@ -535,6 +618,7 @@ jobs:
             docker logout ghcr.io >/dev/null 2>&1 || true
 
             if [ "$health_failed" -ne 0 ]; then
+              finish_deploy_notice
               rollback
               {
                 echo "## AfterLead deploy (FAILED → rollback)"
@@ -568,6 +652,7 @@ jobs:
             echo "GITHUB_SUMMARY_END"
 
             printf '%s\n' "$SHA" > "$DEPLOYED_SHA_FILE"
+            finish_deploy_notice
             echo "Deployed $SHA (main is at $MAIN_SHA)"
             echo "=== Deploy Complete ==="
 

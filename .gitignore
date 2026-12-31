@@ -49,3 +49,4 @@ backend/logs/
 
 # Production deploy marker (written on the VPS, mounted into the API)
 DEPLOYED_SHA
+DEPLOY_NOTICE

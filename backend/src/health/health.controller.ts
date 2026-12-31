@@ -19,6 +19,7 @@ import {
 } from '../prisma/db-url'
 import { PrismaService } from '../prisma/prisma.service'
 import { PrintHealthService } from '../shipping/print-health.service'
+import { DeployNoticeService } from '../deploy-notice/deploy-notice.service'
 
 type HealthOkBody = {
   ok: true
@@ -30,6 +31,8 @@ type HealthOkBody = {
   connectionLimit: number | null
   db: 'ok'
   version: string | null
+  deploying: boolean
+  deployStartedAt: string | null
   cached?: boolean
 }
 
@@ -62,6 +65,7 @@ export class HealthController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly printHealth: PrintHealthService,
+    private readonly deployNotice: DeployNoticeService,
   ) {}
 
   /** Admin console Monitoring: renders one small label through the live PDF renderer. */
@@ -89,9 +93,16 @@ export class HealthController {
     const jobs = describeJobsScope()
     const backgroundJobsDisabled = jobs.jobsScope === 'off'
     const version = readDeployedVersion()
+    const notice = this.deployNotice.snapshot()
     const cached = this.okCache
     if (cached && Date.now() - cached.at < 1000) {
-      return { ...cached.body, version, cached: true }
+      return {
+        ...cached.body,
+        version,
+        deploying: notice.deploying,
+        deployStartedAt: notice.startedAt,
+        cached: true,
+      }
     }
 
     try {
@@ -110,6 +121,8 @@ export class HealthController {
         db: isPrismaPoolTimeoutError(err) ? 'pool_timeout' : 'unreachable_or_schema_mismatch',
         connectionLimit,
         version,
+        deploying: notice.deploying,
+        deployStartedAt: notice.startedAt,
         error: message.slice(0, 200),
       })
     }
@@ -123,6 +136,8 @@ export class HealthController {
       connectionLimit,
       db: 'ok',
       version,
+      deploying: notice.deploying,
+      deployStartedAt: notice.startedAt,
     }
     this.okCache = { at: Date.now(), body }
     return body

@@ -5,6 +5,7 @@ import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 import { isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AdminBugReportButton } from '@/components/bug-report/AdminBugReportButton'
+import { DeployNoticeBanner } from '@/components/DeployNoticeBanner'
 import {
   ShellFrame,
   SidebarBrand,
@@ -129,6 +130,7 @@ export function AdminShell() {
       >
         <PageLocationDetailProvider>
         <ShellTopbar />
+        <DeployNoticeBanner />
         <main ref={mainRef} className="min-h-0 flex-1 overflow-auto p-5">
           <MotionPage routeKey={location.pathname}>
             <Outlet />

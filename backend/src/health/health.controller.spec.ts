@@ -8,6 +8,10 @@ import { REQUIRE_AUDIENCE_KEY } from '../common/decorators/require-audience.deco
 
 import { HealthController } from './health.controller'
 
+function noticeStub() {
+  return { snapshot: () => ({ deploying: false, startedAt: null, event: null }) }
+}
+
 describe('HealthController', () => {
   const prisma = {
     $queryRaw: jest.fn(),
@@ -21,7 +25,7 @@ describe('HealthController', () => {
 
   it('returns ok when the SELECT 1 probe succeeds', async () => {
     prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
-    const ctrl = new HealthController(prisma as never, {} as never)
+    const ctrl = new HealthController(prisma as never, {} as never, noticeStub() as never)
     const res = await ctrl.check()
     expect(res.ok).toBe(true)
     expect(res.db).toBe('ok')
@@ -48,7 +52,7 @@ describe('HealthController', () => {
       process.env.DISABLE_BACKGROUND_JOBS = 'false'
       process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
       prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
-      const res = await new HealthController(prisma as never, {} as never).check()
+      const res = await new HealthController(prisma as never, {} as never, noticeStub() as never).check()
       expect(res).toMatchObject({
         jobsScope: 'allowlist',
         jobsAllowlist: ['vea', 'wms-demo-test'],
@@ -60,7 +64,7 @@ describe('HealthController', () => {
       process.env.DISABLE_BACKGROUND_JOBS = 'true'
       process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
       prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
-      const res = await new HealthController(prisma as never, {} as never).check()
+      const res = await new HealthController(prisma as never, {} as never, noticeStub() as never).check()
       expect(res).toMatchObject({ jobsScope: 'off', jobsAllowlist: [], backgroundJobsDisabled: true })
     })
 
@@ -68,14 +72,14 @@ describe('HealthController', () => {
       process.env.DISABLE_BACKGROUND_JOBS = 'true'
       delete process.env.JOBS_TENANT_ALLOWLIST
       prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
-      const res = await new HealthController(prisma as never, {} as never).check()
+      const res = await new HealthController(prisma as never, {} as never, noticeStub() as never).check()
       expect(res).toMatchObject({ jobsScope: 'off', jobsAllowlist: [], backgroundJobsDisabled: true })
     })
   })
 
   it('throws 503 when the DB probe fails', async () => {
     prisma.$queryRaw.mockRejectedValue(new Error('Can\'t reach database server'))
-    const ctrl = new HealthController(prisma as never, {} as never)
+    const ctrl = new HealthController(prisma as never, {} as never, noticeStub() as never)
     await expect(ctrl.check()).rejects.toBeInstanceOf(ServiceUnavailableException)
   })
 
@@ -88,7 +92,7 @@ describe('HealthController', () => {
 
   it('/health/print returns the print check', async () => {
     const check = jest.fn().mockResolvedValue({ ok: true, ms: 12 })
-    const ctrl = new HealthController(prisma as never, { check } as never)
+    const ctrl = new HealthController(prisma as never, { check } as never, noticeStub() as never)
     await expect(ctrl.print()).resolves.toEqual({ ok: true, ms: 12 })
   })
 })

@@ -31,6 +31,7 @@ import { AuthModule } from './auth/auth.module'
 import { PrismaModule } from './prisma/prisma.module'
 import { UsersModule } from './users/users.module'
 import { HealthModule } from './health/health.module'
+import { DeployNoticeModule } from './deploy-notice/deploy-notice.module'
 import { PlatformAdminModule } from './platform-admin/platform-admin.module'
 import { TenantContextModule } from './common/tenant/tenant-context.module'
 import { AppsModule } from './apps/apps.module'
@@ -75,6 +76,7 @@ import { GeoModule } from './geo/geo.module'
     AuthModule,
     UsersModule,
     HealthModule,
+    DeployNoticeModule,
     PlatformAdminModule,
     AppsModule,
     OrdersModule,

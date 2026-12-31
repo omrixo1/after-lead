@@ -109,6 +109,8 @@ type ApiFetchOptions = RequestInit & {
   _transientRetried?: boolean
   /** Internal: bypass GET coalescing (called from coalesce wrapper). */
   _coalesced?: boolean
+  /** Call-screen retries during a deploy restart: ignore the API-down circuit. */
+  skipCircuit?: boolean
 }
 
 function isIdempotentMethod(method: string): boolean {
@@ -171,11 +173,11 @@ export async function apiFetch<T>(
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (!headers.has('Accept-Language')) headers.set('Accept-Language', activeUiLocale())
 
-  const { token: _omit, _transientRetried, timeoutMs: _timeout, ...rest } = options ?? {}
+  const { token: _omit, _transientRetried, timeoutMs: _timeout, skipCircuit, ...rest } = options ?? {}
   const timeoutMs = options?.timeoutMs ?? CLIENT_FETCH_TIMEOUT_MS
 
   // Circuit: while DB/API is down, block all traffic except /health (probe owns backoff).
-  if (shouldThrottleQuery(method, urlPath)) {
+  if (!skipCircuit && shouldThrottleQuery(method, urlPath)) {
     throw new ApiError(NETWORK_ERROR_STATUS, uiText('errors.apiDownBanner'), undefined)
   }
   if (isIdempotentMethod(method)) recordQueryAttempt(method, urlPath)
