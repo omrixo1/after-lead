@@ -194,6 +194,11 @@ const SettingsTeamWorkspace = lazy(() =>
     default: m.SettingsTeamWorkspace,
   })),
 )
+const SettingsTeamEditorPage = lazy(() =>
+  import('@/pages/settings/SettingsTeamEditorPage').then((m) => ({
+    default: m.SettingsTeamEditorPage,
+  })),
+)
 const PosLayout = lazy(() =>
   import('@/pages/pos/PosLayout').then((m) => ({ default: m.PosLayout })),
 )
@@ -1237,6 +1242,16 @@ export const appRoutes: RouteObject[] = [
                       <PermissionGate anyOf={['settings.users']}>
                         <LazyOutlet>
                           <SettingsTeamWorkspace />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'equipe/teams/:id',
+                    element: (
+                      <PermissionGate anyOf={['settings.users']}>
+                        <LazyOutlet>
+                          <SettingsTeamEditorPage />
                         </LazyOutlet>
                       </PermissionGate>
                     ),

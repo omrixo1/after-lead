@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 import { AnalyticsReportSkeleton } from '@/pages/analytics/analytics-ui'
 import { FinanceSkeleton } from '@/pages/finance/finance-ui'
 import { HrPageSkeleton } from '@/pages/hr/hr-ui'
-import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
+import { SettingsPageSkeleton, SettingsTeamEditorSkeleton } from '@/pages/settings/settings-page-skeleton'
 
 /**
  * What the main panel paints while a page's code is still on its way (cold boot / reload):
@@ -57,6 +57,15 @@ export function RouteSkeleton({ pathname, search: _search }: { pathname: string;
   if (path === '/app/analytics') return <AnalyticsRouteSkeleton />
   if (path === '/app/finance') return <FinanceRouteSkeleton />
   if (path === '/app/hr' || path.startsWith('/app/hr/')) return <HrRouteSkeleton />
+  if (path.startsWith('/app/settings/equipe/teams/')) {
+    return (
+      <div className="px-7 py-6">
+        <div className="w-full max-w-[1360px]">
+          <SettingsTeamEditorSkeleton />
+        </div>
+      </div>
+    )
+  }
   if (path.startsWith('/app/settings')) {
     return (
       <div className="px-7 py-6">

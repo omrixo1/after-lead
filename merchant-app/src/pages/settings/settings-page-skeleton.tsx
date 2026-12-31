@@ -1,4 +1,4 @@
-import { Skeleton, SkeletonForm, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
+import { Skeleton, SkeletonBar, SkeletonForm, SkeletonTable, skeletonRootClass } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 import { settingsReturnPath } from '@/lib/settings-return'
 import { expectedSettingsNavRows, readSettingsNavShape } from '@/pages/settings/settings-nav-memory'
@@ -62,6 +62,80 @@ function SettingsSectionSkeleton({
         )}
       </div>
     </section>
+  )
+}
+
+export function SettingsTeamCardsSkeleton() {
+  const { t } = useI18n()
+  return (
+    <div className={`${skeletonRootClass} grid gap-3 sm:grid-cols-2`} aria-busy="true" aria-label={t('common.loading')}>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className={`${cardClass} p-4`}>
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <SkeletonBar className="h-4 w-36" />
+              <SkeletonBar className="h-3 w-24" />
+            </div>
+            <SkeletonBar className="h-7 w-16 rounded-full" />
+          </div>
+          <div className="mt-3 flex gap-1">
+            <SkeletonBar className="h-5 w-16 rounded-full" />
+            <SkeletonBar className="h-5 w-20 rounded-full" />
+            <SkeletonBar className="h-5 w-14 rounded-full" />
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function SettingsTeamEditorSkeleton() {
+  const { t } = useI18n()
+  return (
+    <div className={`${skeletonRootClass} relative flex min-h-0 flex-1 flex-col pb-24`} aria-busy="true" aria-label={t('common.loading')}>
+      <SkeletonBar className="mb-4 h-4 w-64" />
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-4">
+          <div className={`${cardClass} flex items-center gap-4 p-5`}>
+            <SkeletonBar className="size-11 rounded-xl" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <SkeletonBar className="h-5 w-48" />
+              <SkeletonBar className="h-3 w-72 max-w-full" />
+            </div>
+            <SkeletonBar className="h-8 w-28" />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className={`${cardClass} space-y-2 p-3`}>
+                <SkeletonBar className="h-4 w-32" />
+                <SkeletonBar className="h-3 w-40 max-w-full" />
+              </div>
+            ))}
+          </div>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className={`${cardClass} flex items-center gap-3 px-4 py-3`}>
+              <SkeletonBar className="size-7 rounded-lg" />
+              <SkeletonBar className="h-4 w-28" />
+              <SkeletonBar className="ms-auto h-8 w-48" />
+            </div>
+          ))}
+        </div>
+        <div className="space-y-3">
+          <div className={`${cardClass} space-y-2`}>
+            <SkeletonBar className="h-4 w-32" />
+            {Array.from({ length: 8 }).map((_, i) => (
+              <SkeletonBar key={i} className="h-3 w-full" />
+            ))}
+          </div>
+          <div className={`${cardClass} space-y-2`}>
+            <SkeletonBar className="h-4 w-24" />
+            <SkeletonBar className="h-3 w-full" />
+            <SkeletonBar className="h-3 w-5/6" />
+            <SkeletonBar className="h-3 w-4/6" />
+          </div>
+        </div>
+      </div>
+    </div>
   )
 }
 

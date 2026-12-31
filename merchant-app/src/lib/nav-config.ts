@@ -239,6 +239,14 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
     to: '/app/settings/equipe',
     labelKey: 'settings.nav.usersTeamsGroup',
     tabs: SETTINGS_TEAM_TABS,
+    children: [
+      {
+        id: 'settings.team.editor',
+        labelKey: 'settings.nav.teams',
+        match: ['/app/settings/equipe/teams/:id'],
+        settingsMenuId: 'settings.team',
+      },
+    ],
   },
   {
     id: 'settings.workflow',

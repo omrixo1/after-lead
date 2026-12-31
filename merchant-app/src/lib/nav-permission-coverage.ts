@@ -95,6 +95,7 @@ export const NAV_VIEW_KEYS: Record<string, string> = {
   'settings.team.users': 'settings.users',
   'settings.team.teams': 'settings.users',
   'settings.team.presence': 'settings.users',
+  'settings.team.editor': 'settings.users',
   'settings.workflow': 'settings.workflow',
   'settings.workflow.stages': 'settings.workflow',
   'settings.workflow.transporteurs': 'settings.workflow',

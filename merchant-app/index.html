@@ -493,6 +493,25 @@
                     pill(28) + pill(28) + bar('160px') + pill(88, 'margin-inline-start:auto')) +
                   div('', 'display:grid;flex:1;gap:4px;padding:12px;grid-template-columns:56px repeat(7,1fr)',
                     rep(80, function () { return '<i class="p-l" style="height:28px;width:100%;border-radius:6px"></i>' }))))
+            } else if (path.indexOf('/app/settings/equipe/teams/') === 0) {
+              body = div('', 'padding:24px 28px',
+                div('', 'max-width:1360px',
+                  bar('240px', '', 'margin-bottom:16px;display:block') +
+                  div('', 'display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px',
+                    div('', '',
+                      div('p-card', 'display:flex;align-items:center;gap:16px;padding:18px 20px;margin-bottom:16px',
+                        '<i class="p-l" style="width:44px;height:44px;border-radius:12px"></i>' +
+                        div('', 'flex:1', bar('180px', 'p-v') + bar('260px', '', 'margin-top:8px;display:block')) +
+                        bar('96px')) +
+                      div('', 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px',
+                        rep(6, function () { return div('p-card', 'padding:12px', bar('120px') + bar('160px', '', 'margin-top:8px;display:block')) })) +
+                      rep(4, function () {
+                        return div('p-card', 'display:flex;align-items:center;gap:12px;padding:12px 16px;margin-bottom:10px',
+                          '<i class="p-l" style="width:28px;height:28px;border-radius:8px"></i>' + bar('120px') + bar('180px', '', 'margin-inline-start:auto'))
+                      })) +
+                    div('', '',
+                      div('p-card', 'padding:16px;margin-bottom:12px', bar('120px') + rep(8, function () { return bar('100%', '', 'margin-top:8px;display:block') })) +
+                      div('p-card', 'padding:16px', bar('80px') + bar('100%', '', 'margin-top:10px;display:block') + bar('86%', '', 'margin-top:8px;display:block') + bar('70%', '', 'margin-top:8px;display:block'))))))
             } else if (path.indexOf('/app/settings') === 0) {
               var card = function (span2) {
                 return div('', 'background:#fff;border:1px solid #e6e6e8;border-radius:12px;overflow:hidden' + (span2 ? ';grid-column:span 2' : ''),

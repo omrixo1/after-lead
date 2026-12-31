@@ -25,6 +25,7 @@ export const loadSettingsAccountWorkspace = () => import('@/pages/settings/Setti
 export const loadSettingsCompanyWorkspace = () => import('@/pages/settings/SettingsCompanyWorkspace')
 export const loadSettingsBrandsWorkspace = () => import('@/pages/settings/SettingsBrandsWorkspace')
 export const loadSettingsTeamWorkspace = () => import('@/pages/settings/SettingsTeamWorkspace')
+export const loadSettingsTeamEditorPage = () => import('@/pages/settings/SettingsTeamEditorPage')
 export const loadSettingsAiAccessPage = () => import('@/pages/settings/SettingsAiAccessPage')
 export const loadSettingsActivityPage = () => import('@/pages/settings/SettingsActivityPage')
 export const loadSettingsShippingPage = () => import('@/pages/settings/SettingsShippingPage')

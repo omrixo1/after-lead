@@ -42,6 +42,7 @@ import {
   loadSettingsStockRulesPage,
   loadSettingsStockSourcePage,
   loadSettingsTeamWorkspace,
+  loadSettingsTeamEditorPage,
   loadSettingsWarehousesPage,
   loadSettingsWmsPage,
   loadStockWorkspacePage,
@@ -190,6 +191,7 @@ const ROUTES: RouteEntry[] = [
         staleTime: CONFIG_STALE_MS,
       }),
   },
+  { match: under('/app/settings/equipe/teams'), chunk: loadSettingsTeamEditorPage },
   { match: under('/app/settings/equipe'), chunk: loadSettingsTeamWorkspace },
   {
     match: under('/app/settings/workflow'),
