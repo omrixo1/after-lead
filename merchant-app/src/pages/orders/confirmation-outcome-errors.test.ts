@@ -36,6 +36,16 @@ describe('call-screen outcome failures', () => {
     expect(lockTakenNameFromError(err)).toBe('Tasnim')
   })
 
+  it('treats a supervisor release as a lock conflict with the same server text', () => {
+    const err = new ApiError(409, 'Commande libérée par Samir — passez à la suivante', {
+      message: 'Commande libérée par Samir — passez à la suivante',
+      messageCode: 'confirmation.orderReleasedBy',
+      messageParams: { name: 'Samir' },
+    })
+    expect(isLockConflictError(err)).toBe(true)
+    expect(lockTakenNameFromError(err)).toBe('Samir')
+  })
+
   it('does not treat the agent’s own missing lock as a takeover', () => {
     const err = new ApiError(409, 'Commande non verrouillée par vous', {
       message: 'Commande non verrouillée par vous',

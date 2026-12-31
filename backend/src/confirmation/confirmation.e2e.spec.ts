@@ -1196,7 +1196,34 @@ describe('Confirmation queue', () => {
 
     const out = await call('POST', '/confirmation/outcome', { outcome: 'confirmed' }, agentAToken)
     expect(out.status).toBe(409)
-    expect(String(out.body.message ?? '')).toMatch(/reprise/i)
+    expect(String(out.body.messageCode ?? '')).toBe('confirmation.orderReleasedBy')
+    expect(String(out.body.message ?? '')).toMatch(/libérée par/i)
+  })
+
+  it('another agent holding the lock → previous agent outcome gets 409 reprise par X', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('GET', '/confirmation/next', undefined, agentAToken)
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationLock" SET "expiresAt" = NOW() - INTERVAL '1 second' WHERE "orderId" = $1`,
+      order.id,
+    )
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationPhoneLock" SET "expiresAt" = NOW() - INTERVAL '1 second' WHERE "tenantId" = $1`,
+      tenantId,
+    )
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const stolen = await call('GET', '/confirmation/next', undefined, agentBToken)
+    expect((stolen.body.order as { id: string }).id).toBe(order.id)
+
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'confirmed', orderIds: [order.id] },
+      agentAToken,
+    )
+    expect(out.status).toBe(409)
+    expect(String(out.body.message ?? '')).toMatch(/reprise par/i)
   })
 
   it('callback default OFF: due callback goes to any ONLINE agent (B while A online)', async () => {

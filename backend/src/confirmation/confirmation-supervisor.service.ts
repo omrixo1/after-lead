@@ -30,6 +30,7 @@ import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
 import { slaMsFromHours } from './confirmation.types'
+import { recordLockRelease } from './confirmation-lock'
 
 const CONFIRMATION_PERMS = new Set(['confirmation.view', 'confirmation.view_assigned', 'confirmation.act'])
 const DELIVERED_STATUSES = new Set<OrderStatus>([
@@ -696,10 +697,15 @@ export class ConfirmationSupervisorService {
     }
   }
 
-  async releaseLock(tenantId: string, orderId: string) {
+  async releaseLock(tenantId: string, orderId: string, releasedByUserId: string) {
     const lock = await this.prisma.confirmationLock.findUnique({ where: { orderId } })
     if (!lock || lock.tenantId !== tenantId) throw new NotFoundException(apiMessage('confirmation.lockNotFound'))
-    await this.prisma.confirmationLock.deleteMany({
+    const actor = await this.prisma.user.findUnique({
+      where: { id: releasedByUserId },
+      select: { fullName: true, email: true },
+    })
+    const releasedByName = actor?.fullName?.trim() || actor?.email?.split('@')[0] || 'un superviseur'
+    const released = await this.prisma.confirmationLock.findMany({
       where: {
         OR: [
           { orderId },
@@ -714,16 +720,45 @@ export class ConfirmationSupervisorService {
             : []),
         ],
       },
+      select: { orderId: true, agentUserId: true },
     })
-    if (lock.phoneNormalized) {
-      await this.prisma.confirmationPhoneLock.deleteMany({
-        where: {
+    await this.prisma.$transaction(async (tx) => {
+      for (const row of released) {
+        await recordLockRelease(tx, {
           tenantId,
-          phoneNormalized: lock.phoneNormalized,
-          agentUserId: lock.agentUserId,
+          orderId: row.orderId,
+          previousAgentUserId: row.agentUserId,
+          releasedByUserId,
+          releasedByName,
+          source: 'supervisor',
+        })
+      }
+      await tx.confirmationLock.deleteMany({
+        where: {
+          OR: [
+            { orderId },
+            ...(lock.phoneNormalized
+              ? [
+                  {
+                    tenantId,
+                    phoneNormalized: lock.phoneNormalized,
+                    agentUserId: lock.agentUserId,
+                  },
+                ]
+              : []),
+          ],
         },
       })
-    }
+      if (lock.phoneNormalized) {
+        await tx.confirmationPhoneLock.deleteMany({
+          where: {
+            tenantId,
+            phoneNormalized: lock.phoneNormalized,
+            agentUserId: lock.agentUserId,
+          },
+        })
+      }
+    })
     this.queueEvents.notifyOrderAvailable(tenantId, { orderId, reason: 'lock_released' })
     return { ok: true }
   }

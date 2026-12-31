@@ -180,7 +180,6 @@ import { describeConfirmationOrderChanges } from '@/pages/orders/confirmation-or
 import {
   isLockConflictError,
   isOrderChangedByOtherError,
-  lockTakenNameFromError,
   missingPermissionFromError,
 } from '@/pages/orders/confirmation-outcome-errors'
 import { useConfirmationOrderTabLock } from '@/lib/confirmation-tab-lock'
@@ -1181,7 +1180,7 @@ export function ConfirmationQueuePage() {
   const [loading, setLoading] = useState(true)
   const bootTokenRef = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [lockTaken, setLockTaken] = useState<{ name: string; at: string } | null>(null)
+  const [lockTaken, setLockTaken] = useState<{ message: string } | null>(null)
   const lockTakenRef = useRef(lockTaken)
   lockTakenRef.current = lockTaken
   const [pendingOutcome, setPendingOutcome] = useState<string | null>(null)
@@ -1717,11 +1716,21 @@ export function ConfirmationQueuePage() {
         hour12: false,
         timeZone: TUNIS_TIME_ZONE,
       })
-      setLockTaken({ name: name.trim() || t('confirmationQueue.lockTaken.unknown'), at: time })
+      setLockTaken({
+        message: t('confirmationQueue.lockTaken.banner', {
+          name: name.trim() || t('confirmationQueue.lockTaken.unknown'),
+          time,
+        }),
+      })
       setBusy(true)
     },
     [locale, t],
   )
+
+  const showLockConflict = useCallback((message: string) => {
+    setLockTaken({ message: message.trim() || t('confirmationQueue.lockTaken.unknown') })
+    setBusy(true)
+  }, [t])
 
   const outcomeFailureText = useCallback(
     (err: unknown) => {
@@ -1871,7 +1880,7 @@ export function ConfirmationQueuePage() {
       // Commande sortie de file / reprise par un autre agent → suivante
       // Échec outcome : on garde la carte (lock intact pour réessayer).
       if (isLockConflictError(err)) {
-        showLockTaken(lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown'))
+        showLockConflict(msg)
         void loadNext()
       } else if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
         setOrder(null)
@@ -2275,9 +2284,8 @@ export function ConfirmationQueuePage() {
           commitOutcomeQueue(
             outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
           )
-          const name = lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown')
-          showLockTaken(name)
           const msg = outcomeFailureText(err)
+          showLockConflict(msg)
           toast.error(
             outcome === 'cancelled'
               ? t('confirmationQueue.cancelRejected', { reason: msg })
@@ -2592,7 +2600,7 @@ export function ConfirmationQueuePage() {
       if (orderRef.current?.id === v.orderId) setLocalOrder(v.prev)
       if (err instanceof ApiError && err.status === 409) {
         if (isLockConflictError(err)) {
-          showLockTaken(lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown'))
+          showLockConflict(lineErrorText(err))
           void loadNext()
         }
         return
@@ -3464,7 +3472,7 @@ export function ConfirmationQueuePage() {
           className="flex h-8 shrink-0 items-center bg-critical-soft px-4 text-body-sm text-critical-strong"
         >
           <span className="min-w-0 truncate">
-            {t('confirmationQueue.lockTaken.banner', { name: lockTaken.name, time: lockTaken.at })}
+            {lockTaken.message}
           </span>
         </div>
       ) : null}

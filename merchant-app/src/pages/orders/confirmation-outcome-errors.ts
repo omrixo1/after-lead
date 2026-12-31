@@ -12,7 +12,11 @@ export function isOrderChangedByOtherError(err: unknown): boolean {
 export function isLockConflictError(err: unknown): boolean {
   if (!(err instanceof ApiError) || err.status !== 409 || isOrderChangedByOtherError(err)) return false
   const body = err.body as { messageCode?: unknown } | null | undefined
-  return body?.messageCode === 'confirmation.orderTakenBy' || body?.messageCode === 'confirmation.orderTakenByOther'
+  return (
+    body?.messageCode === 'confirmation.orderTakenBy' ||
+    body?.messageCode === 'confirmation.orderTakenByOther' ||
+    body?.messageCode === 'confirmation.orderReleasedBy'
+  )
 }
 
 export function lockTakenNameFromError(err: unknown): string | null {
@@ -21,7 +25,7 @@ export function lockTakenNameFromError(err: unknown): string | null {
   const named = body?.messageParams?.name
   if (typeof named === 'string' && named.trim()) return named.trim()
   const message = typeof body?.message === 'string' ? body.message : err.message
-  const match = /(?:reprise par|taken by|استلم(?: الطلب)?)\s+(.+?)(?:\s+à|\s+at|$)/i.exec(message)
+  const match = /(?:reprise par|libérée par|taken by|released by|استلم(?: الطلب)?|حرّر)\s+(.+?)(?:\s+à|\s+at|\s+—|$)/i.exec(message)
   return match?.[1]?.trim() || null
 }
 

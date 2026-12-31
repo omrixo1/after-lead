@@ -141,7 +141,9 @@ import {
   assertLiveCurrentLock,
   atomicUpsertOrderLock,
   atomicUpsertPhoneLock,
+  readLatestAgentLockRelease,
   readLockHolder,
+  releasedByMessage,
   renewOrReacquireLock,
   takenByMessage,
   type HeartbeatLockResult,
@@ -1788,17 +1790,31 @@ export class ConfirmationService {
       },
       include: { order: true },
     })
-    if (lock) {
+    const orderIdForLock = lock?.orderId || requestedOrderId
+    let lockConflict: unknown = null
+    if (orderIdForLock) {
       try {
         await this.prisma.$transaction((tx) =>
           assertLiveCurrentLock(tx, {
             tenantId: args.tenantId,
             agentUserId: args.agentUserId,
-            orderId: lock!.orderId,
+            orderId: orderIdForLock,
             sessionId: session.id,
           }),
         )
-      } catch {
+        if (!lock) {
+          lock = await this.prisma.confirmationLock.findFirst({
+            where: {
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              kind: ConfirmationLockKind.CURRENT,
+              orderId: orderIdForLock,
+            },
+            include: { order: true },
+          })
+        }
+      } catch (err) {
+        lockConflict = err
         lock = null
       }
     }
@@ -1839,11 +1855,24 @@ export class ConfirmationService {
           })
         }
       }
+      if (lockConflict instanceof ConflictException) throw lockConflict
       const stolen = requestedOrderId
         ? await readLockHolder(this.prisma, requestedOrderId)
         : null
       if (stolen?.live && stolen.agentUserId !== args.agentUserId) {
         throw new ConflictException(takenByMessage(stolen))
+      }
+      if (!requestedOrderId) {
+        const released = await readLatestAgentLockRelease(this.prisma, args.tenantId, args.agentUserId)
+        if (released?.orderId) {
+          const holder = await readLockHolder(this.prisma, released.orderId)
+          if (holder?.live && holder.agentUserId !== args.agentUserId) {
+            throw new ConflictException(takenByMessage(holder))
+          }
+          if (released.actorUserId && released.actorUserId !== args.agentUserId) {
+            throw new ConflictException(releasedByMessage(released.actorName || ''))
+          }
+        }
       }
       throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
     }

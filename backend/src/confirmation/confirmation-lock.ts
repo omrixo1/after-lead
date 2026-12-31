@@ -21,6 +21,17 @@ type SqlClient = {
   $executeRawUnsafe: Prisma.TransactionClient['$executeRawUnsafe']
 }
 
+export const LOCK_RELEASE_ACTION = 'confirmation.lock_released'
+
+export type LockReleaseRecord = {
+  tenantId: string
+  orderId: string
+  previousAgentUserId: string
+  releasedByUserId: string
+  releasedByName: string
+  source: 'supervisor' | 'agent'
+}
+
 export type AtomicLockRow = {
   orderId: string
   agentUserId: string
@@ -169,6 +180,153 @@ export function takenByMessage(row: LiveLockRow | null) {
   return apiMessage('confirmation.orderTakenBy', { name })
 }
 
+export function releasedByMessage(name: string) {
+  return apiMessage('confirmation.orderReleasedBy', { name: name.trim() || 'un superviseur' })
+}
+
+export async function recordLockRelease(db: SqlClient, row: LockReleaseRecord) {
+  await db.$executeRawUnsafe(
+    `
+    INSERT INTO "AuditLog" (
+      id, "tenantId", action, description, "entityType", "entityId",
+      "actorUserId", "actorName", metadata, category, "occurredAt", "createdAt"
+    ) VALUES (
+      gen_random_uuid()::text, $1, $2, $3, 'Order', $4,
+      $5, $6, $7::jsonb, 'confirmation', NOW(), NOW()
+    )
+    `,
+    row.tenantId,
+    LOCK_RELEASE_ACTION,
+    row.source === 'supervisor' ? 'supervisor_release' : 'agent_release',
+    row.orderId,
+    row.releasedByUserId,
+    row.releasedByName,
+    JSON.stringify({
+      previousAgentUserId: row.previousAgentUserId,
+      source: row.source,
+      releasedByName: row.releasedByName,
+    }),
+  )
+}
+
+export async function readLatestAgentLockRelease(
+  db: SqlClient,
+  tenantId: string,
+  agentUserId: string,
+): Promise<{
+  actorUserId: string | null
+  actorName: string | null
+  previousAgentUserId: string | null
+  source: string | null
+  orderId: string | null
+} | null> {
+  const rows = await db.$queryRawUnsafe<
+    Array<{
+      actorUserId: string | null
+      actorName: string | null
+      previousAgentUserId: string | null
+      source: string | null
+      orderId: string | null
+    }>
+  >(
+    `
+    SELECT "actorUserId", "actorName", "entityId" AS "orderId",
+           metadata->>'previousAgentUserId' AS "previousAgentUserId",
+           metadata->>'source' AS source
+    FROM "AuditLog"
+    WHERE "tenantId" = $1
+      AND action = $2
+      AND metadata->>'previousAgentUserId' = $3
+      AND "occurredAt" > NOW() - INTERVAL '30 minutes'
+    ORDER BY "occurredAt" DESC
+    LIMIT 1
+    `,
+    tenantId,
+    LOCK_RELEASE_ACTION,
+    agentUserId,
+  )
+  return rows[0] ?? null
+}
+
+async function readLatestLockRelease(
+  db: SqlClient,
+  tenantId: string,
+  orderId: string,
+): Promise<{ actorUserId: string | null; actorName: string | null; previousAgentUserId: string | null; source: string | null } | null> {
+  const rows = await db.$queryRawUnsafe<
+    Array<{
+      actorUserId: string | null
+      actorName: string | null
+      previousAgentUserId: string | null
+      source: string | null
+    }>
+  >(
+    `
+    SELECT "actorUserId", "actorName",
+           metadata->>'previousAgentUserId' AS "previousAgentUserId",
+           metadata->>'source' AS source
+    FROM "AuditLog"
+    WHERE "tenantId" = $1
+      AND action = $2
+      AND "entityId" = $3
+    ORDER BY "occurredAt" DESC
+    LIMIT 1
+    `,
+    tenantId,
+    LOCK_RELEASE_ACTION,
+    orderId,
+  )
+  return rows[0] ?? null
+}
+
+async function reacquireExpiredOwnLock(
+  db: SqlClient,
+  args: {
+    tenantId: string
+    agentUserId: string
+    orderId: string
+    sessionId: string
+    allowSibling?: boolean
+  },
+  row: LiveLockRow,
+): Promise<LiveLockRow | null> {
+  const kind =
+    row.kind === 'SIBLING' && args.allowSibling
+      ? row.kind
+      : row.kind === 'CURRENT' || row.kind === 'PREFETCH'
+        ? ('CURRENT' as ConfirmationLockKind)
+        : null
+  if (!kind) return null
+  if (row.phoneNormalized) {
+    const gotPhone = await atomicUpsertPhoneLock(db, {
+      tenantId: args.tenantId,
+      phoneNormalized: row.phoneNormalized,
+      agentUserId: args.agentUserId,
+      sessionId: args.sessionId,
+      ttlMs: LOCK_TTL_MS,
+    })
+    if (!gotPhone) return null
+  }
+  const upserted = await atomicUpsertOrderLock(db, {
+    orderId: args.orderId,
+    tenantId: args.tenantId,
+    agentUserId: args.agentUserId,
+    sessionId: args.sessionId,
+    kind,
+    phoneNormalized: row.phoneNormalized,
+    ttlMs: LOCK_TTL_MS,
+  })
+  if (!upserted) return null
+  return {
+    ...upserted,
+    tenantId: args.tenantId,
+    live: true,
+    holderName: null,
+    holderEmail: null,
+    dbNow: new Date(),
+  }
+}
+
 /**
  * Live CURRENT (or SIBLING) lock on THIS orderId owned by the caller.
  * Ownership is tenant + agent + live. A stale sessionId is adopted onto the
@@ -231,6 +389,29 @@ export async function assertLiveCurrentLock(
   const row = await selectLockForUpdate(db, args.orderId)
   if (row?.live && row.agentUserId !== args.agentUserId) {
     throw new ConflictException(takenByMessage(row))
+  }
+  if (
+    args.sessionId &&
+    row &&
+    !row.live &&
+    row.tenantId === args.tenantId &&
+    row.agentUserId === args.agentUserId
+  ) {
+    const reacquired = await reacquireExpiredOwnLock(db, { ...args, sessionId: args.sessionId }, row)
+    if (reacquired) return reacquired
+    const stolen = await readLockHolder(db, args.orderId)
+    if (stolen?.live && stolen.agentUserId !== args.agentUserId) {
+      throw new ConflictException(takenByMessage(stolen))
+    }
+  }
+  const released = await readLatestLockRelease(db, args.tenantId, args.orderId)
+  if (
+    released &&
+    released.previousAgentUserId === args.agentUserId &&
+    released.actorUserId &&
+    released.actorUserId !== args.agentUserId
+  ) {
+    throw new ConflictException(releasedByMessage(released.actorName || ''))
   }
   throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
 }

@@ -47,6 +47,7 @@ import {
   atomicUpsertPhoneLock,
   holderDisplayName,
   readLockHolder,
+  recordLockRelease,
 } from './confirmation-lock'
 
 type ClaimRow = {
@@ -198,10 +199,29 @@ export class ConfirmationClaimService {
       tenantId: args.tenantId,
       agentUserId: args.agentUserId,
     }
-    await this.prisma.$transaction([
-      this.prisma.confirmationLock.deleteMany({ where: whereLock }),
-      this.prisma.confirmationPhoneLock.deleteMany({ where: wherePhone }),
-    ])
+    const held = await this.prisma.confirmationLock.findMany({
+      where: whereLock,
+      select: { orderId: true, agentUserId: true },
+    })
+    const actor = await this.prisma.user.findUnique({
+      where: { id: args.agentUserId },
+      select: { fullName: true, email: true },
+    })
+    const releasedByName = holderDisplayName(actor?.fullName, actor?.email)
+    await this.prisma.$transaction(async (tx) => {
+      for (const lock of held) {
+        await recordLockRelease(tx, {
+          tenantId: args.tenantId,
+          orderId: lock.orderId,
+          previousAgentUserId: lock.agentUserId,
+          releasedByUserId: args.agentUserId,
+          releasedByName,
+          source: 'agent',
+        })
+      }
+      await tx.confirmationLock.deleteMany({ where: whereLock })
+      await tx.confirmationPhoneLock.deleteMany({ where: wherePhone })
+    })
   }
 
   /**

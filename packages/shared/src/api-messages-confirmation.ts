@@ -135,6 +135,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Order not locked by you',
     ar: 'الطلب غير مقفل من قبلك',
   },
+  'confirmation.orderReleasedBy': {
+    fr: 'Commande libérée par {name} — passez à la suivante',
+    en: 'Order released by {name} — move on to the next one',
+    ar: 'حرّر {name} الطلب — انتقل إلى الطلب التالي',
+  },
   'confirmation.notDuplicateSibling': {
     fr: 'Cette commande n’est pas un doublon des mêmes produits dans les 48 h',
     en: 'This order is not a duplicate of the same products within 48 h',

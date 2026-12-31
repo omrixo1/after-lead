@@ -333,6 +333,33 @@ describe('Confirmation lock ownership follows the agent, not the session id', ()
     await modifyThenRecall(agentToken, order.id, 'e')
   })
 
+  it('an expired lock with nobody else on it is re-acquired and the write succeeds', async () => {
+    const order = await seedPending('expired')
+    const claimed = await claim(agentToken)
+    expect((claimed.body.order as { id: string }).id).toBe(order.id)
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationLock" SET "expiresAt" = NOW() - INTERVAL '1 second' WHERE "orderId" = $1`,
+      order.id,
+    )
+    await prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationPhoneLock" SET "expiresAt" = NOW() - INTERVAL '1 second' WHERE "tenantId" = $1`,
+      tenantId,
+    )
+    const patch = await call(
+      'PATCH',
+      `/confirmation/order/${order.id}`,
+      { internalNote: 'reacquired' },
+      agentToken,
+    )
+    expect(patch.status).toBe(200)
+    const live = await prisma.$queryRawUnsafe<Array<{ live: boolean; agentUserId: string }>>(
+      `SELECT ("expiresAt" > NOW()) AS live, "agentUserId" FROM "ConfirmationLock" WHERE "orderId" = $1`,
+      order.id,
+    )
+    expect(live[0]?.agentUserId).toBe(agentUserId)
+    expect(live[0]?.live).toBe(true)
+  })
+
   it('a lock taken by another agent still returns 409 reprise par X', async () => {
     const order = await seedPending('thief')
     const claimed = await claim(agentToken)

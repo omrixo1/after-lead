@@ -726,7 +726,7 @@ export class ConfirmationController {
   async supervisorRelease(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, orderId)
-    return this.supervisor.releaseLock(tenantId, orderId)
+    return this.supervisor.releaseLock(tenantId, orderId, req.user.sub)
   }
 
   @RequirePermission('confirmation.supervise')
