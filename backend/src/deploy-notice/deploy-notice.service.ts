@@ -38,6 +38,7 @@ export class DeployNoticeService implements OnModuleInit {
   }
 
   snapshot(): DeployNoticeSnapshot {
+    this.refreshFromDisk()
     this.expireIfStale()
     return this.snapshotState
   }
@@ -80,6 +81,22 @@ export class DeployNoticeService implements OnModuleInit {
     if (!Number.isFinite(started) || Date.now() - started < DEPLOY_NOTICE_TTL_MS) return
     this.snapshotState = { deploying: false, startedAt: null, event: 'deploy_finished' }
     this.writeSnapshotToDisk(this.snapshotState, new Date().toISOString())
+    this.emit()
+  }
+
+  /** Host file is written at deploy end even if the HTTP hook cannot reach this process. */
+  private refreshFromDisk() {
+    const fromDisk = this.readSnapshotFromDisk()
+    if (fromDisk.event == null) return
+    if (
+      fromDisk.deploying === this.snapshotState.deploying &&
+      fromDisk.startedAt === this.snapshotState.startedAt &&
+      fromDisk.event === this.snapshotState.event
+    ) {
+      return
+    }
+    this.snapshotState = fromDisk
+    this.armExpiry()
     this.emit()
   }
 
