@@ -16,6 +16,7 @@ import {
   OrderCancelReason,
   OrderStatus,
   Prisma,
+  UpsellPointStatus,
 } from '@prisma/client'
 
 import {
@@ -2119,7 +2120,7 @@ export class ConfirmationService {
         if (isCountedAgentConfirmation({ outcome, nextStatus: appliedStatus })) {
           if (appliedStatus !== OrderStatus.CONFIRMED) {
             await this.prisma.order.updateMany({
-              where: { id: order.id, confirmedAt: null },
+              where: { id: order.id, tenantId: args.tenantId, confirmedAt: null },
               data: { confirmedAt: now },
             })
           }
@@ -2878,8 +2879,12 @@ export class ConfirmationService {
       })
     ) {
       await this.prisma.upsellPointLedger.updateMany({
-        where: { orderId: attempt.orderId, tenantId, status: 'PENDING' },
-        data: { status: 'CANCELLED', cancelledAt: new Date(), statusReason: 'undo_confirmation' },
+        where: { orderId: attempt.orderId, tenantId, status: UpsellPointStatus.PENDING },
+        data: {
+          status: UpsellPointStatus.CANCELLED,
+          cancelledAt: new Date(),
+          statusReason: 'undo_confirmation',
+        },
       })
     }
 
