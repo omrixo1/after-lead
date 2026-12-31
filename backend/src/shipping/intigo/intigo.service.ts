@@ -342,7 +342,7 @@ export class IntigoService {
     ])
 
     const client = this.clientFor(account, opts?.fetchImpl)
-    let existing: IntigoPickupAddress[] = await client.listPickupAddresses()
+    const existing: IntigoPickupAddress[] = await client.listPickupAddresses()
     const pickupByWarehouse = { ...settings.pickupByWarehouse }
     const pickupIdByWarehouse = { ...settings.pickupIdByWarehouse }
     const pickupLabelByWarehouse = { ...settings.pickupLabelByWarehouse }
@@ -396,21 +396,19 @@ export class IntigoService {
       }
 
       try {
-        let pickup = this.matchPickupAddress(existing, {
+        // Never create an Intigo pickup address automatically: a street-text mismatch
+        // used to create a new address without GPS, and Intigo refuses every parcel
+        // whose pickup has no GPS. Link an EXISTING address that has GPS.
+        const pickup = this.choosePickupAddress(existing, {
           savedId: pickupIdByWarehouse[wh.id],
           savedIndex: pickupByWarehouse[wh.id],
           street: resolved.street,
         })
         if (!pickup) {
-          pickup = await client.createPickupAddress({
-            street_address: resolved.street,
-            city_id: mapped.cityId,
-            is_primary: wh.isDefault,
-          })
-        }
-        if (pickup.index == null) {
-          existing = await client.listPickupAddresses()
-          pickup = existing.find((p) => p.id === pickup!.id) ?? pickup
+          delete pickupByWarehouse[wh.id]
+          delete pickupIdByWarehouse[wh.id]
+          delete pickupLabelByWarehouse[wh.id]
+          throw new Error(apiMessage('shipping.intigoPickupNoGps', { warehouse: wh.name }).message)
         }
         const index = pickup.index
         if (index == null || !Number.isFinite(index)) {
@@ -466,26 +464,35 @@ export class IntigoService {
     return { items, settings: parsed }
   }
 
-  /** Match a warehouse to an Intigo pickup row from GET /v3/pickup-addresses/. */
-  private matchPickupAddress(
+  /**
+   * Pick the Intigo pickup address for a warehouse from GET /v3/pickup-addresses/.
+   * Only addresses with GPS are usable (Intigo refuses parcels otherwise).
+   * Order: saved id → saved index → same street (accent/punctuation-insensitive)
+   * → the lowest index with GPS (Intigo's first address is normally the primary one).
+   */
+  private choosePickupAddress(
     existing: IntigoPickupAddress[],
     args: { savedId?: number; savedIndex?: number; street: string },
   ): IntigoPickupAddress | null {
-    const street = args.street.trim().toLowerCase()
+    const usable = existing.filter((p) => p.has_gps && p.index != null && Number.isFinite(p.index))
+    if (!usable.length) return null
     if (args.savedId != null) {
-      const byId = existing.find((p) => p.id === args.savedId)
-      if (byId && (byId.street_address ?? '').trim().toLowerCase() === street) return byId
+      const byId = usable.find((p) => p.id === args.savedId)
+      if (byId) return byId
     }
-    const byStreet = existing.find((p) => (p.street_address ?? '').trim().toLowerCase() === street)
-    if (byStreet) return byStreet
     if (args.savedIndex != null) {
-      const byIndex = existing.find((p) => p.index === args.savedIndex)
+      const byIndex = usable.find((p) => p.index === args.savedIndex)
       if (byIndex) return byIndex
     }
-    if (args.savedId != null) {
-      return existing.find((p) => p.id === args.savedId) ?? null
+    const street = normalizePickupStreet(args.street)
+    if (street) {
+      const byStreet = usable.find((p) => {
+        const other = normalizePickupStreet(p.street_address ?? '')
+        return Boolean(other) && (other === street || other.includes(street) || street.includes(other))
+      })
+      if (byStreet) return byStreet
     }
-    return null
+    return [...usable].sort((a, b) => (a.index as number) - (b.index as number))[0] ?? null
   }
 
   private async writeAccountSettings(
@@ -842,10 +849,31 @@ export class IntigoService {
     const client = this.clientFor(account, args.fetchImpl)
     const outcomes = new Map<string, IntigoCreateOutcome>()
     const pending: OrderForParcel[] = []
-    const missingPickup = orders.some((order) => {
+    // Orders that will really reach Intigo (same filters as the loop below), so a
+    // batch that is fully blocked locally never makes a network call.
+    const toCreate = orders.filter((order) => {
       if (order.trackingNumber && !isAfterLeadTracking(order.trackingNumber)) return false
-      return pickupIndexForWarehouse(settings, order.warehouseId) == null
+      if (!(order.shippingGov ?? '').trim() && !(order.shippingCity ?? '').trim()) return false
+      const price = order.isCod ? orderCod(order).total : 0
+      if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) return false
+      return true
     })
+    let missingPickup = toCreate.some((order) => pickupIndexForWarehouse(settings, order.warehouseId) == null)
+    if (!missingPickup && toCreate.length && this.apiKeyOf(account)) {
+      // The saved pickup must still exist at Intigo and have GPS, or Intigo refuses the parcel.
+      try {
+        const live = await client.listPickupAddresses()
+        // An empty / unreadable list says nothing about the saved address: keep it.
+        if (!live.length) throw new Error('empty pickup list')
+        const usable = new Set(live.filter((p) => p.has_gps && p.index != null).map((p) => p.index as number))
+        missingPickup = toCreate.some((order) => {
+          const idx = pickupIndexForWarehouse(settings, order.warehouseId)
+          return idx == null || !usable.has(idx)
+        })
+      } catch (err) {
+        this.logger.warn(`Intigo pickup check before create: ${err instanceof Error ? err.message : err}`)
+      }
+    }
     if (missingPickup && this.apiKeyOf(account)) {
       try {
         settings = (
@@ -1514,4 +1542,15 @@ function historyMessage(entry: { type?: string; data?: Record<string, unknown> }
     default:
       return type
   }
+}
+
+/** Lowercase, no accents, no punctuation, no French articles — « Jardins de l'Aouina » ≈ « Jardin laouina ». */
+export function normalizePickupStreet(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\b(de|des|du|la|le|les|l|d)\b/g, ' ')
+    .replace(/s\b/g, '')
+    .replace(/[^a-z0-9]+/g, '')
 }

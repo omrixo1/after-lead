@@ -510,6 +510,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Intigo pickup address is not configured for {warehouse}',
     ar: 'عنوان الاستلام لدى Intigo غير مضبوط لـ {warehouse}',
   },
+  'shipping.intigoPickupNoGps': {
+    fr: 'Aucune adresse de ramassage Intigo avec GPS pour {warehouse} — complétez le GPS dans Intigo (Configuration › Adresses de Pickup), puis re-synchronisez',
+    en: 'No Intigo pickup address with GPS for {warehouse} — add the GPS in Intigo (Configuration › Pickup addresses), then sync again',
+    ar: 'لا يوجد عنوان استلام لدى Intigo مع GPS لـ {warehouse} — أضف GPS في Intigo ثم أعد المزامنة',
+  },
   'shipping.intigoExchangeOriginalMissing': {
     fr: 'Colis d’origine introuvable — l’échange Intigo exige le NID du colis livré',
     en: 'Original parcel not found — an Intigo exchange needs the delivered parcel NID',

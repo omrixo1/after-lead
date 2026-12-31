@@ -1,5 +1,5 @@
 import { IntigoClient, type IntigoFetch, type IntigoFetchResponse } from './intigo-client'
-import { IntigoService, translateBatchError } from './intigo.service'
+import { IntigoService, normalizePickupStreet, translateBatchError } from './intigo.service'
 import { IntigoActionsService, parseRelanceFee } from './intigo-actions.service'
 import { mapIntigoStatus } from './intigo-status-map'
 import { intigoHttpError, normalizeTnPhone8, pickupAddressRows, unwrapPickupAddress } from './intigo.types'
@@ -1089,6 +1089,62 @@ describe('Intigo pickup index (Ramassage → print)', () => {
     const described = await svc.describePickupSync('t1', 'acc-1')
     expect(described[0]?.status).not.toBe('synced')
     expect(described[0]?.intigoPickupIndex).toBeNull()
+  })
+
+  it('never auto-creates an Intigo pickup address and skips addresses without GPS', async () => {
+    const account = {
+      ...ACCOUNT,
+      // Saved link points at the GPS-less address After Lead used to create.
+      settingsJson: { pickupByWarehouse: { 'wh-1': 1 }, pickupIdByWarehouse: { 'wh-1': 99 } },
+    }
+    const stub = pickupPrisma(account)
+    const { impl, calls } = fetchReturning((url, method) => {
+      if (method === 'GET' && url.includes('/pickup-addresses')) {
+        return jsonResponse(200, {
+          success: true,
+          pickup_addresses: [
+            { id: 21, index: 0, street_address: 'Jardin laouina', city_name: 'Tunis', district_name: 'Aouina', has_gps: true },
+            { id: 99, index: 1, street_address: "Jardins de l'Aouina", city_name: 'Tunis', district_name: null, has_gps: false },
+          ],
+        })
+      }
+      throw new Error(`URL inattendue ${method} ${url}`)
+    })
+    const svc = service(stub.prisma)
+    const synced = await svc.syncWarehousePickups('t1', 'acc-1', { fetchImpl: impl })
+    expect(synced.settings.pickupByWarehouse['wh-1']).toBe(0)
+    expect(synced.settings.pickupIdByWarehouse['wh-1']).toBe(21)
+    expect(synced.items[0]).toMatchObject({ status: 'synced', intigoPickupIndex: 0 })
+    expect(calls.some((c) => c.method === 'POST' && c.url.includes('/pickup-addresses'))).toBe(false)
+  })
+
+  it('reports an error (and clears the link) when no Intigo pickup address has GPS', async () => {
+    const account = {
+      ...ACCOUNT,
+      settingsJson: { pickupByWarehouse: { 'wh-1': 1 }, pickupIdByWarehouse: { 'wh-1': 99 } },
+    }
+    const stub = pickupPrisma(account)
+    const { impl, calls } = fetchReturning((url, method) => {
+      if (method === 'GET' && url.includes('/pickup-addresses')) {
+        return jsonResponse(200, {
+          success: true,
+          pickup_addresses: [{ id: 99, index: 1, street_address: "Jardins de l'Aouina", has_gps: false }],
+        })
+      }
+      throw new Error(`URL inattendue ${method} ${url}`)
+    })
+    const svc = service(stub.prisma)
+    const synced = await svc.syncWarehousePickups('t1', 'acc-1', { fetchImpl: impl })
+    expect(synced.items[0]?.status).toBe('error')
+    expect(synced.items[0]?.error).toMatch(/GPS/)
+    expect(synced.settings.pickupByWarehouse['wh-1']).toBeUndefined()
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+
+  it('normalizes pickup streets for matching (accents, articles, plural, punctuation)', () => {
+    expect(normalizePickupStreet("Jardins de l'Aouina")).toBe(normalizePickupStreet('Jardin  Aouina'))
+    expect(normalizePickupStreet('Rue Des Coings')).toBe(normalizePickupStreet('rue coing'))
+    expect(normalizePickupStreet('')).toBe('')
   })
 
   it('print syncs a missing pickup index from GET /v3/pickup-addresses/ then creates with it', async () => {
