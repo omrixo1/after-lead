@@ -236,6 +236,11 @@ export const STORED_REASONS = {
   intigoStatus: { fr: 'Intigo {code}', en: 'Intigo {code}', ar: 'Intigo {code}' },
   intigoStatusLabel: { fr: 'Intigo {code} — {label}', en: 'Intigo {code} — {label}', ar: 'Intigo {code} — {label}' },
   callOutcome: { fr: 'Appel: {outcome}', en: 'Call: {outcome}', ar: 'مكالمة: {outcome}' },
+  noContactAppliedSamePhone: {
+    fr: '{outcome} — appliqué aux commandes du même numéro',
+    en: '{outcome} — applied to orders with the same number',
+    ar: '{outcome} — طُبّق على طلبات نفس الرقم',
+  },
   packChanged: {
     fr: 'Pack changé : {from} → {to} unités ({before} → {after} {currency}) · {product}',
     en: 'Pack changed: {from} → {to} units ({before} → {after} {currency}) · {product}',

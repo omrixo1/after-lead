@@ -99,6 +99,7 @@ import {
   type ConfirmationSearchHit,
   fetchConfirmationPrefetch,
   fetchConfirmationSession,
+  releaseConfirmationLocks,
   newOutcomeMutationId,
   OUTCOME_LABEL_KEYS,
   pauseConfirmationSession,
@@ -207,6 +208,20 @@ import { dt, dtFont } from '@/components/data-table'
 
 function tr(key: MessageKey, vars?: Record<string, string | number>): string {
   return translate(getAppLocale(), key, vars)
+}
+
+function cardPhoneKey(card: Pick<ConfirmationOrderCard, 'phone' | 'phoneE164'> | null | undefined): string {
+  const raw = card?.phoneE164 || card?.phone || ''
+  return raw.replace(/\D/g, '').slice(-8)
+}
+
+function sameCardPhone(
+  a: Pick<ConfirmationOrderCard, 'phone' | 'phoneE164'> | null | undefined,
+  b: Pick<ConfirmationOrderCard, 'phone' | 'phoneE164'> | null | undefined,
+): boolean {
+  const left = cardPhoneKey(a)
+  const right = cardPhoneKey(b)
+  return left.length === 8 && left === right
 }
 
 type ClaimLoadErrorKind = 'network' | 'server'
@@ -2122,6 +2137,12 @@ export function ConfirmationQueuePage() {
       okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
       // Inbound call: the parked queue order comes back from the server, not from the N+1 slot.
       if (inboundRef.current?.parked) return
+      // Same phone as the card just handled: do not flash that number again.
+      if (nextCard && sameCardPhone(nextCard, current)) {
+        setPrefetch(null)
+        setOrder(null)
+        return
+      }
       if (nextCard && !rejectBlockRef.current.has(nextCard.id)) {
         justPromotedIdRef.current = nextCard.id
         if (bundled?.orderId === nextCard.id) {
@@ -2232,14 +2253,30 @@ export function ConfirmationQueuePage() {
             // Never re-serve a rejected order via prefetch/next until resolved.
             setOrder(current)
             setPrefetch(null)
+          } else if (sameCardPhone(res.order, current)) {
+            setOrder(null)
+            setPrefetch(null)
+            await releaseConfirmationLocks(token)
+            await loadNext({ refreshSession: false })
           } else {
             applyNextPayload(res)
             void refillPrefetch()
           }
-        } else if (!nextCard) {
+        } else if (!nextCard || sameCardPhone(nextCard, current)) {
           await loadNext({ refreshSession: false })
+          if (sameCardPhone(orderRef.current, current)) {
+            await releaseConfirmationLocks(token)
+            await loadNext({ refreshSession: false })
+          }
         } else {
-          void refillPrefetch()
+          if (sameCardPhone(orderRef.current, current)) {
+            setOrder(null)
+            setPrefetch(null)
+            await releaseConfirmationLocks(token)
+            await loadNext({ refreshSession: false })
+          } else {
+            void refillPrefetch()
+          }
         }
       } catch (err) {
         bumpStats(-1)

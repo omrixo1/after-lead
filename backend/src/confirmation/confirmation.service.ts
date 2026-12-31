@@ -1923,7 +1923,7 @@ export class ConfirmationService {
     const requestedIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
     if (!requestedIds.includes(lock.orderId)) requestedIds.unshift(lock.orderId)
     const skippedSiblings: Array<{ id: string; reason: 'cancelled' | 'unlocked' | 'other_phone' }> = []
-    const targetIds = await this.lockOutcomeSiblings({
+    let targetIds = await this.lockOutcomeSiblings({
       tenantId: args.tenantId,
       agentUserId: args.agentUserId,
       sessionId: session.id,
@@ -1947,6 +1947,38 @@ export class ConfirmationService {
     if (!isCallOutcomeEnabled(outcome, outcomeRulesForGate)) {
       throw new BadRequestException(apiMessage('confirmation.outcomeDisabled'))
     }
+    const noContactFanOut = isNoContactOutcome(outcome)
+    if (noContactFanOut) {
+      const extraIds = await this.openUnlockedSamePhoneOrderIds({
+        tenantId: args.tenantId,
+        currentOrderId: lock.orderId,
+        phone: lock.order?.customerPhone ?? lock.phoneNormalized,
+        agentUserId: args.agentUserId,
+      })
+      const missing = extraIds.filter((id) => !targetIds.includes(id))
+      if (missing.length) {
+        targetIds = await this.lockOutcomeSiblings({
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          sessionId: session.id,
+          currentOrderId: lock.orderId,
+          currentPhone: lock.order?.customerPhone ?? lock.phoneNormalized,
+          requestedIds: [...targetIds, ...missing],
+          skippedSiblings,
+        })
+      }
+    }
+    let phoneAttemptCount: number | null = null
+    if (noContactFanOut && targetIds.length) {
+      const attemptRows = await this.prisma.order.findMany({
+        where: { id: { in: targetIds }, tenantId: args.tenantId },
+        select: { attemptCount: true },
+      })
+      phoneAttemptCount = attemptRows.reduce((max, row) => Math.max(max, row.attemptCount), 0)
+    }
+    const outcomeLabelFr =
+      outcomeRulesForGate.find((row) => row.outcome === outcome)?.label?.replace(/\s*\(.*\)$/, '') ||
+      outcome
     const schedule: SchedulePlan | null =
       args.deliverySchedule && outcome === 'confirmed' && (args.confirmStatus ?? 'CONFIRMED') === 'CONFIRMED'
         ? await (await this.scheduledDelivery()).plan({
@@ -2049,11 +2081,14 @@ export class ConfirmationService {
         callbackAt: spacedCallback,
         confirmStatus: args.confirmStatus,
         orderStatus: order.status,
-        attemptCount: order.attemptCount,
+        attemptCount: phoneAttemptCount ?? order.attemptCount,
         recallCount: order.recallCount ?? 0,
         now,
         settings,
       })
+      if (noContactFanOut && order.id !== lock.orderId) {
+        planned.reason = storedReason('noContactAppliedSamePhone', { outcome: outcomeLabelFr }).reason
+      }
 
       const orderPatch = {
         callbackAt: planned.callbackAt,
@@ -2159,7 +2194,7 @@ export class ConfirmationService {
         })
       } else {
         // POSTPONED / CANCELLED / same-status: batch status+attempt+locks (no stock TX).
-        if (args.expectedUpdatedAt) {
+        if (args.expectedUpdatedAt && order.id === lock.orderId) {
           const expectedMs = new Date(args.expectedUpdatedAt).getTime()
           const actualMs = order.updatedAt.getTime()
           // Exact match preferred; allow 5ms for ISO round-trip noise only.
@@ -2197,7 +2232,7 @@ export class ConfirmationService {
               ? { cancelReason: parseLeanCancelReason(planned.reason) }
               : {}),
           },
-          expectedUpdatedAt: args.expectedUpdatedAt,
+          expectedUpdatedAt: order.id === lock.orderId ? args.expectedUpdatedAt : undefined,
           serverUpdatedAt: order.updatedAt,
           // Same-status outcomes (e.g. no_answer) still use the lean write CTE —
           // interactive updateMany OCC on exact updatedAt is brittle vs ISO cards.
@@ -2793,6 +2828,14 @@ export class ConfirmationService {
         ? 1
         : 0
     const restoredRecallCount = Math.max(0, (order?.recallCount ?? 0) - recallBump)
+
+    if (isNoContactOutcome(attempt.outcome as CallOutcome)) {
+      await this.undoNoContactSamePhoneSiblings({
+        tenantId,
+        agentUserId,
+        attempt,
+      })
+    }
 
     if (order && attempt.previousStatus && order.status !== attempt.previousStatus) {
       // Undoing « livrer plus tard »: drop the schedule; while held nothing was reserved, so nothing to release.
@@ -4262,6 +4305,104 @@ export class ConfirmationService {
     })
   }
 
+  /** Undo the same no-contact click on other orders of this phone. */
+  private async undoNoContactSamePhoneSiblings(args: {
+    tenantId: string
+    agentUserId: string
+    attempt: {
+      id: string
+      orderId: string
+      outcome: string
+      createdAt: Date
+    }
+  }) {
+    const primary = await this.prisma.order.findFirst({
+      where: { id: args.attempt.orderId, tenantId: args.tenantId },
+      select: { customerPhone: true, phoneNormalized: true },
+    })
+    if (!primary) return
+    const windowStart = new Date(args.attempt.createdAt.getTime() - 5_000)
+    const windowEnd = new Date(args.attempt.createdAt.getTime() + 5_000)
+    const siblings = await this.prisma.confirmationAttempt.findMany({
+      where: {
+        tenantId: args.tenantId,
+        agentUserId: args.agentUserId,
+        outcome: args.attempt.outcome,
+        undoneAt: null,
+        id: { not: args.attempt.id },
+        orderId: { not: args.attempt.orderId },
+        createdAt: { gte: windowStart, lte: windowEnd },
+        order: this.samePhoneWhere(primary.phoneNormalized ?? primary.customerPhone),
+      },
+    })
+    for (const sibling of siblings) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: sibling.orderId, tenantId: args.tenantId },
+      })
+      if (!order) continue
+      if (sibling.previousStatus && order.status !== sibling.previousStatus) {
+        await this.transitions.transition(order.id, sibling.previousStatus, {
+          tenantId: args.tenantId,
+          actorUserId: args.agentUserId,
+          reason: 'undo_confirmation',
+          source: 'undo',
+          orderPatch: {
+            callbackAt: sibling.previousCallbackAt,
+            attemptCount: sibling.previousAttemptCount,
+            unreachableAt: sibling.previousUnreachableAt,
+          },
+        })
+      } else {
+        await this.prisma.order.updateMany({
+          where: { id: order.id, tenantId: args.tenantId },
+          data: {
+            callbackAt: sibling.previousCallbackAt,
+            attemptCount: sibling.previousAttemptCount,
+            unreachableAt: sibling.previousUnreachableAt,
+          },
+        })
+      }
+      await this.prisma.confirmationAttempt.update({
+        where: { id: sibling.id },
+        data: { undoneAt: new Date() },
+      })
+    }
+  }
+
+  /** Open PENDING/POSTPONED same-phone orders not locked by another agent. */
+  private async openUnlockedSamePhoneOrderIds(args: {
+    tenantId: string
+    currentOrderId: string
+    phone: string | null | undefined
+    agentUserId: string
+  }): Promise<string[]> {
+    const phone = phoneNormalizedOf(args.phone)
+    if (!phone && !args.phone) return []
+    const rows = await this.prisma.order.findMany({
+      where: {
+        tenantId: args.tenantId,
+        id: { not: args.currentOrderId },
+        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+        ...this.samePhoneWhere(args.phone),
+      },
+      select: { id: true },
+      take: 50,
+    })
+    if (!rows.length) return []
+    const now = new Date()
+    const lockedByOther = await this.prisma.confirmationLock.findMany({
+      where: {
+        tenantId: args.tenantId,
+        orderId: { in: rows.map((r) => r.id) },
+        expiresAt: { gt: now },
+        agentUserId: { not: args.agentUserId },
+      },
+      select: { orderId: true },
+    })
+    const blocked = new Set(lockedByOther.map((l) => l.orderId))
+    return rows.map((r) => r.id).filter((id) => !blocked.has(id))
+  }
+
   /**
    * Apply-all: take SIBLING locks for same-phone open orders in one transaction.
    * Cancelled / gone siblings are skipped; a sibling we cannot lock is skipped, never a 409 for the whole outcome.
@@ -5218,6 +5359,23 @@ export class ConfirmationService {
         { confirmationLock: { is: { expiresAt: { lte: now } } } },
       ],
     })
+    const coolingPhones = await this.prisma.$queryRaw<Array<{ phone: string }>>`
+      SELECT DISTINCT oa."phoneNormalized" AS phone
+      FROM "ConfirmationAttempt" ca
+      INNER JOIN "Order" oa ON oa.id = ca."orderId"
+      WHERE ca."tenantId" = ${tenantId}
+        AND ca."undoneAt" IS NULL
+        AND ca.outcome IN ('busy', 'no_answer', 'phone_off', 'rejected')
+        AND ca."callbackAt" IS NOT NULL
+        AND ca."callbackAt" > ${now}
+        AND oa."phoneNormalized" IS NOT NULL
+    `
+    const cooling = coolingPhones.map((row) => row.phone).filter(Boolean)
+    if (cooling.length) {
+      ;(where.AND as Prisma.OrderWhereInput[]).push({
+        NOT: { phoneNormalized: { in: cooling } },
+      })
+    }
     const busyPhones = phoneLocks
       .map((p) => p.phoneNormalized.replace(/\D/g, '').slice(-8))
       .filter((p) => p.length === 8)

@@ -26,6 +26,7 @@ import {
   claimableStatusDueWhere,
   claimableWhereSql,
   isStatusDueNow,
+  noContactPhoneCooldownSql,
   recallTaskSql,
   scheduledLaterSql,
 } from './confirmation-claimable'
@@ -108,6 +109,7 @@ export class ConfirmationClaimService {
   private readonly recallTaskSql = recallTaskSql(this.sqlNow)
 
   private readonly statusDueSql = claimableStatusDueSql(this.sqlNow)
+  private readonly noContactCooldownSql = noContactPhoneCooldownSql(this.sqlNow)
 
   constructor(
     private readonly prisma: PrismaService,
@@ -694,6 +696,10 @@ export class ConfirmationClaimService {
     })
     if (pref && !this.boutiqueMatches(pref.order.boutiqueId, args.prefs)) {
       await this.prisma.confirmationLock.deleteMany({ where: { tenantId: args.tenantId, orderId: pref.orderId } })
+    } else if (pref && (await this.orderPhoneInNoContactCooldown(args.tenantId, pref.orderId))) {
+      await this.prisma.confirmationLock.deleteMany({
+        where: { tenantId: args.tenantId, orderId: pref.orderId, agentUserId: args.agentUserId },
+      })
     } else if (pref) {
       const phone = pref.phoneNormalized
       const promoted = await this.prisma.$transaction(async (tx) => {
@@ -753,6 +759,22 @@ export class ConfirmationClaimService {
     return this.prisma.appConnection.count({
       where: { tenantId, status: AppConnectionStatus.CONNECTED },
     })
+  }
+
+  /** True when this order's phone still has a future no-contact callbackAt. */
+  private async orderPhoneInNoContactCooldown(tenantId: string, orderId: string): Promise<boolean> {
+    const rows = await this.prisma.$queryRawUnsafe<Array<{ blocked: boolean }>>(
+      `
+      SELECT NOT (${this.noContactCooldownSql}) AS blocked
+      FROM "Order" o
+      WHERE o.id = $1 AND o."tenantId" = $3
+      LIMIT 1
+      `,
+      orderId,
+      new Date(),
+      tenantId,
+    )
+    return rows[0]?.blocked === true
   }
 
   /**
@@ -826,6 +848,7 @@ export class ConfirmationClaimService {
         AND o."needsReviewAt" IS NULL
         AND o.status <> 'UNREACHABLE'::"OrderStatus"
         AND ${this.statusDueSql}
+        AND ${this.noContactCooldownSql}
         AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
         AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
         AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
@@ -968,6 +991,7 @@ export class ConfirmationClaimService {
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND ${this.statusDueSql}
+              AND ${this.noContactCooldownSql}
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
@@ -1183,6 +1207,7 @@ export class ConfirmationClaimService {
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND ${this.statusDueSql}
+              AND ${this.noContactCooldownSql}
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['import_cancelled']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"

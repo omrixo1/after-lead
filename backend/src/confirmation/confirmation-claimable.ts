@@ -48,12 +48,42 @@ export function claimableBaseExclusionsSql(opts?: { requireBoutiqueJoin?: boolea
         ${boutique}`
 }
 
+/**
+ * Phone still inside a no-contact retry window: a busy / no-answer / phone-off /
+ * rejected attempt on any order with this number set callbackAt in the future.
+ * Guards claim even when a same-phone sibling was missed by the fan-out.
+ */
+export function noContactPhoneCooldownSql(sqlNow = CLAIM_SQL_NOW): string {
+  return `NOT EXISTS (
+          SELECT 1
+          FROM "ConfirmationAttempt" ca
+          INNER JOIN "Order" oa ON oa.id = ca."orderId"
+          WHERE ca."tenantId" = o."tenantId"
+            AND ca."undoneAt" IS NULL
+            AND ca.outcome IN ('busy', 'no_answer', 'phone_off', 'rejected')
+            AND ca."callbackAt" IS NOT NULL
+            AND ca."callbackAt" > ${sqlNow}
+            AND (
+              (
+                NULLIF(BTRIM(COALESCE(o."phoneNormalized", '')), '') IS NOT NULL
+                AND oa."phoneNormalized" = o."phoneNormalized"
+              )
+              OR (
+                LENGTH(RIGHT(regexp_replace(COALESCE(o."phoneNormalized", o."customerPhone", ''), '[^0-9]', '', 'g'), 8)) = 8
+                AND RIGHT(regexp_replace(COALESCE(oa."phoneNormalized", oa."customerPhone", ''), '[^0-9]', '', 'g'), 8)
+                  = RIGHT(regexp_replace(COALESCE(o."phoneNormalized", o."customerPhone", ''), '[^0-9]', '', 'g'), 8)
+              )
+            )
+        )`
+}
+
 /** Full claimable WHERE body (tenant bound as $1, now as $2). Caller adds prefs/locks. */
 export function claimableWhereSql(sqlNow = CLAIM_SQL_NOW): string {
   return `
         o."tenantId" = $1
         ${claimableBaseExclusionsSql()}
-        AND ${claimableStatusDueSql(sqlNow)}`
+        AND ${claimableStatusDueSql(sqlNow)}
+        AND ${noContactPhoneCooldownSql(sqlNow)}`
 }
 
 /** Prisma: PENDING/POSTPONED due now (NULL callback = due). */
