@@ -40,6 +40,30 @@ class DbTrafficMeter {
     return v === '1' || v === 'true' || v === 'yes'
   }
 
+  /**
+   * Production logs requests slower than 800 ms (route + query count).
+   * LOG_SLOW_REQ=0 disables. Jest stays off.
+   */
+  slowRequestLogEnabled(): boolean {
+    if (process.env.JEST_WORKER_ID) return false
+    const v = (process.env.LOG_SLOW_REQ ?? '').trim().toLowerCase()
+    if (v === '0' || v === 'false' || v === 'no') return false
+    if (v === '1' || v === 'true' || v === 'yes') return true
+    return (process.env.NODE_ENV || 'development') === 'production'
+  }
+
+  /** Prisma $extends query wrap — needed for per-request counts and slow-request logs. */
+  queryMeterEnabled(): boolean {
+    const inJest = process.env.JEST_WORKER_ID != null && process.env.JEST_WORKER_ID !== ''
+    if (inJest && !this.enabled()) return false
+    return (
+      this.enabled() ||
+      this.perRequestLogEnabled() ||
+      this.reqTimingEnabled() ||
+      this.slowRequestLogEnabled()
+    )
+  }
+
   /** Per-request query log. On in non-production unless DB_QUERY_LOG=0; on with LOG_REQ_TIMING. */
   perRequestLogEnabled(): boolean {
     if (this.reqTimingEnabled()) return true

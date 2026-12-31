@@ -7,6 +7,8 @@ import { Strategy, ExtractJwt } from 'passport-jwt'
 import { apiMessage } from '../../common/api-text'
 import { isDbUnavailableError } from '../../prisma/db-url'
 import { PrismaService } from '../../prisma/prisma.service'
+import { sanitizePermissionKeys } from '../../team/permissions'
+import { pickWorkspaceLogo, workspaceLogoFromAppearance } from '../../tenant/workspace-logo'
 import { JwtAuthCacheService } from '../jwt-auth-cache.service'
 import {
   isTokenAudience,
@@ -24,6 +26,8 @@ export type JwtPayloadUser = {
   /** Marchand (aud=app) — issu de Membership active, pas User.tenantId. */
   tenantId?: string | null
   membershipRole?: MembershipRole | null
+  /** Team permission keys loaded with the JWT row (30 s cache). */
+  teamPermissions?: string[]
   /** Plateforme (aud=admin) uniquement. */
   platformRole?: PlatformRole | null
   permissions?: PlatformPermission[]
@@ -152,17 +156,35 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         tokenVersion: number
         platformRole: PlatformRole | null
         isSuperAdmin: boolean
+        fullName: string | null
+        phone: string | null
+        mustChangePassword: boolean
         sessionAudience: string | null
         sessionLastSeenAt: Date | null
         sessionTenantId: string | null
         membershipRole: MembershipRole | null
+        tenantName: string | null
+        tenantSlug: string | null
+        tenantLogoUrl: string | null
+        appearanceDefaults: unknown
+        companyLogo: string | null
+        teamPermissionsJson: unknown
       }>
     >`
       SELECT u.id, u.email, u.status::text AS status, u."tokenVersion", u."platformRole"::text AS "platformRole",
-             u."isSuperAdmin",
+             u."isSuperAdmin", u."fullName", u.phone, u."mustChangePassword",
              s.audience::text AS "sessionAudience", s."lastSeenAt" AS "sessionLastSeenAt",
              s."tenantId" AS "sessionTenantId",
-             m.role::text AS "membershipRole"
+             m.role::text AS "membershipRole",
+             t.name AS "tenantName", t.slug AS "tenantSlug", t."logoUrl" AS "tenantLogoUrl",
+             t."appearanceDefaults" AS "appearanceDefaults",
+             c.logo AS "companyLogo",
+             (
+               SELECT COALESCE(json_agg(wt.permissions), '[]'::json)
+               FROM "WorkTeamMember" wtm
+               JOIN "WorkTeam" wt ON wt.id = wtm."teamId"
+               WHERE wtm."userId" = u.id AND wt."tenantId" = ${tenantId}
+             ) AS "teamPermissionsJson"
       FROM "User" u
       LEFT JOIN "AuthSession" s ON s.id = ${payload.sid} AND s."userId" = u.id AND s."revokedAt" IS NULL
       LEFT JOIN LATERAL (
@@ -170,6 +192,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         WHERE mb."userId" = u.id AND mb."tenantId" = ${tenantId} AND mb."disabledAt" IS NULL
         LIMIT 1
       ) m ON true
+      LEFT JOIN "Tenant" t ON t.id = ${tenantId}
+      LEFT JOIN "TenantCompany" c ON c."tenantId" = ${tenantId}
       WHERE u.id = ${payload.sub}
     `
     const user = row ?? null
@@ -212,7 +236,8 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         .catch(() => undefined)
     }
 
-    return {
+    const teamPermissions = flattenTeamPermissions(row?.teamPermissionsJson)
+    const result: JwtPayloadUser = {
       sub: user.id,
       email: user.email,
       sid: payload.sid,
@@ -223,7 +248,31 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       platformRole: null,
       permissions: [],
       isSuperAdmin: false,
+      teamPermissions,
     }
+    this.authCache.setMe(user.id, tenantId, payload.sid, {
+      id: user.id,
+      email: user.email ?? '',
+      isSuperAdmin: false,
+      platformRole: null,
+      ...(row?.mustChangePassword ? { mustChangePassword: true } : {}),
+      ...(user.status ? { status: user.status } : {}),
+      permissions: [],
+      tenantId,
+      membershipRole: membership.role,
+      ...(row?.fullName ? { fullName: row.fullName } : {}),
+      ...(row?.phone ? { phone: row.phone } : {}),
+      roles: [],
+      ...(row?.tenantName ? { tenantName: row.tenantName } : {}),
+      tenantLogo: pickWorkspaceLogo({
+        companyLogo: row?.companyLogo,
+        tenantLogoUrl: row?.tenantLogoUrl,
+        appearanceLogo: workspaceLogoFromAppearance(row?.appearanceDefaults),
+      }),
+      ...(row?.tenantSlug ? { tenantSlug: row.tenantSlug } : {}),
+      sessionId: payload.sid,
+    })
+    return result
   }
 
   private findSession(sid: string, userId: string) {
@@ -259,4 +308,13 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       })
       .catch(() => undefined)
   }
+}
+
+function flattenTeamPermissions(raw: unknown): string[] {
+  const keys = new Set<string>()
+  const list = Array.isArray(raw) ? raw : []
+  for (const item of list) {
+    for (const key of sanitizePermissionKeys(item)) keys.add(key)
+  }
+  return [...keys]
 }

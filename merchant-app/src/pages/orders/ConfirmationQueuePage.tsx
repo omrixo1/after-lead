@@ -88,7 +88,7 @@ import { currentAppDateLocale, TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { withOfflineFlushLock } from '@/lib/offline-queues'
 import {
   beaconReleaseLocks,
-  confirmationHeartbeat,
+  confirmationPulse,
   endConfirmationSession,
   fetchConfirmationBoot,
   fetchConfirmationNext,
@@ -1769,7 +1769,7 @@ export function ConfirmationQueuePage() {
     let backoffMs = 1_000
     const beat = () => {
       if (stopped || lockTakenRef.current) return
-      void confirmationHeartbeat(token, order.id)
+      void confirmationPulse(token, order.id)
         .then((res) => {
           if (stopped) return
           backoffMs = 1_000
@@ -1778,6 +1778,14 @@ export function ConfirmationQueuePage() {
             showLockTaken(current?.takenByName || t('confirmationQueue.lockTaken.unknown'), current?.takenAt)
             void loadNext()
             return
+          }
+          if (res.stats) {
+            setState((prev) => {
+              if (!prev) return prev
+              const next = { ...prev, stats: res.stats }
+              if (queryScope) setSessionCache(queryScope, next)
+              return next
+            })
           }
           timer = window.setTimeout(beat, 20_000)
         })

@@ -10,6 +10,7 @@ import {
   extractSupabaseProjectRef,
   isPrismaPoolTimeoutError,
   readConnectionLimit,
+  readEffectiveRuntimeConnectionLimit,
   resolveRuntimeDatabaseUrl,
   resolveSupabaseActiveTarget,
   shouldWarnProdRuntimeOnSessionPort,
@@ -59,12 +60,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const inJest = process.env.JEST_WORKER_ID != null && process.env.JEST_WORKER_ID !== ''
     // Jest: only meter when DB_TRAFFIC_METER=1 — wrapping every op inside interactive TXs
     // pushed stock e2e past the 30s TX timeout. LOG_REQ_TIMING is ignored under Jest.
-    const meterOn =
-      (!inJest || dbTrafficMeter.enabled()) &&
-      (dbTrafficMeter.enabled() ||
-        dbTrafficMeter.perRequestLogEnabled() ||
-        dbTrafficMeter.reqTimingEnabled() ||
-        perfEnabled())
+    const meterOn = dbTrafficMeter.queryMeterEnabled() || (!inJest && perfEnabled())
     const transactionOptions = devTransactionOptions(process.env.NODE_ENV, process.env.PRISMA_TX_TIMEOUT_MS)
     super({
       ...(url ? { datasources: { db: { url } } } : {}),
@@ -145,8 +141,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       this.logger.log(
         'Interactive transactions → DIRECT_URL (session pooler); runtime stays on transaction pooler',
       )
-      const meterOn =
-        dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled()
+      const meterOn = dbTrafficMeter.queryMeterEnabled() || perfEnabled()
       const sessionUrl = ensurePoolParams(direct!, 'session')
       let client: PrismaClient = new PrismaClient({
         datasources: { db: { url: sessionUrl } },
@@ -190,6 +185,34 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       })
   }
 
+  /**
+   * Time a cheap `SELECT 1` every 30 s. The wall time is pool wait + DB RTT;
+   * spikes above the idle baseline mean the Prisma pool is the bottleneck.
+   */
+  private startPoolWaitProbe(nodeEnv: string) {
+    if (nodeEnv !== 'production') return
+    if (process.env.JEST_WORKER_ID) return
+    const tick = () => {
+      const t0 = Date.now()
+      void this.$queryRaw`SELECT 1`
+        .then(() => {
+          const ms = Date.now() - t0
+          const limit = readEffectiveRuntimeConnectionLimit(resolveRuntimeDatabaseUrl())
+          if (ms >= 50) {
+            this.logger.warn(`pool probe SELECT 1 ${ms}ms connection_limit=${limit ?? '(unset)'}`)
+          } else {
+            this.logger.log(`pool probe SELECT 1 ${ms}ms connection_limit=${limit ?? '(unset)'}`)
+          }
+        })
+        .catch((err: unknown) => {
+          this.logPoolTimeout(err, 'pool-probe')
+        })
+    }
+    tick()
+    const timer = setInterval(tick, 30_000)
+    timer.unref?.()
+  }
+
   /** Log pool exhaustion with limit + hint (never secrets). */
   logPoolTimeout(err: unknown, context: string) {
     if (!isPrismaPoolTimeoutError(err)) return
@@ -206,10 +229,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const url = resolveRuntimeDatabaseUrl()
     const info = describeDatabaseMode(url)
     const nodeEnv = (process.env.NODE_ENV || 'development').toLowerCase()
-    const limit = readConnectionLimit(url)
+    const limit = readEffectiveRuntimeConnectionLimit(url)
     this.logger.log(
       `DB host=${info.host} port=${info.port} database=${info.database} mode=${info.mode} pgbouncer=${info.pgbouncer} connection_limit=${limit ?? '(default)'}`,
     )
+    this.startPoolWaitProbe(nodeEnv)
     if (info.mode !== 'local') {
       const ref = extractSupabaseProjectRef(url)
       const target = resolveSupabaseActiveTarget()
@@ -253,11 +277,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     this.logger.log(
       `Background jobs → dedicated Prisma pool (connection_limit=${readConnectionLimit(jobsUrl) ?? 2})`,
     )
-    const meterOn =
-      dbTrafficMeter.enabled() ||
-      dbTrafficMeter.perRequestLogEnabled() ||
-      dbTrafficMeter.reqTimingEnabled() ||
-      perfEnabled()
+    const meterOn = dbTrafficMeter.queryMeterEnabled() || perfEnabled()
     let client: PrismaClient = new PrismaClient({
       datasources: { db: { url: jobsUrl } },
     })
@@ -318,19 +338,22 @@ function installTransactionWatch(client: PrismaClient, target: PrismaClient, log
 function ensurePoolParams(url: string, kind: 'runtime' | 'session' | 'jobs'): string {
   const info = describeDatabaseMode(url)
   if (info.mode === 'local') return url
+  const prodRuntime = (process.env.NODE_ENV || '').toLowerCase() === 'production'
   const defaultLimit =
     kind === 'session'
       ? Math.max(1, Number(process.env.DEV_API_SESSION_CONNECTION_LIMIT || 3))
       : kind === 'jobs'
         ? Math.max(1, Number(process.env.DEV_API_JOBS_CONNECTION_LIMIT || 2))
-        : Math.max(1, Number(process.env.DEV_API_CONNECTION_LIMIT || 10))
+        : Math.max(1, Number(process.env.DEV_API_CONNECTION_LIMIT || (prodRuntime ? 20 : 10)))
   const existing = kind === 'jobs' ? null : readConnectionLimit(url)
-  // Transaction pooler (:6543): prefer at least 10 client slots for HTTP (jobs use a separate client).
+  // Transaction pooler (:6543): HTTP runtime floor 10 locally, 20 in production
+  // (10 agents × concurrent GETs saturate a 10-slot Prisma pool). Cap stays 30.
+  const runtimeFloor = prodRuntime ? 20 : 10
   const limit =
     kind === 'jobs'
       ? defaultLimit
       : kind === 'runtime' && (info.mode === 'supabase_transaction' || info.pgbouncer)
-        ? Math.max(existing ?? defaultLimit, 10)
+        ? Math.max(existing ?? defaultLimit, runtimeFloor)
         : (existing ?? defaultLimit)
   const timeout = Math.max(1, Number(process.env.DEV_API_POOL_TIMEOUT || 20))
   return withPrismaPoolParams(url, {

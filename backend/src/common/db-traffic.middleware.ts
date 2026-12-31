@@ -1,11 +1,16 @@
-import { Injectable, NestMiddleware } from '@nestjs/common'
+import { Injectable, Logger, NestMiddleware } from '@nestjs/common'
 import type { NextFunction, Request, Response } from 'express'
 
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
+import { readEffectiveRuntimeConnectionLimit, resolveRuntimeDatabaseUrl } from '../prisma/db-url'
 import { perfEnterRequest, perfLogRequest } from './perf-trace'
+
+const SLOW_REQUEST_MS = 800
 
 @Injectable()
 export class DbTrafficMiddleware implements NestMiddleware {
+  private readonly logger = new Logger('SlowReq')
+
   use(req: Request, res: Response, next: NextFunction) {
     const trace = perfEnterRequest(`${req.method} ${req.baseUrl}${req.path}`)
     if (trace) res.on('finish', () => perfLogRequest(trace, res.statusCode))
@@ -34,10 +39,16 @@ export class DbTrafficMiddleware implements NestMiddleware {
           // Approximate connection wait: Non-Db minus a small JS floor when queries ran.
           const poolWait = q > 0 ? Math.max(0, nonDb - 2) : 0
           res.setHeader('X-Db-Pool-Wait-Ms', String(poolWait))
-          const lim = process.env.DATABASE_URL?.match(/connection_limit=(\d+)/i)?.[1]
-          if (lim) res.setHeader('X-Db-Pool-Limit', lim)
+          const lim = readEffectiveRuntimeConnectionLimit(resolveRuntimeDatabaseUrl())
+          if (lim) res.setHeader('X-Db-Pool-Limit', String(lim))
         }
         if (wantLog) dbTrafficMeter.logRequestSummary(label, serverMs)
+        if (dbTrafficMeter.slowRequestLogEnabled() && serverMs > SLOW_REQUEST_MS) {
+          const poolWait = q > 0 ? Math.max(0, Math.round(serverMs - dbMs) - 2) : 0
+          this.logger.warn(
+            `${label} status=${res.statusCode} wall=${serverMs}ms queries=${q} db=${Math.round(dbMs)}ms poolWait=${poolWait}ms`,
+          )
+        }
         return origEnd(...args)
       }) as typeof res.end
       next()

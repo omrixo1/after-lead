@@ -973,6 +973,25 @@ export function confirmationHeartbeat(token: string, orderId?: string | null) {
   })
 }
 
+export type ConfirmationPulse = {
+  ok: boolean
+  renewed: number
+  dropped?: boolean
+  locks?: ConfirmationHeartbeatLock[]
+  current?: ConfirmationHeartbeatLock | null
+  stats: ConfirmationSessionState['stats']
+  navBadge: ConfirmationNavBadge
+}
+
+/** Heartbeat + stats + nav-badge in one request (call screen keep-alive). */
+export function confirmationPulse(token: string, orderId?: string | null) {
+  return apiFetch<ConfirmationPulse>('/confirmation/pulse', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(orderId ? { orderId } : {}),
+  })
+}
+
 export function submitConfirmationOutcome(
   token: string,
   body: {

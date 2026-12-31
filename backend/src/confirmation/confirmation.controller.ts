@@ -330,6 +330,20 @@ export class ConfirmationController {
     return this.confirmation.heartbeat(tenantId, req.user.sub, body?.orderId)
   }
 
+  /** Call screen keep-alive: heartbeat + stats + nav-badge in one round trip. */
+  @SkipThrottle()
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned', 'confirmation.supervise')
+  @Post('pulse')
+  async pulse(@Req() req: AuthedRequest, @Body() body?: { orderId?: string }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.confirmation.pulse(
+      tenantId,
+      req.user.sub,
+      body?.orderId,
+      req.user.membershipRole,
+    )
+  }
+
   /** Rappels programmés — supervision uniquement (KPIs / diagnostic). */
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Get('my-callbacks')

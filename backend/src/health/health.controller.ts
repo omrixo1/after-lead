@@ -14,7 +14,7 @@ import {
   describeDatabaseMode,
   isLocalDbHost,
   isPrismaPoolTimeoutError,
-  readConnectionLimit,
+  readEffectiveRuntimeConnectionLimit,
   resolveRuntimeDatabaseUrl,
 } from '../prisma/db-url'
 import { PrismaService } from '../prisma/prisma.service'
@@ -85,7 +85,7 @@ export class HealthController {
     const url = resolveRuntimeDatabaseUrl()
     const info = describeDatabaseMode(url)
     const remoteDb = !isLocalDbHost(info.host)
-    const connectionLimit = readConnectionLimit(url)
+    const connectionLimit = readEffectiveRuntimeConnectionLimit(url)
     const jobs = describeJobsScope()
     const backgroundJobsDisabled = jobs.jobsScope === 'off'
     const version = readDeployedVersion()

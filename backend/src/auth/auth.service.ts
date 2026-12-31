@@ -1643,6 +1643,8 @@ export class AuthService {
     audience?: TokenAudience,
     tokenTenantId?: string | null,
   ) {
+    const cached = this.jwtAuthCache.getMe(userId, tokenTenantId, sessionId)
+    if (cached) return sessionId ? { ...cached, sessionId } : cached
     const needMembership = audience !== TOKEN_AUDIENCE_ADMIN && Boolean(tokenTenantId)
     // Wave 1: user + membership in parallel (JWT already has tenantId for app sessions).
     const [user, membershipRow] = await Promise.all([
@@ -1690,7 +1692,9 @@ export class AuthService {
       }
     }
     const base = { ...this.sanitizeUser(user, membership), ...tenantMeta }
-    return sessionId ? { ...base, sessionId } : base
+    const body = sessionId ? { ...base, sessionId } : base
+    this.jwtAuthCache.setMe(userId, tokenTenantId, sessionId, body)
+    return body
   }
 
   sanitizeUser(

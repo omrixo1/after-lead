@@ -1751,6 +1751,24 @@ export class ConfirmationService {
     }
   }
 
+  /**
+   * Call-screen keep-alive: heartbeat + stats + nav-badge in one request.
+   * AGENT nav-badge stays hidden (no queue-size query).
+   */
+  async pulse(
+    tenantId: string,
+    agentUserId: string,
+    currentOrderId?: string,
+    membershipRole?: MembershipRole | null,
+  ) {
+    const heartbeat = await this.heartbeat(tenantId, agentUserId, currentOrderId)
+    const [stats, navBadge] = await Promise.all([
+      this.stats(tenantId, agentUserId),
+      this.navBadge(tenantId, agentUserId, { membershipRole }),
+    ])
+    return { ...heartbeat, stats, navBadge }
+  }
+
   /** Replay a prior durable outcome (idempotent clientMutationId). */
   private async outcomeReplayResponse(args: {
     tenantId: string

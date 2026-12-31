@@ -6,6 +6,7 @@ import type { JwtPayloadUser } from './strategies/jwt.strategy'
 const DEFAULT_TTL_MS = 30_000
 
 type CacheEntry = { at: number; value: JwtPayloadUser }
+type MeCacheEntry = { at: number; value: Record<string, unknown> }
 
 /**
  * Cache court de validation JWT. Doit être invalidé dès qu’un événement de sécurité
@@ -14,6 +15,7 @@ type CacheEntry = { at: number; value: JwtPayloadUser }
 @Injectable()
 export class JwtAuthCacheService {
   private readonly cache = new Map<string, CacheEntry>()
+  private readonly meCache = new Map<string, MeCacheEntry>()
   private readonly ttlMs = DEFAULT_TTL_MS
 
   static cacheKey(payload: {
@@ -41,11 +43,34 @@ export class JwtAuthCacheService {
     if (this.cache.size > 2000) this.evictExpired()
   }
 
+  static meKey(userId: string, tenantId?: string | null, sessionId?: string): string {
+    return `${userId}:${tenantId ?? ''}:${sessionId ?? ''}`
+  }
+
+  getMe(userId: string, tenantId?: string | null, sessionId?: string): Record<string, unknown> | null {
+    const key = JwtAuthCacheService.meKey(userId, tenantId, sessionId)
+    const hit = this.meCache.get(key)
+    if (!hit) return null
+    if (Date.now() - hit.at >= this.ttlMs) {
+      this.meCache.delete(key)
+      return null
+    }
+    return hit.value
+  }
+
+  setMe(userId: string, tenantId: string | null | undefined, sessionId: string | undefined, value: Record<string, unknown>): void {
+    this.meCache.set(JwtAuthCacheService.meKey(userId, tenantId, sessionId), { at: Date.now(), value })
+    if (this.meCache.size > 2000) this.evictExpired()
+  }
+
   /** Invalide toutes les entrées d’un utilisateur (disable, rôle, logout, tokenVersion++). */
   invalidateUser(userId: string): void {
     const prefix = `${userId}:`
     for (const key of this.cache.keys()) {
       if (key.startsWith(prefix)) this.cache.delete(key)
+    }
+    for (const key of this.meCache.keys()) {
+      if (key.startsWith(prefix)) this.meCache.delete(key)
     }
   }
 
@@ -54,10 +79,15 @@ export class JwtAuthCacheService {
     for (const key of this.cache.keys()) {
       if (key.startsWith(needle)) this.cache.delete(key)
     }
+    const meNeedle = `${userId}:`
+    for (const key of this.meCache.keys()) {
+      if (key.startsWith(meNeedle) && key.endsWith(`:${sessionId}`)) this.meCache.delete(key)
+    }
   }
 
   clear(): void {
     this.cache.clear()
+    this.meCache.clear()
   }
 
   /** Test helper */
@@ -69,6 +99,9 @@ export class JwtAuthCacheService {
     const now = Date.now()
     for (const [k, v] of this.cache) {
       if (now - v.at > this.ttlMs) this.cache.delete(k)
+    }
+    for (const [k, v] of this.meCache) {
+      if (now - v.at > this.ttlMs) this.meCache.delete(k)
     }
   }
 }

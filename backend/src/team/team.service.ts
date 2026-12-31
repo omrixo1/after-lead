@@ -1312,7 +1312,15 @@ export class TeamService {
       if (valid !== stageAccess.length) throw new BadRequestException(apiMessage('team.unknownStage'))
     }
     const permissions = persistPermissionKeys(input.permissions)
-    return this.prisma.$transaction(async (tx) => {
+    const previousMemberIds = input.id
+      ? (
+          await this.prisma.workTeamMember.findMany({
+            where: { teamId: input.id },
+            select: { userId: true },
+          })
+        ).map((row) => row.userId)
+      : []
+    const saved = await this.prisma.$transaction(async (tx) => {
       const team = input.id
         ? await tx.workTeam.update({
             where: { id: input.id },
@@ -1341,12 +1349,24 @@ export class TeamService {
       }
       return { id: team.id }
     })
+    for (const userId of new Set([...previousMemberIds, ...memberUserIds])) {
+      this.jwtAuthCache.invalidateUser(userId)
+      this.tenantContext.invalidateUser(userId)
+    }
+    return saved
   }
 
   async deleteWorkTeam(tenantId: string, teamId: string) {
-    const team = await this.prisma.workTeam.findFirst({ where: { id: teamId, tenantId } })
+    const team = await this.prisma.workTeam.findFirst({
+      where: { id: teamId, tenantId },
+      include: { members: { select: { userId: true } } },
+    })
     if (!team) throw new NotFoundException(apiMessage('team.teamNotFound'))
     await this.prisma.workTeam.delete({ where: { id: team.id } })
+    for (const member of team.members) {
+      this.jwtAuthCache.invalidateUser(member.userId)
+      this.tenantContext.invalidateUser(member.userId)
+    }
     return { ok: true }
   }
 

@@ -18,7 +18,9 @@ Reverse proxy **Caddy** (`deploy/Caddyfile`) : HTTPS automatique
 que sur `127.0.0.1` ; Caddy est la seule porte d’entrée.
 
 Infra : `docker-compose.prod.yml` (logs Docker `10m × 5`), workflow
-GitHub `deploy.yml` (push `main` → SSH → rebuild → health checks).
+GitHub `deploy.yml` (Verify → build images on Actions → GHCR → SSH
+`docker compose pull` + recreate → health checks). Le CPU du VPS ne
+build plus jamais.
 
 Les images **backend**, **frontend** et **admin** se construisent avec le
 **contexte racine** du repo (`package-lock.json` workspaces + `packages/ui`
@@ -56,7 +58,7 @@ Sur le VPS, `backend/.env` doit séparer **runtime Nest** et **migrate/backup** 
 
 | Variable | Port / mode | Usage |
 |----------|-------------|--------|
-| `DATABASE_URL` | Transaction pooler `:6543` + `pgbouncer=true&connection_limit=10` | Nest runtime (long-lived) |
+| `DATABASE_URL` | Transaction pooler `:6543` + `pgbouncer=true&connection_limit=10` (prod runtime floor **20**, cap 30) | Nest runtime (long-lived) |
 | `DIRECT_URL` | Session pooler `:5432` | Migrations + backup/restore only |
 | `PRISMA_USE_DIRECT_URL` | `0` | Nest must **not** prefer `DIRECT_URL` at runtime |
 
@@ -96,7 +98,7 @@ le backup et avant tout restart** :
    `prisma@6.19.3`, **`migrate deploy` uniquement**.
    En cas d’`EMAXCONNSESSION`, le workflow **retente 3 fois** avec 20 s
    d’attente avant d’abandonner.
-3. Build images → recreate sélective → health (rollback si fail).
+3. Pull GHCR images tagged with the verified SHA → recreate → health (rollback to `afterlead/<svc>:previous`).
 
 **Pas de `docker --env-file`** : Docker garde les guillemets du `.env` et
 casse `DATABASE_URL` (Prisma P1013). Le script **monte `backend/`** et
@@ -164,11 +166,12 @@ scripts/prod/backup-db.sh
 # 2) Migrations (mount backend/ — Prisma lit .env ; pas --env-file)
 scripts/prod/migrate-db.sh
 
-# 3) Build toutes les images prod
-docker compose -f docker-compose.prod.yml build
+# 3) Pull the GHCR images for this SHA (never build on the VPS)
+export AFTERLEAD_IMAGE_TAG="$(git rev-parse HEAD)"
+docker compose -f docker-compose.prod.yml pull
 
 # 4) Recreate (downtime minimal)
-docker compose -f docker-compose.prod.yml up -d --remove-orphans
+docker compose -f docker-compose.prod.yml up -d --no-build --remove-orphans
 
 # 5) Santé (API : requête réelle AuthSession)
 sleep 10
@@ -181,24 +184,13 @@ scripts/prod/health-check.sh
 docker image prune -f
 ```
 
-Build ciblé (ex. seulement app + admin + API) :
+From 08:00 to 19:00 Africa/Tunis, Verify still builds and pushes GHCR
+images, but the SSH deploy waits until 19:00. Hotfix: Actions →
+**Deploy AfterLead to Production** → Run workflow → **deploy now**.
 
-```bash
-docker compose -f docker-compose.prod.yml build \
-  after-lead-backend after-lead-frontend after-lead-admin
-docker compose -f docker-compose.prod.yml up -d \
-  after-lead-backend after-lead-frontend after-lead-admin
-```
-
-Vérification locale des builds (même commandes) :
-
-```bash
-docker compose -f docker-compose.prod.yml build \
-  after-lead-frontend after-lead-admin after-lead-backend
-```
-
-Rollback : `git checkout <commit précédent>` + `build` + `up -d`.
-Ne jamais « dé-migrer » : corriger par une migration suivante.
+Rollback : recreate from `afterlead/<svc>:previous` (tagged by the
+deploy script before pull). Ne jamais « dé-migrer » : corriger par une
+migration suivante.
 
 Mémoire API (Chromium PDF) et bascule d’urgence :
 

@@ -1,11 +1,11 @@
 # Production: host ports 5002 (API) and 3003 (UI) to avoid conflicts with other services on the server.
 # Container internal ports stay 5001 (Nest) and 80 (nginx static frontend).
+# Images are built in GitHub Actions and pulled from GHCR. This file must never `build:`
+# on the VPS — `AFTERLEAD_IMAGE_TAG` is the verified git SHA.
 
 services:
   after-lead-backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile
+    image: ghcr.io/omrixo1/after-lead-backend:${AFTERLEAD_IMAGE_TAG:?Set AFTERLEAD_IMAGE_TAG to the verified git SHA}
     restart: unless-stopped
     # Hard cap (API + Chromium PDF renders) so the other product on this server is never starved.
     # Measured worst case (2 parallel renders of 200 labels + queued manifest/WMS batches): ~530 MB.
@@ -21,6 +21,7 @@ services:
     environment:
       # Doit correspondre au port exposé du conteneur (mapping hôte 5002 → 5001).
       PORT: "5001"
+      NODE_ENV: production
       # false par défaut : migrations manuelles après backup (voir docs/DEPLOYMENT.md).
       RUN_MIGRATIONS: "${RUN_MIGRATIONS:-false}"
     ports:
@@ -36,17 +37,7 @@ services:
       start_period: 20s
 
   after-lead-frontend:
-    # Contexte racine : frontend dépend de packages/ui (@afterlead/ui).
-    # VITE_* via build-args depuis l’env hôte / fichier `.env` racine (voir .env.production.example).
-    build:
-      context: .
-      dockerfile: merchant-app/Dockerfile
-      args:
-        VITE_API_URL: ${VITE_API_URL:-https://api.afterlead.io}
-        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?Set VITE_TURNSTILE_SITE_KEY in root .env — see .env.production.example}
-        VITE_LANDING_URL: ${VITE_LANDING_URL:-https://afterlead.io}
-        VITE_ADMIN_PUBLIC_URL: ${VITE_ADMIN_PUBLIC_URL:-https://admin.afterlead.io}
-        VITE_API_FETCH_PREFIX: ${VITE_API_FETCH_PREFIX:-}
+    image: ghcr.io/omrixo1/after-lead-frontend:${AFTERLEAD_IMAGE_TAG:?Set AFTERLEAD_IMAGE_TAG to the verified git SHA}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -66,14 +57,7 @@ services:
       start_period: 10s
 
   after-lead-admin:
-    build:
-      context: .
-      dockerfile: admin-dashboard/Dockerfile
-      args:
-        VITE_API_URL: ${VITE_API_URL:-https://api.afterlead.io}
-        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:?Set VITE_TURNSTILE_SITE_KEY in root .env — see .env.production.example}
-        VITE_LANDING_URL: ${VITE_LANDING_URL:-https://afterlead.io}
-        VITE_API_FETCH_PREFIX: ${VITE_API_FETCH_PREFIX:-}
+    image: ghcr.io/omrixo1/after-lead-admin:${AFTERLEAD_IMAGE_TAG:?Set AFTERLEAD_IMAGE_TAG to the verified git SHA}
     restart: unless-stopped
     logging:
       driver: json-file
@@ -93,12 +77,7 @@ services:
       start_period: 10s
 
   after-lead-landing:
-    build:
-      context: ./landing-page
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_SITE_URL: https://afterlead.io
-        NEXT_PUBLIC_APP_URL: https://app.afterlead.io
+    image: ghcr.io/omrixo1/after-lead-landing:${AFTERLEAD_IMAGE_TAG:?Set AFTERLEAD_IMAGE_TAG to the verified git SHA}
     environment:
       # ads.txt : définir sur l’hôte (ex. GOOGLE_ADS_PUBLISHER_ID=pub-xxxxxxxx)
       GOOGLE_ADS_PUBLISHER_ID: ${GOOGLE_ADS_PUBLISHER_ID:-}

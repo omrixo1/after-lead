@@ -36,7 +36,7 @@ export class TenantContextService {
 
     const key = `${user.sub}:${tenantId}`
     const hit = this.cache.get(key)
-    if (hit && Date.now() - hit.at < 5_000) {
+    if (hit && Date.now() - hit.at < 30_000) {
       return { tenantId: hit.tenantId, role: hit.role }
     }
 

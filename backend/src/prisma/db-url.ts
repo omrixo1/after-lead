@@ -179,6 +179,20 @@ export function readConnectionLimit(url: string | undefined): number | null {
   }
 }
 
+/** Prisma HTTP pool after `ensurePoolParams` (prod transaction pooler floor 20, cap 30). */
+export function readEffectiveRuntimeConnectionLimit(url: string | undefined): number | null {
+  const existing = readConnectionLimit(url)
+  if (!url) return existing
+  const info = describeDatabaseMode(url)
+  if (info.mode === 'local') return existing
+  const prod = (process.env.NODE_ENV || '').toLowerCase() === 'production'
+  const floor = prod ? 20 : 10
+  if (info.mode === 'supabase_transaction' || info.pgbouncer) {
+    return Math.min(30, Math.max(existing ?? floor, floor))
+  }
+  return existing
+}
+
 const DB_UNAVAILABLE_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024'])
 const DB_UNAVAILABLE_MESSAGE =
   /Can't reach database server|Server has closed the connection|Timed out fetching a new connection|Connection (terminated|reset|refused)|socket timeout|ECONNRESET|ECONNREFUSED|ETIMEDOUT/i

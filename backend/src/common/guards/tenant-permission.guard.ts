@@ -82,7 +82,12 @@ export class TenantPermissionGuard implements CanActivate {
     }
     const cacheKey = `${user.sub}:${membership.tenantId}:${membership.role}`
     let effective = this.permCache.get(cacheKey)
-    if (!effective || Date.now() - effective.at >= TenantPermissionGuard.PERM_TTL_MS) {
+    if (user.teamPermissions) {
+      const keys = new Set(user.teamPermissions)
+      keys.add('home.view')
+      effective = { at: Date.now(), keys }
+      this.permCache.set(cacheKey, effective)
+    } else if (!effective || Date.now() - effective.at >= TenantPermissionGuard.PERM_TTL_MS) {
       const rows = await this.prisma.workTeamMember.findMany({
         where: { userId: user.sub, team: { tenantId: membership.tenantId } },
         select: { team: { select: { permissions: true } } },

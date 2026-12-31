@@ -1,13 +1,9 @@
 name: Deploy AfterLead to Production
 
-# Deploy only after Verify succeeds on the same commit.
-# workflow_run is the preferred gate. push is the fallback: GitHub did not
-# start this workflow after Verify #304 succeeded on main.
-# workflow_dispatch still requires a green Verify run for that SHA.
-# Deploy the verified SHA itself (detached), even if main has moved on,
-# as long as that SHA is a descendant of the commit currently in prod.
-# Skip when prod already runs that commit or a newer one. Concurrency
-# queues deploys in order (cancel-in-progress stays false).
+# Verify → build 4 images on GitHub Actions → push GHCR → SSH pull/recreate.
+# The production CPU never runs `docker compose build`.
+# 08:00–19:00 Africa/Tunis: images still build, SSH deploy waits until 19:00
+# unless workflow_dispatch « deploy now » is checked.
 on:
   push:
     branches: [main]
@@ -15,37 +11,56 @@ on:
     workflows: ['Verify (builds + tests)']
     types: [completed]
   workflow_dispatch:
+    inputs:
+      deploy_now:
+        description: 'Deploy now (hotfix — skip the 08:00–19:00 Tunis queue)'
+        type: boolean
+        default: false
+  schedule:
+    # 19:00 Africa/Tunis (UTC+1, no DST)
+    - cron: '0 18 * * *'
 
 concurrency:
   group: afterlead-prod-deploy
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  prepare:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_branch == 'main' &&
        github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 100
     permissions:
       contents: read
       actions: read
-
+    outputs:
+      sha: ${{ steps.rev.outputs.sha }}
+      should_deploy: ${{ steps.window.outputs.should_deploy }}
+      queued: ${{ steps.window.outputs.queued }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 1
+
       - name: Resolve verified commit
         id: rev
         run: |
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             echo "sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           else
             echo "sha=${{ github.sha }}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Wait for successful Verify on this commit
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.event_name == 'schedule'
         uses: actions/github-script@v7
         with:
           script: |
@@ -59,9 +74,7 @@ jobs:
                 head_sha: sha,
                 per_page: 10,
               })
-              const matching = runs.data.workflow_runs.filter(
-                (r) => r.head_sha === sha && r.event === 'push',
-              )
+              const matching = runs.data.workflow_runs.filter((r) => r.head_sha === sha)
               if (matching.some((r) => r.status === 'completed' && r.conclusion === 'success')) {
                 core.info(`Verify succeeded for ${sha}`)
                 return
@@ -100,23 +113,168 @@ jobs:
               core.setFailed(`Verify has not succeeded for ${sha}`)
             }
 
-      - name: Deploy to Contabo via SSH
+      - name: Deploy window (Africa/Tunis)
+        id: window
+        run: |
+          HOUR=$(TZ=Africa/Tunis date +%H)
+          DOW=$(TZ=Africa/Tunis date +%u)
+          echo "Tunis hour=$HOUR weekday=$DOW event=${{ github.event_name }}"
+          DEPLOY_NOW=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.deploy_now }}" = "true" ]; then
+            DEPLOY_NOW=true
+          fi
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "$DEPLOY_NOW" = "true" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "queued=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$HOUR" -ge 8 ] && [ "$HOUR" -lt 19 ]; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "queued=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Déploiement prévu à 19:00"
+              echo ""
+              echo "- Commit: \`${{ steps.rev.outputs.sha }}\`"
+              echo "- Fenêtre: 08:00–19:00 Africa/Tunis — le SSH deploy attend 19:00."
+              echo "- Les images GHCR sont construites maintenant."
+              echo "- Hotfix: Actions → Deploy AfterLead to Production → Run workflow → cocher **deploy now**."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          echo "queued=false" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: backend
+            image: after-lead-backend
+            context: .
+            file: backend/Dockerfile
+          - name: frontend
+            image: after-lead-frontend
+            context: .
+            file: merchant-app/Dockerfile
+          - name: admin
+            image: after-lead-admin
+            context: .
+            file: admin-dashboard/Dockerfile
+          - name: landing
+            image: after-lead-landing
+            context: ./landing-page
+            file: landing-page/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Resolve Turnstile site key
+        id: turnstile
+        if: matrix.name == 'frontend' || matrix.name == 'admin'
+        env:
+          FROM_SECRET: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
+          FROM_VAR: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
+        run: |
+          KEY="${FROM_SECRET:-${FROM_VAR:-}}"
+          if [ -n "$KEY" ]; then
+            echo "::add-mask::$KEY"
+            echo "key=$KEY" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "VITE_TURNSTILE_SITE_KEY missing in GitHub secrets/vars — reading host .env (value masked)"
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          KEY=$(ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
+            "${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}" \
+            "grep -E '^VITE_TURNSTILE_SITE_KEY=' /var/www/after-lead/.env | head -1 | cut -d= -f2- | tr -d '\"' | tr -d \"'\"")
+          rm -f ~/.ssh/deploy_key
+          if [ -z "$KEY" ]; then
+            echo "VITE_TURNSTILE_SITE_KEY is required to build frontend/admin images" >&2
+            exit 1
+          fi
+          echo "::add-mask::$KEY"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ghcr.io/omrixo1/${{ matrix.image }}:${{ needs.prepare.outputs.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          build-args: |
+            VITE_API_URL=https://api.afterlead.io
+            VITE_TURNSTILE_SITE_KEY=${{ steps.turnstile.outputs.key }}
+            VITE_LANDING_URL=https://afterlead.io
+            VITE_ADMIN_PUBLIC_URL=https://admin.afterlead.io
+            VITE_API_FETCH_PREFIX=
+            NEXT_PUBLIC_SITE_URL=https://afterlead.io
+            NEXT_PUBLIC_APP_URL=https://app.afterlead.io
+
+  queued:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.queued == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Queued until 19:00 Tunis
+        run: |
+          {
+            echo "## Déploiement prévu à 19:00"
+            echo ""
+            echo "- Commit: \`${{ needs.prepare.outputs.sha }}\`"
+            echo "- Images GHCR: \`ghcr.io/omrixo1/after-lead-*:${{ needs.prepare.outputs.sha }}\`"
+            echo "- SSH deploy runs at 19:00 Africa/Tunis (scheduled workflow)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Deploy to Contabo via SSH (pull only)
         id: deploy
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          VERIFIED_SHA: ${{ needs.prepare.outputs.sha }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           timeout: 600s
-          command_timeout: 40m
+          command_timeout: 25m
+          envs: GHCR_TOKEN,GHCR_USER,VERIFIED_SHA
           script: |
             set -euo pipefail
 
-            # Abort backup/migrate if server .env does not point at this Supabase project.
             export EXPECTED_SUPABASE_REF=sogddoqrarcddzvrmtav
-            VERIFIED_SHA='${{ steps.rev.outputs.sha }}'
+            VERIFIED_SHA="${VERIFIED_SHA:?}"
 
             cd /var/www/after-lead
+            export AFTERLEAD_IMAGE_TAG="$VERIFIED_SHA"
             COMPOSE=(docker compose -f docker-compose.prod.yml)
             SERVICES=(after-lead-backend after-lead-frontend after-lead-admin after-lead-landing)
             HEALTH_URLS=(
@@ -127,7 +285,6 @@ jobs:
             )
 
             container_name() {
-              # Compose project "after-lead" → after-lead-<service>
               echo "after-lead-${1}"
             }
 
@@ -140,34 +297,10 @@ jobs:
               fi
             }
 
-            # Compose `images -q` may return bare hex; inspect `.Image` is sha256:…
             normalize_image_id() {
               printf '%s' "${1:-}" | sed 's/^sha256://'
             }
 
-            # Built image ref for a service (`docker compose config --images`).
-            # Never use `compose images -q`: that is the RUNNING container image.
-            compose_image_ref() {
-              local svc="$1" images=""
-              images="$("${COMPOSE[@]}" config --images 2>/dev/null || true)"
-              printf '%s\n' "$images" | grep -F -- "$svc" | head -1 || true
-            }
-
-            built_image_id() {
-              local svc="$1" ref cand id=""
-              ref="$(compose_image_ref "$svc")"
-              for cand in "$ref" "${ref:+$ref:latest}" "after-lead-${svc}" "after-lead-${svc}:latest"; do
-                [ -n "${cand:-}" ] || continue
-                id="$(docker image inspect -f '{{.Id}}' "$cand" 2>/dev/null || true)"
-                if [ -n "${id:-}" ]; then
-                  printf '%s' "$id"
-                  return 0
-                fi
-              done
-            }
-
-            # Recreate from an explicit image id. Do not retag compose :latest —
-            # that would hide a newer build behind the previous image.
             recreate_from_image_id() {
               local svc="$1" image_id="$2" override
               override="$(mktemp)"
@@ -182,7 +315,6 @@ jobs:
               printf '%s' "${c:-}"
             }
 
-            # Logs of the *new* failing backend, before any rollback recreate.
             dump_backend_failure() {
               local c
               c="$(backend_container_id)"
@@ -196,7 +328,7 @@ jobs:
               fi
             }
 
-            echo "=== AfterLead Deploy Started ==="
+            echo "=== AfterLead Deploy Started (GHCR pull, no build) ==="
             PREV_SHA="$(git rev-parse HEAD)"
             DEPLOYED_SHA_FILE="/var/www/after-lead/DEPLOYED_SHA"
             echo "=== Checking out verified commit ==="
@@ -235,7 +367,6 @@ jobs:
             fi
             SHORT_SHA="$(git rev-parse --short HEAD)"
             echo "prev=$PROD_SHA → new=$SHA"
-            # Bind-mount source must be a file before compose recreates the API.
             if [ ! -f "$DEPLOYED_SHA_FILE" ]; then
               printf '%s\n' "$PROD_SHA" > "$DEPLOYED_SHA_FILE"
             fi
@@ -264,10 +395,6 @@ jobs:
             fi
 
             echo "=== Prisma migrate deploy (before any restart) ==="
-            # Mount backend/ — Prisma lit .env (pas docker --env-file → P1013).
-            # No-op si rien de pending (ex. 20261101140000 déjà appliquée).
-            # Retryable: EMAXCONNSESSION (pooler full) + npm network flakes (ECONNRESET…).
-            # Autre échec / retries épuisés : abort ICI — services courants restent up.
             migrate_ok=0
             migrate_max_attempts=4
             migrate_attempt=1
@@ -319,43 +446,33 @@ jobs:
               fi
             done
 
-            echo "=== Building images (app stays up) ==="
-            "${COMPOSE[@]}" build "${SERVICES[@]}"
-
-            echo "=== Compose image refs ==="
-            docker compose version || true
-            "${COMPOSE[@]}" config --images || true
-
-            for svc in "${SERVICES[@]}"; do
-              new_id="$(built_image_id "$svc")"
-              echo "Built $svc ref=$(compose_image_ref "$svc") id=${new_id:-missing}"
-              if [ -n "${new_id:-}" ]; then
-                docker tag "$new_id" "afterlead/${svc}:${SHA}"
-                docker tag "$new_id" "afterlead/${svc}:current"
-              fi
-            done
+            echo "=== GHCR login + pull (prod CPU never builds) ==="
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            "${COMPOSE[@]}" pull "${SERVICES[@]}"
 
             RESTARTED=()
-            echo "=== Restarting changed after-lead-* services only ==="
+            echo "=== Recreate after-lead-* from pulled images ==="
             for svc in "${SERVICES[@]}"; do
-              new_id="$(normalize_image_id "$(built_image_id "$svc")")"
+              new_id="$(normalize_image_id "$(docker image inspect -f '{{.Id}}' "ghcr.io/omrixo1/${svc}:${SHA}" 2>/dev/null || true)")"
               old_id="$(normalize_image_id "${OLD_IMG[$svc]:-}")"
               if [ -z "${new_id:-}" ]; then
-                echo "ERREUR : no built image for $svc (ref=$(compose_image_ref "$svc"))" >&2
+                echo "ERREUR : pulled image missing for $svc (ghcr.io/omrixo1/${svc}:${SHA})" >&2
                 exit 1
               fi
+              docker tag "ghcr.io/omrixo1/${svc}:${SHA}" "afterlead/${svc}:${SHA}" || true
+              docker tag "ghcr.io/omrixo1/${svc}:${SHA}" "afterlead/${svc}:current" || true
               if [ -n "$old_id" ] && [ "$old_id" = "$new_id" ]; then
                 echo "Unchanged $svc (id=${new_id:0:12}…)"
                 continue
               fi
               echo "Restart $svc (old=${old_id:0:12}… new=${new_id:0:12}…)"
-              "${COMPOSE[@]}" up -d --no-deps --force-recreate "$svc"
+              "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate "$svc"
               RESTARTED+=("$svc")
             done
 
             if [ ${#RESTARTED[@]} -eq 0 ]; then
               echo "No image delta — recreate backend to apply pulled entrypoint/env"
-              "${COMPOSE[@]}" up -d --no-deps --force-recreate after-lead-backend
+              "${COMPOSE[@]}" up -d --no-deps --no-build --force-recreate after-lead-backend
               RESTARTED+=(after-lead-backend)
             fi
 
@@ -375,7 +492,7 @@ jobs:
             }
 
             rollback() {
-              echo "=== ROLLBACK → previous image id (compose :latest left intact) ===" >&2
+              echo "=== ROLLBACK → previous image id ===" >&2
               for svc in "${SERVICES[@]}"; do
                 if ! docker image inspect "afterlead/${svc}:previous" >/dev/null 2>&1; then
                   echo "No previous image for $svc — skip" >&2
@@ -393,7 +510,6 @@ jobs:
             for entry in "${HEALTH_URLS[@]}"; do
               name="${entry%%|*}"
               url="${entry#*|}"
-              # Ne checker que les services (re)démarrés + toujours le backend
               skip=1
               for r in "${RESTARTED[@]+"${RESTARTED[@]}"}"; do
                 [ "$r" = "$name" ] && skip=0
@@ -416,6 +532,8 @@ jobs:
               fi
             done
 
+            docker logout ghcr.io >/dev/null 2>&1 || true
+
             if [ "$health_failed" -ne 0 ]; then
               rollback
               {
@@ -435,6 +553,7 @@ jobs:
               echo ""
               echo "- **Commit:** \`$SHORT_SHA\` (\`$SHA\`)"
               echo "- **Previous:** \`${PROD_SHA:0:7}\`"
+              echo "- **Images:** GHCR pull (no build on prod)"
               echo "- **Backup:** $([ "$backup_ok" -eq 1 ] && echo OK || echo failed-but-allowed)"
               echo "- **Migrate deploy:** $([ "${migrate_ok:-0}" -eq 1 ] && echo OK || echo n/a)"
               echo "- **New migrations in commit:** $([ "$has_new_migrations" -eq 1 ] && echo yes || echo no)"
@@ -444,7 +563,6 @@ jobs:
               echo "- **Result:** success"
             } | tee /tmp/afterlead-deploy-summary.md
 
-            # Marqueurs pour le Job summary GitHub (extrait du log SSH).
             echo "GITHUB_SUMMARY_BEGIN"
             cat /tmp/afterlead-deploy-summary.md
             echo "GITHUB_SUMMARY_END"
@@ -460,7 +578,7 @@ jobs:
             echo "## AfterLead production deploy"
             echo ""
             echo "- **Event:** \`${{ github.event_name }}\`"
-            echo "- **Commit:** [\`${{ github.sha }}\`](${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }})"
+            echo "- **Commit:** \`${{ needs.prepare.outputs.sha }}\`"
             echo "- **Actor:** ${{ github.actor }}"
             echo "- **Job result:** \`${{ job.status }}\`"
             echo ""
