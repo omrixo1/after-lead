@@ -155,3 +155,47 @@ export function isStatusDueNow(
   }
   return false
 }
+
+/**
+ * Still in the confirmation call stage: an agent may open and edit the order
+ * from search even when the callback / retry is in the future.
+ * « Due now » only decides what the queue serves automatically.
+ */
+export function isStillInConfirmationStage(order: { status: string }): boolean {
+  return (
+    order.status === OrderStatus.PENDING ||
+    order.status === 'PENDING' ||
+    order.status === OrderStatus.POSTPONED ||
+    order.status === 'POSTPONED' ||
+    order.status === OrderStatus.UNREACHABLE ||
+    order.status === 'UNREACHABLE'
+  )
+}
+
+/** Confirmed order still held for a « rappel avant envoi » call. */
+export function isRecallBeforeShipHeld(order: {
+  status: string
+  deliveryNotBefore?: Date | null
+  scheduleReleasedAt?: Date | null
+  recallBeforeShip?: boolean
+}): boolean {
+  return (
+    (order.status === OrderStatus.CONFIRMED || order.status === 'CONFIRMED') &&
+    order.deliveryNotBefore != null &&
+    order.scheduleReleasedAt == null &&
+    order.recallBeforeShip === true
+  )
+}
+
+/**
+ * Keep a live call-screen lock: confirmation-stage orders (any callback time)
+ * and recall-before-ship cards the agent is already handling.
+ */
+export function isCallScreenLockKeepable(order: {
+  status: string
+  deliveryNotBefore?: Date | null
+  scheduleReleasedAt?: Date | null
+  recallBeforeShip?: boolean
+}): boolean {
+  return isStillInConfirmationStage(order) || isRecallBeforeShipHeld(order)
+}

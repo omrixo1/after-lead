@@ -92,7 +92,8 @@ import {
   claimableBaseWhere,
   claimableOrderWhere,
   claimableStatusDueWhere,
-  isStatusDueNow,
+  isCallScreenLockKeepable,
+  isStillInConfirmationStage,
   scheduledLaterWhere,
 } from './confirmation-claimable'
 import { ConfirmationClaimService } from './confirmation-claim.service'
@@ -286,7 +287,7 @@ export class ConfirmationService {
     let currentLock = lockRow
     if (currentLock) {
       const order = currentLock.order
-      if (!order || !this.isStillQueueEligible(order)) {
+      if (!order || !this.isCallScreenLockKeepable(order)) {
         await this.prisma.confirmationLock.deleteMany({
           where: { orderId: currentLock.orderId, tenantId: currentLock.tenantId },
         })
@@ -992,6 +993,7 @@ export class ConfirmationService {
         customerPhone: true,
         status: true,
         callbackAt: true,
+        unreachableAt: true,
         needsReviewAt: true,
         deliveryNotBefore: true,
         scheduleReleasedAt: true,
@@ -1000,11 +1002,8 @@ export class ConfirmationService {
     })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     const lockedByOther = Boolean(held && held.expiresAt > now && held.agentUserId !== agentUserId)
-    const eligible = this.isStillQueueEligible(order)
-    const readOnly = lockedByOther || !eligible
-    const cardP = this.orderCard(tenantId, order.id, agentUserId, settings, {
-      allowAnyStatus: readOnly,
-    })
+    const workable = isStillInConfirmationStage(order)
+    const readOnly = lockedByOther || !workable
     const heldByP =
       lockedByOther && held
         ? this.prisma.user.findUnique({
@@ -1014,6 +1013,9 @@ export class ConfirmationService {
         : Promise.resolve(null)
 
     if (readOnly) {
+      const cardP = this.orderCard(tenantId, order.id, agentUserId, settings, {
+        allowAnyStatus: true,
+      })
       // A later read-only hit must not leave the previous inbound order locked.
       if (parkedLock && current && current.orderId !== parkedLock.orderId && current.orderId !== order.id) {
         await this.prisma.confirmationLock.deleteMany({
@@ -1034,11 +1036,12 @@ export class ConfirmationService {
       }
     }
     if (current?.orderId === order.id) {
-      const card = await cardP
+      await this.prepareSearchedOrderForCall(tenantId, agentUserId, order)
+      const card = await this.orderCard(tenantId, order.id, agentUserId, settings)
       const elapsedMs = this.logSearchOpenBudget('open', t0)
       return { order: card.order, readOnly: false as const, heldBy: null, parked: Boolean(parkedLock), elapsedMs }
     }
-    const claimP = this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       if (parkedLock) {
         // Already on an inbound call: keep the queued order parked, drop the previous inbound lock.
         if (current && current.orderId !== parkedLock.orderId) {
@@ -1092,9 +1095,46 @@ export class ConfirmationService {
         throw new ConflictException(takenByMessage(await readLockHolder(tx, order.id)))
       }
     })
-    const [card] = await Promise.all([cardP, claimP])
+    await this.prepareSearchedOrderForCall(tenantId, agentUserId, order)
+    const card = await this.orderCard(tenantId, order.id, agentUserId, settings)
     const elapsedMs = this.logSearchOpenBudget('open', t0)
     return { order: card.order, readOnly: false as const, heldBy: null, parked: Boolean(parkedLock || current), elapsedMs }
+  }
+
+  /**
+   * While the agent handles a searched confirmation-stage order, drop the future
+   * callback / retry. UNREACHABLE is reopened to PENDING so any outcome can apply.
+   */
+  private async prepareSearchedOrderForCall(
+    tenantId: string,
+    agentUserId: string,
+    order: {
+      id: string
+      status: OrderStatus
+      callbackAt: Date | null
+      unreachableAt: Date | null
+    },
+  ) {
+    if (order.status === OrderStatus.UNREACHABLE) {
+      await this.transitions.transition(order.id, OrderStatus.PENDING, {
+        tenantId,
+        actorUserId: agentUserId,
+        reason: storedReason('callOutcome', { outcome: 'reopen' }).reason,
+        source: 'queue',
+        orderPatch: { callbackAt: null, unreachableAt: null },
+      })
+      return
+    }
+    if (order.callbackAt) {
+      await this.prisma.order.updateMany({
+        where: {
+          id: order.id,
+          tenantId,
+          status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+        },
+        data: { callbackAt: null },
+      })
+    }
   }
 
   /** Leave the inbound call and give the agent back the queued order that was parked. */
@@ -1961,13 +2001,27 @@ export class ConfirmationService {
     }> = []
 
     for (const orderId of targetIds) {
-      const order =
+      let order =
         orderId === lock.orderId && lock.order?.tenantId === args.tenantId
           ? lock.order
           : await this.prisma.order.findFirst({
               where: { id: orderId, tenantId: args.tenantId },
             })
       if (!order) continue
+
+      if (order.status === OrderStatus.UNREACHABLE) {
+        await this.transitions.transition(order.id, OrderStatus.PENDING, {
+          tenantId: args.tenantId,
+          actorUserId: args.agentUserId,
+          reason: storedReason('callOutcome', { outcome: 'reopen' }).reason,
+          source: 'queue',
+          orderPatch: { callbackAt: null, unreachableAt: null },
+        })
+        order = await this.prisma.order.findFirst({
+          where: { id: orderId, tenantId: args.tenantId },
+        })
+        if (!order) continue
+      }
 
       if (
         order.status !== OrderStatus.PENDING &&
@@ -4460,7 +4514,7 @@ export class ConfirmationService {
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     // Garde-fou : ne jamais servir une carte hors file (ex. SHIPPED sous lock zombie).
     // Search may open a delivered / cancelled order read-only: do not drop someone else's lock.
-    if (!opts?.allowAnyStatus && !this.isStillQueueEligible(order)) {
+    if (!opts?.allowAnyStatus && !this.isCallScreenLockKeepable(order)) {
       await this.prisma.confirmationLock.deleteMany({ where: { orderId, tenantId } })
       throw new BadRequestException(
         apiMessage('confirmation.alreadyStatusLeftQueue', { orderStatus: order.status }),
@@ -5202,21 +5256,21 @@ export class ConfirmationService {
     await this.claim.releaseExpired()
   }
 
-  /** Même règle que eligibleWhere : PENDING/POSTPONED sans rappel futur, ou rappel dû. */
-  private isStillQueueEligible(order: {
+  /** Call-screen lock: confirmation stage (any callback time), or a held recall-before-ship. */
+  private isCallScreenLockKeepable(order: {
     status: OrderStatus
-    callbackAt: Date | null
+    callbackAt?: Date | null
     needsReviewAt?: Date | null
     deliveryNotBefore?: Date | null
     scheduleReleasedAt?: Date | null
     recallBeforeShip?: boolean
   }): boolean {
-    return isStatusDueNow(order)
+    return isCallScreenLockKeepable(order)
   }
 
   /**
-   * Si la commande sous lock n’est plus confirmable (SHIPPED, CONFIRMED, …),
-   * drop le lock et notifie la file. Retourne true si droppé.
+   * Drop the lock only when the order has left the confirmation stage
+   * (CONFIRMED / CANCELLED / SHIPPED…), not because a callback is still in the future.
    */
   private async dropLockIfOrderNotEligible(lock: {
     orderId: string
@@ -5226,7 +5280,7 @@ export class ConfirmationService {
       where: { id: lock.orderId, tenantId: lock.tenantId },
       select: { status: true, callbackAt: true, needsReviewAt: true, ...RECALL_TASK_SELECT },
     })
-    if (order && this.isStillQueueEligible(order)) return false
+    if (order && this.isCallScreenLockKeepable(order)) return false
 
     // PK = orderId (pas de champ id)
     await this.prisma.confirmationLock.deleteMany({ where: { orderId: lock.orderId } })

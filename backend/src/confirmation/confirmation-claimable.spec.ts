@@ -1,6 +1,11 @@
 import { OrderStatus } from '@prisma/client'
 
-import { isStatusDueNow, scheduledLaterWhere } from './confirmation-claimable'
+import {
+  isCallScreenLockKeepable,
+  isStatusDueNow,
+  isStillInConfirmationStage,
+  scheduledLaterWhere,
+} from './confirmation-claimable'
 
 describe('confirmation-claimable', () => {
   const now = new Date('2026-06-15T12:00:00.000Z')
@@ -44,6 +49,31 @@ describe('confirmation-claimable', () => {
         now,
       ),
     ).toBe(false)
+  })
+
+  it('confirmation stage ignores a future callback', () => {
+    expect(isStillInConfirmationStage({ status: OrderStatus.POSTPONED })).toBe(true)
+    expect(isStillInConfirmationStage({ status: OrderStatus.PENDING })).toBe(true)
+    expect(isStillInConfirmationStage({ status: OrderStatus.UNREACHABLE })).toBe(true)
+    expect(isStillInConfirmationStage({ status: OrderStatus.CONFIRMED })).toBe(false)
+    expect(isStillInConfirmationStage({ status: OrderStatus.CANCELLED })).toBe(false)
+  })
+
+  it('call-screen lock stays on a future callback and on a held recall-before-ship', () => {
+    expect(
+      isCallScreenLockKeepable({
+        status: OrderStatus.POSTPONED,
+      }),
+    ).toBe(true)
+    expect(
+      isCallScreenLockKeepable({
+        status: OrderStatus.CONFIRMED,
+        deliveryNotBefore: new Date('2026-06-20T12:00:00.000Z'),
+        scheduleReleasedAt: null,
+        recallBeforeShip: true,
+      }),
+    ).toBe(true)
+    expect(isCallScreenLockKeepable({ status: OrderStatus.CONFIRMED })).toBe(false)
   })
 
   it('scheduledLaterWhere requires future callbackAt', () => {
