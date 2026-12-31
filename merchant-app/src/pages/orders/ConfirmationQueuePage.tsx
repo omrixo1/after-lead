@@ -2288,7 +2288,12 @@ export function ConfirmationQueuePage() {
           )
           const name = lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown')
           showLockTaken(name)
-          toast.error(outcomeFailureText(err))
+          const msg = outcomeFailureText(err)
+          toast.error(
+            outcome === 'cancelled'
+              ? t('confirmationQueue.cancelRejected', { reason: msg })
+              : t('confirmationQueue.outcomeRejected', { reason: msg }),
+          )
           setOrder(null)
           void loadNext()
         } else {
