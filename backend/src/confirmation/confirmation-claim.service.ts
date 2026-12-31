@@ -193,12 +193,10 @@ export class ConfirmationClaimService {
     const whereLock: Prisma.ConfirmationLockWhereInput = {
       tenantId: args.tenantId,
       agentUserId: args.agentUserId,
-      ...(args.sessionId ? { sessionId: args.sessionId } : {}),
     }
     const wherePhone: Prisma.ConfirmationPhoneLockWhereInput = {
       tenantId: args.tenantId,
       agentUserId: args.agentUserId,
-      ...(args.sessionId ? { sessionId: args.sessionId } : {}),
     }
     await this.prisma.$transaction([
       this.prisma.confirmationLock.deleteMany({ where: whereLock }),
@@ -215,16 +213,32 @@ export class ConfirmationClaimService {
    * ConfirmationLock_agent_current_uidx / _prefetch_uidx. Multi-tab must
    * share the same locks (adopt sessionId), never create a second CURRENT.
    */
-  private async adoptAgentLocks(agentUserId: string, sessionId: string) {
-    const now = new Date()
-    await this.prisma.confirmationLock.updateMany({
-      where: { agentUserId, expiresAt: { gt: now }, NOT: { sessionId } },
-      data: { sessionId },
-    })
-    await this.prisma.confirmationPhoneLock.updateMany({
-      where: { agentUserId, expiresAt: { gt: now }, NOT: { sessionId } },
-      data: { sessionId },
-    })
+  async adoptAgentLocks(agentUserId: string, sessionId: string, tenantId?: string) {
+    if (tenantId) {
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "ConfirmationLock" SET "sessionId" = $3 WHERE "agentUserId" = $1 AND "tenantId" = $2 AND "expiresAt" > NOW()`,
+        agentUserId,
+        tenantId,
+        sessionId,
+      )
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "ConfirmationPhoneLock" SET "sessionId" = $3 WHERE "agentUserId" = $1 AND "tenantId" = $2 AND "expiresAt" > NOW()`,
+        agentUserId,
+        tenantId,
+        sessionId,
+      )
+      return
+    }
+    await this.prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationLock" SET "sessionId" = $2 WHERE "agentUserId" = $1 AND "expiresAt" > NOW()`,
+      agentUserId,
+      sessionId,
+    )
+    await this.prisma.$executeRawUnsafe(
+      `UPDATE "ConfirmationPhoneLock" SET "sessionId" = $2 WHERE "agentUserId" = $1 AND "expiresAt" > NOW()`,
+      agentUserId,
+      sessionId,
+    )
   }
 
   /** Lock one specific claimable order for this agent (Commandes « Appeler »). */
@@ -287,6 +301,7 @@ export class ConfirmationClaimService {
     }
 
     const phone = normalizeTnPhone(order.customerPhone)
+    await this.adoptAgentLocks(args.agentUserId, args.session.id, args.tenantId)
     const claimed = await this.prisma.$transaction(async (tx) => {
       if (phone) {
         const gotPhone = await atomicUpsertPhoneLock(tx, {
@@ -394,6 +409,7 @@ export class ConfirmationClaimService {
     siblingOrderIds?: string[]
   }> {
     if (args.sweepExpired === true) await this.releaseExpired()
+    await this.adoptAgentLocks(args.agentUserId, args.session.id, args.tenantId)
     // No session-level pg_advisory_lock: unsafe with Supabase transaction pooler.
     // Claim = one CTE on transaction pooler :6543 (no long-held session connection).
     let lastErr: unknown
@@ -418,7 +434,7 @@ export class ConfirmationClaimService {
           })
           if (existing) {
             if (existing.sessionId !== args.session.id) {
-              await this.adoptAgentLocks(args.agentUserId, args.session.id)
+              await this.adoptAgentLocks(args.agentUserId, args.session.id, args.tenantId)
             }
             return {
               currentOrderId: existing.orderId,

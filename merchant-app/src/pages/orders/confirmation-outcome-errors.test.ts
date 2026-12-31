@@ -36,6 +36,14 @@ describe('call-screen outcome failures', () => {
     expect(lockTakenNameFromError(err)).toBe('Tasnim')
   })
 
+  it('does not treat the agent’s own missing lock as a takeover', () => {
+    const err = new ApiError(409, 'Commande non verrouillée par vous', {
+      message: 'Commande non verrouillée par vous',
+      messageCode: 'confirmation.notLockedByYou',
+    })
+    expect(isLockConflictError(err)).toBe(false)
+  })
+
   it('reads the missing permission key from a 403', () => {
     const err = new ApiError(403, 'Vous n’avez pas la permission requise (confirmation.act).', {
       message: 'Vous n’avez pas la permission requise (confirmation.act).',

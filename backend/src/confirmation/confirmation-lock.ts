@@ -171,7 +171,8 @@ export function takenByMessage(row: LiveLockRow | null) {
 
 /**
  * Live CURRENT (or SIBLING) lock on THIS orderId owned by the caller.
- * Must run inside the same transaction as the write.
+ * Ownership is tenant + agent + live. A stale sessionId is adopted onto the
+ * current session in the same UPDATE. Must run inside the same transaction as the write.
  */
 export async function assertLiveCurrentLock(
   db: SqlClient,
@@ -183,22 +184,55 @@ export async function assertLiveCurrentLock(
     allowSibling?: boolean
   },
 ): Promise<LiveLockRow> {
-  const row = await selectLockForUpdate(db, args.orderId)
-  const kindOk =
-    row &&
-    (row.kind === ConfirmationLockKind.CURRENT ||
-      (args.allowSibling === true && row.kind === ConfirmationLockKind.SIBLING))
-  const owned =
-    row &&
-    row.tenantId === args.tenantId &&
-    row.agentUserId === args.agentUserId &&
-    row.live &&
-    kindOk &&
-    (!args.sessionId || row.sessionId === args.sessionId)
-  if (!owned) {
-    throw new ConflictException(takenByMessage(row?.live ? row : row))
+  const adopted = await db.$queryRawUnsafe<LiveLockRow[]>(
+    `
+    UPDATE "ConfirmationLock" cl
+    SET "sessionId" = COALESCE($4, cl."sessionId")
+    WHERE cl."orderId" = $1
+      AND cl."tenantId" = $2
+      AND cl."agentUserId" = $3
+      AND cl."expiresAt" > NOW()
+      AND (
+        cl.kind = 'CURRENT'::"ConfirmationLockKind"
+        OR ($5::boolean AND cl.kind = 'SIBLING'::"ConfirmationLockKind")
+      )
+    RETURNING cl."orderId", cl."tenantId", cl."agentUserId", cl."sessionId", cl.kind,
+              cl."expiresAt", cl."phoneNormalized",
+              TRUE AS live,
+              NULL::text AS "holderName",
+              NULL::text AS "holderEmail",
+              NOW() AS "dbNow"
+    `,
+    args.orderId,
+    args.tenantId,
+    args.agentUserId,
+    args.sessionId ?? null,
+    args.allowSibling === true,
+  )
+  if (adopted[0]) {
+    if (adopted[0].phoneNormalized && args.sessionId) {
+      await db.$executeRawUnsafe(
+        `
+        UPDATE "ConfirmationPhoneLock"
+        SET "sessionId" = $4
+        WHERE "tenantId" = $1
+          AND "agentUserId" = $2
+          AND "phoneNormalized" = $3
+          AND "expiresAt" > NOW()
+        `,
+        args.tenantId,
+        args.agentUserId,
+        adopted[0].phoneNormalized,
+        args.sessionId,
+      )
+    }
+    return adopted[0]
   }
-  return row
+  const row = await selectLockForUpdate(db, args.orderId)
+  if (row?.live && row.agentUserId !== args.agentUserId) {
+    throw new ConflictException(takenByMessage(row))
+  }
+  throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
 }
 
 export async function renewOrReacquireLock(

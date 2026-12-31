@@ -262,7 +262,6 @@ export class ConfirmationService {
       ? this.prisma.confirmationLock.findFirst({
           where: {
             agentUserId,
-            sessionId: session.id,
             kind: ConfirmationLockKind.CURRENT,
             expiresAt: { gt: new Date() },
           },
@@ -339,12 +338,14 @@ export class ConfirmationService {
     const existing = await this.activeSession(tenantId, agentUserId)
     if (existing) {
       if (existing.pausedAt) return this.resumeSession(tenantId, agentUserId)
+      await this.claim.adoptAgentLocks(agentUserId, existing.id, tenantId)
       await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
       return this.sessionState(tenantId, agentUserId)
     }
-    await this.prisma.confirmationSession.create({
+    const created = await this.prisma.confirmationSession.create({
       data: { tenantId, agentUserId },
     })
+    await this.claim.adoptAgentLocks(agentUserId, created.id, tenantId)
     await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
     return this.sessionState(tenantId, agentUserId)
   }
@@ -392,6 +393,7 @@ export class ConfirmationService {
         pausedMs: session.pausedMs + Math.max(0, add),
       },
     })
+    await this.claim.adoptAgentLocks(agentUserId, session.id, tenantId)
     await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
     return this.sessionState(tenantId, agentUserId)
   }
@@ -963,8 +965,9 @@ export class ConfirmationService {
     const t0 = Date.now()
     const now = new Date()
     const parkedOrderId = opts?.parkedOrderId?.trim() || ''
-    const [session, assignedOnly, settings, held, parkedLock, current] = await Promise.all([
-      this.requireActiveSession(tenantId, agentUserId),
+    const session = await this.requireActiveSession(tenantId, agentUserId)
+    await this.claim.adoptAgentLocks(agentUserId, session.id, tenantId)
+    const [assignedOnly, settings, held, parkedLock, current] = await Promise.all([
       this.confirmationAssignedOnly(tenantId, agentUserId, role),
       this.getSettingsCached(tenantId),
       this.prisma.confirmationLock.findUnique({ where: { orderId } }),
@@ -1774,18 +1777,31 @@ export class ConfirmationService {
     // Idempotency is enforced by unique(clientMutationId); skip a pre-read RTT on the hot path.
     // P2002 / 23505 below replays the durable attempt.
 
-    // CURRENT lock for this agent + session on the requested order (never "any CURRENT").
+    // CURRENT lock for this agent on the requested order. sessionId is adopted, not required.
     const requestedOrderId = args.orderIds?.[0]
-    const lock = await this.prisma.confirmationLock.findFirst({
+    let lock = await this.prisma.confirmationLock.findFirst({
       where: {
+        tenantId: args.tenantId,
         agentUserId: args.agentUserId,
-        sessionId: session.id,
         kind: ConfirmationLockKind.CURRENT,
-        expiresAt: { gt: new Date() },
         ...(requestedOrderId ? { orderId: requestedOrderId } : {}),
       },
       include: { order: true },
     })
+    if (lock) {
+      try {
+        await this.prisma.$transaction((tx) =>
+          assertLiveCurrentLock(tx, {
+            tenantId: args.tenantId,
+            agentUserId: args.agentUserId,
+            orderId: lock!.orderId,
+            sessionId: session.id,
+          }),
+        )
+      } catch {
+        lock = null
+      }
+    }
     if (!lock) {
       // Already processed (lock gone) — durable ack by mutation id or last attempt on order.
       if (mutationId) {
@@ -1823,32 +1839,13 @@ export class ConfirmationService {
           })
         }
       }
-      const otherSessionLock = await this.prisma.confirmationLock.findFirst({
-        where: {
-          tenantId: args.tenantId,
-          agentUserId: args.agentUserId,
-          kind: ConfirmationLockKind.CURRENT,
-          expiresAt: { gt: new Date() },
-          NOT: { sessionId: session.id },
-        },
-        select: { orderId: true },
-      })
-      if (otherSessionLock) {
-        throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
+      const stolen = requestedOrderId
+        ? await readLockHolder(this.prisma, requestedOrderId)
+        : null
+      if (stolen?.live && stolen.agentUserId !== args.agentUserId) {
+        throw new ConflictException(takenByMessage(stolen))
       }
-      const stolen = await this.prisma.confirmationLock.findFirst({
-        where: { orderId: args.orderIds?.[0] ?? undefined, expiresAt: { gt: new Date() } },
-        select: { agentUserId: true },
-      })
-      const name = stolen
-        ? await this.prisma.user
-            .findUnique({
-              where: { id: stolen.agentUserId },
-              select: { fullName: true, email: true },
-            })
-            .then((u) => u?.fullName?.trim() || u?.email || 'un autre agent')
-        : 'un autre agent'
-      throw new ConflictException(apiMessage('confirmation.orderTakenBy', { name }))
+      throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
     }
 
     const requestedIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
@@ -2612,7 +2609,7 @@ export class ConfirmationService {
     })
     const orderId = input.orderId?.trim() || current?.orderId
     if (!orderId) {
-      throw new ConflictException(apiMessage('confirmation.orderTakenByOther'))
+      throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
     }
     if (this.stores) {
       await this.stores.assertOrder(
@@ -2639,7 +2636,6 @@ export class ConfirmationService {
     const current = await this.prisma.confirmationLock.findFirst({
       where: {
         agentUserId,
-        sessionId: session.id,
         kind: ConfirmationLockKind.CURRENT,
       },
     })
@@ -2647,7 +2643,6 @@ export class ConfirmationService {
       await this.prisma.confirmationLock.deleteMany({
         where: {
           agentUserId,
-          sessionId: session.id,
           OR: [
             { kind: ConfirmationLockKind.CURRENT },
             {
@@ -2668,14 +2663,13 @@ export class ConfirmationService {
       await this.prisma.confirmationLock.deleteMany({
         where: {
           agentUserId,
-          sessionId: session.id,
           kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
         },
       })
     }
     // Drop PREFETCH too — otherwise skip→next can leave a stale N+1 while reclaiming.
     await this.prisma.confirmationLock.deleteMany({
-      where: { agentUserId, sessionId: session.id, kind: ConfirmationLockKind.PREFETCH },
+      where: { agentUserId, kind: ConfirmationLockKind.PREFETCH },
     })
     this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
     const skippedOrderId = current?.orderId
@@ -2761,7 +2755,7 @@ export class ConfirmationService {
       if (session && !session.pausedAt) {
         await tx.confirmationLock.deleteMany({
           where: {
-            OR: [{ orderId: attempt.orderId }, { agentUserId, sessionId: session.id }],
+            OR: [{ orderId: attempt.orderId }, { agentUserId }],
           },
         })
         const relocked = await atomicUpsertOrderLock(tx, {
@@ -4214,7 +4208,29 @@ export class ConfirmationService {
     args: { tenantId: string; agentUserId: string; outcome: string; orderIds?: string[] },
     err: unknown,
   ) {
-    const orderId = args.orderIds?.[0] ?? ''
+    this.logRejectedWrite(
+      {
+        tenantId: args.tenantId,
+        agentUserId: args.agentUserId,
+        route: 'outcome',
+        outcome: args.outcome,
+        orderId: args.orderIds?.[0] ?? '',
+      },
+      err,
+    )
+  }
+
+  logRejectedWrite(
+    args: {
+      tenantId: string
+      agentUserId: string
+      route: string
+      orderId?: string
+      outcome?: string
+    },
+    err: unknown,
+  ) {
+    const orderId = args.orderId ?? ''
     let code = 'n/a'
     let message = err instanceof Error ? err.message : String(err)
     if (err instanceof HttpException) {
@@ -4229,7 +4245,7 @@ export class ConfirmationService {
       }
     }
     this.logger.warn(
-      `outcome rejected order=${orderId} outcome=${args.outcome} agent=${args.agentUserId} tenant=${args.tenantId} code=${code} ${message}`,
+      `write rejected route=${args.route} order=${orderId} outcome=${args.outcome ?? ''} agent=${args.agentUserId} tenant=${args.tenantId} code=${code} ${message}`,
     )
   }
 
@@ -4244,21 +4260,25 @@ export class ConfirmationService {
       where: {
         tenantId,
         agentUserId,
-        sessionId: session.id,
         kind: ConfirmationLockKind.CURRENT,
-        expiresAt: { gt: new Date() },
       },
       include: { order: true },
     })
     if (!current?.order) throw new ConflictException(apiMessage('confirmation.notLockedByYou'))
+    await this.prisma.$transaction((tx) =>
+      assertLiveCurrentLock(tx, {
+        tenantId,
+        agentUserId,
+        orderId: current.orderId,
+        sessionId: session.id,
+      }),
+    )
     const siblingLock = await this.prisma.confirmationLock.findFirst({
       where: {
         tenantId,
         agentUserId,
-        sessionId: session.id,
         orderId: siblingOrderId,
         kind: ConfirmationLockKind.SIBLING,
-        expiresAt: { gt: new Date() },
       },
     })
     const sibling = await this.prisma.order.findFirst({
@@ -4308,9 +4328,7 @@ export class ConfirmationService {
       where: {
         tenantId,
         agentUserId,
-        sessionId: session.id,
         kind: ConfirmationLockKind.SIBLING,
-        expiresAt: { gt: new Date() },
       },
       select: { orderId: true },
     })

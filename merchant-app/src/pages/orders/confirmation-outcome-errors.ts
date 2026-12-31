@@ -10,7 +10,9 @@ export function isOrderChangedByOtherError(err: unknown): boolean {
 }
 
 export function isLockConflictError(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 409 && !isOrderChangedByOtherError(err)
+  if (!(err instanceof ApiError) || err.status !== 409 || isOrderChangedByOtherError(err)) return false
+  const body = err.body as { messageCode?: unknown } | null | undefined
+  return body?.messageCode === 'confirmation.orderTakenBy' || body?.messageCode === 'confirmation.orderTakenByOther'
 }
 
 export function lockTakenNameFromError(err: unknown): string | null {

@@ -1728,17 +1728,6 @@ export function ConfirmationQueuePage() {
       const missing = missingPermissionFromError(err)
       if (missing) return t('confirmationQueue.missingAccess', { key: missing })
       if (err instanceof ApiError && err.status >= 500) return t('confirmationQueue.outcomeRetry')
-      if (isLockConflictError(err)) {
-        return t('confirmationQueue.lockTaken.banner', {
-          name: lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown'),
-          time: new Date().toLocaleTimeString(locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-FR', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hour12: false,
-            timeZone: TUNIS_TIME_ZONE,
-          }),
-        })
-      }
       return apiMessageText(
         err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
         getAppLocale(),
@@ -2452,7 +2441,14 @@ export function ConfirmationQueuePage() {
     } catch (err) {
       if (patch.deliveryNote !== undefined) setDeliveryNote(prevDelivery)
       if (patch.internalNote !== undefined) setInternalNote(prevInternal)
-      toast.error(t('orderDrawer.notesSaveError'))
+      toast.error(
+        apiMessageText(
+          err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
+          getAppLocale(),
+          t,
+          err instanceof Error ? err.message : t('orderDrawer.notesSaveError'),
+        ),
+      )
       throw err
     }
   }
@@ -2521,7 +2517,12 @@ export function ConfirmationQueuePage() {
   }
 
   function lineErrorText(err: unknown) {
-    return err instanceof Error && err.message ? err.message : t('common.error')
+    return apiMessageText(
+      err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
+      getAppLocale(),
+      t,
+      err instanceof Error && err.message ? err.message : t('common.error'),
+    )
   }
 
   const addLineMutation = useMutation({
@@ -2590,9 +2591,8 @@ export function ConfirmationQueuePage() {
       // Roll back the optimistic pack; never call /next on a 409 lock miss (that would reclaim and enable a rewrite).
       if (orderRef.current?.id === v.orderId) setLocalOrder(v.prev)
       if (err instanceof ApiError && err.status === 409) {
-        if (!isOrderChangedByOtherError(err)) {
-          const body = err.body && typeof err.body === 'object' ? (err.body as { messageParams?: { name?: string } }) : null
-          showLockTaken(body?.messageParams?.name || t('confirmationQueue.lockTaken.unknown'))
+        if (isLockConflictError(err)) {
+          showLockTaken(lockTakenNameFromError(err) || t('confirmationQueue.lockTaken.unknown'))
           void loadNext()
         }
         return

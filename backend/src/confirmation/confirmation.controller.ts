@@ -415,12 +415,26 @@ export class ConfirmationController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const outcome = RECALL_OUTCOMES.find((o) => o === body.outcome)
     if (!outcome) throw new BadRequestException(apiMessage('confirmation.unknownOutcome'))
-    return this.confirmation.applyRecallOutcome(tenantId, req.user.sub, {
-      outcome,
-      date: typeof body.date === 'string' ? body.date : undefined,
-      reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined,
-      orderId: typeof body.orderId === 'string' ? body.orderId : undefined,
-    })
+    try {
+      return await this.confirmation.applyRecallOutcome(tenantId, req.user.sub, {
+        outcome,
+        date: typeof body.date === 'string' ? body.date : undefined,
+        reason: typeof body.reason === 'string' ? body.reason.slice(0, 500) : undefined,
+        orderId: typeof body.orderId === 'string' ? body.orderId : undefined,
+      })
+    } catch (err) {
+      this.confirmation.logRejectedWrite(
+        {
+          tenantId,
+          agentUserId: req.user.sub,
+          route: 'recall-outcome',
+          orderId: typeof body.orderId === 'string' ? body.orderId : undefined,
+          outcome: typeof body.outcome === 'string' ? body.outcome : undefined,
+        },
+        err,
+      )
+      throw err
+    }
   }
 
   /** Retired: agents must record an outcome. Old clients get 410. Internal skip() stays for recall-outcome. */
@@ -443,7 +457,15 @@ export class ConfirmationController {
   @Post('undo/:attemptId')
   async undo(@Req() req: AuthedRequest, @Param('attemptId') attemptId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.confirmation.undo(tenantId, req.user.sub, attemptId)
+    try {
+      return await this.confirmation.undo(tenantId, req.user.sub, attemptId)
+    } catch (err) {
+      this.confirmation.logRejectedWrite(
+        { tenantId, agentUserId: req.user.sub, route: 'undo', orderId: attemptId },
+        err,
+      )
+      throw err
+    }
   }
 
   /** Lecture OK pour agents (allowAgentFilters, slaHours…). */
@@ -617,7 +639,15 @@ export class ConfirmationController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
-    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never, req.user.membershipRole)
+    try {
+      return await this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never, req.user.membershipRole)
+    } catch (err) {
+      this.confirmation.logRejectedWrite(
+        { tenantId, agentUserId: req.user.sub, route: 'patch-order', orderId: id },
+        err,
+      )
+      throw err
+    }
   }
 
   @RequirePermission('settings.confirmation')
