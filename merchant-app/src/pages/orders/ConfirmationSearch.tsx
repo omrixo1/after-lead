@@ -104,9 +104,10 @@ export function ConfirmationSearch({
       return
     }
     let cancelled = false
+    const ac = new AbortController()
     setBusy(true)
     const id = window.setTimeout(() => {
-      void searchConfirmationOrders(token, query)
+      void searchConfirmationOrders(token, query, ac.signal)
         .then((res) => {
           if (!cancelled) {
             setHits(res.items)
@@ -122,6 +123,7 @@ export function ConfirmationSearch({
     }, 200)
     return () => {
       cancelled = true
+      ac.abort()
       window.clearTimeout(id)
     }
   }, [q, token])

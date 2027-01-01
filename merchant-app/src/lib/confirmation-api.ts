@@ -832,8 +832,8 @@ export type ConfirmationSearchHit = {
   history: { orders: number; delivered: number; refused: number }
 }
 
-export function searchConfirmationOrders(token: string, q: string) {
-  return apiFetch<{ items: ConfirmationSearchHit[] }>(`/confirmation/search?q=${encodeURIComponent(q)}`, { token })
+export function searchConfirmationOrders(token: string, q: string, signal?: AbortSignal) {
+  return apiFetch<{ items: ConfirmationSearchHit[] }>(`/confirmation/search?q=${encodeURIComponent(q)}`, { token, signal })
 }
 
 export function fetchConfirmationSearchCard(token: string, orderId: string) {

@@ -137,6 +137,7 @@ import {
   useConfirmationSse,
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
+import { backgroundRefreshKeepsOpenOrder, isStaleSearchResponse } from '@/pages/orders/confirmation-open-order'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
@@ -1134,6 +1135,9 @@ export function ConfirmationQueuePage() {
   /** Search open: address / products / picker stay on the call-screen skeleton until the card arrives. */
   const [searchCardPending, setSearchCardPending] = useState(false)
   const searchOpenSeq = useRef(0)
+  /** Searched order stays pinned until the agent returns to the queue or records an outcome. */
+  const searchPinnedIdRef = useRef<string | null>(null)
+  const [orderUpdatedNotice, setOrderUpdatedNotice] = useState(false)
   const inboundRef = useRef(inbound)
   inboundRef.current = inbound
   /** Server-reserved N+1 card — shown instantly on outcome click. */
@@ -1510,7 +1514,7 @@ export function ConfirmationQueuePage() {
   )
 
   const applyNextPayload = useCallback(
-    (res: ConfirmationNextResponse, opts?: { announce?: boolean; keepOrderIfMissing?: boolean }) => {
+    (res: ConfirmationNextResponse, opts?: { announce?: boolean; keepOrderIfMissing?: boolean; agentAction?: boolean }) => {
       setIdle(idleFrom(res))
       const blocked = rejectBlockRef.current
       // /next no longer carries the N+1 card (it is fetched on its own): keep the one we hold, unless it is now current.
@@ -1520,6 +1524,25 @@ export function ConfirmationQueuePage() {
         const keep = fromServer ?? held
         return keep && keep.id !== served && !blocked.has(keep.id) ? keep : null
       })
+      const open = orderRef.current
+      const pinned = Boolean(searchPinnedIdRef.current || inboundRef.current)
+      if (!opts?.agentAction && open && pinned) {
+        if (!res.empty && res.order?.id === open.id) {
+          const st = res.order.status
+          if (st !== 'PENDING' && st !== 'POSTPONED' && !res.order.recallTask) {
+            setOrderUpdatedNotice(true)
+            return
+          }
+          setOrder(res.order)
+          setLockTaken(null)
+          setOrderUpdatedNotice(false)
+          return
+        }
+        if (backgroundRefreshKeepsOpenOrder(open.id, res.empty ? null : res.order?.id)) {
+          setOrderUpdatedNotice(true)
+        }
+        return
+      }
       if (!res.empty && res.order) {
         if (blocked.has(res.order.id)) {
           // Keep current card when server tries to re-serve a rejected order.
@@ -1535,6 +1558,7 @@ export function ConfirmationQueuePage() {
         if (opts?.announce && !orderRef.current) announceArrival(res.order)
         else setOrder(res.order)
         setLockTaken(null)
+        setOrderUpdatedNotice(false)
       } else if (!opts?.keepOrderIfMissing) {
         setOrder(null)
         setLockTaken(null)
@@ -1544,13 +1568,15 @@ export function ConfirmationQueuePage() {
   )
 
   const loadNext = useCallback(
-    async (opts?: { announce?: boolean; refreshSession?: boolean }) => {
+    async (opts?: { announce?: boolean; refreshSession?: boolean; agentAction?: boolean }) => {
       if (!token) return
+      // Search pin: /next claims another order. Only an agent action may leave the searched card.
+      if (!opts?.agentAction && (searchPinnedIdRef.current || inboundRef.current)) return
       setClaimingNext(true)
       perfMark('next', 'start')
       try {
         const res = await fetchConfirmationNext(token)
-        applyNextPayload(res, { announce: opts?.announce })
+        applyNextPayload(res, { announce: opts?.announce, agentAction: opts?.agentAction })
         if (opts?.refreshSession !== false) {
           // Soft: don't block; session counters are bumped locally on outcome.
           void refreshSession()
@@ -1775,6 +1801,9 @@ export function ConfirmationQueuePage() {
           backoffMs = 1_000
           const current = res.current
           if (res.dropped || current?.status === 'lost' || current?.status === 'taken') {
+            // Pulse can lose a searched order before search/open locks it, or while it is read-only.
+            // Keep the card on screen; only an agent action may open another order.
+            if (searchPinnedIdRef.current || inboundRef.current) return
             showLockTaken(current?.takenByName || t('confirmationQueue.lockTaken.unknown'), current?.takenAt)
             void loadNext()
             return
@@ -2048,7 +2077,9 @@ export function ConfirmationQueuePage() {
       deliverySchedule?: DeliverySchedule
     },
   ) {
-    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    const displayed = orderRef.current
+    if (!token || !displayed || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    const order = displayed
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
     // Never confirm without gouvernorat + délégation + exact address (the card is already open on the missing field).
@@ -2250,11 +2281,13 @@ export function ConfirmationQueuePage() {
                 : outcomeSaveHint(outcome),
           )
         }
+        searchPinnedIdRef.current = null
+        setOrderUpdatedNotice(false)
         if (inboundRef.current?.parked) {
           // Outcome on an inbound call counts like a normal call, then the parked queue order comes back.
           const back = await returnFromConfirmationSearch(token)
           setInbound(null)
-          applyNextPayload(back)
+          applyNextPayload(back, { agentAction: true })
           void refillPrefetch()
         } else if (res.order) {
           if (rejectBlockRef.current.has(res.order.id)) {
@@ -2265,23 +2298,23 @@ export function ConfirmationQueuePage() {
             setOrder(null)
             setPrefetch(null)
             await releaseConfirmationLocks(token)
-            await loadNext({ refreshSession: false })
+            await loadNext({ refreshSession: false, agentAction: true })
           } else {
-            applyNextPayload(res)
+            applyNextPayload(res, { agentAction: true })
             void refillPrefetch()
           }
         } else if (!nextCard || sameCardPhone(nextCard, current)) {
-          await loadNext({ refreshSession: false })
+          await loadNext({ refreshSession: false, agentAction: true })
           if (sameCardPhone(orderRef.current, current)) {
             await releaseConfirmationLocks(token)
-            await loadNext({ refreshSession: false })
+            await loadNext({ refreshSession: false, agentAction: true })
           }
         } else {
           if (sameCardPhone(orderRef.current, current)) {
             setOrder(null)
             setPrefetch(null)
             await releaseConfirmationLocks(token)
-            await loadNext({ refreshSession: false })
+            await loadNext({ refreshSession: false, agentAction: true })
           } else {
             void refillPrefetch()
           }
@@ -2337,8 +2370,10 @@ export function ConfirmationQueuePage() {
               ? t('confirmationQueue.cancelRejected', { reason: msg })
               : t('confirmationQueue.outcomeRejected', { reason: msg }),
           )
+          searchPinnedIdRef.current = null
+          setOrderUpdatedNotice(false)
           setOrder(null)
-          void loadNext()
+          void loadNext({ agentAction: true })
         } else {
           const msg = outcomeFailureText(err)
           commitOutcomeQueue(
@@ -3118,6 +3153,8 @@ export function ConfirmationQueuePage() {
               const started = performance.now()
               const previous = inboundRef.current
               const parkedCard = previous ? previous.parkedCard : orderRef.current
+              searchPinnedIdRef.current = hit.id
+              setOrderUpdatedNotice(false)
               const cached = queryScope
                 ? queryClient.getQueryData<{ order: ConfirmationOrderCard }>(
                     queryKeys.confirmation.searchCard(queryScope, hit.id),
@@ -3152,15 +3189,15 @@ export function ConfirmationQueuePage() {
                   : fetchConfirmationSearchCard(token, hit.id)
               void cardP
                 .then((card) => {
-                  if (searchOpenSeq.current !== seq) return
+                  if (isStaleSearchResponse(seq, searchOpenSeq.current)) return
                   setOrder(card.order)
                   setSearchCardPending(false)
                   if (!cached?.order) logOpen()
                 })
                 .catch(() => undefined)
-              void openConfirmationSearchOrder(token, hit.id, previous?.parkedCard?.id)
+              void openConfirmationSearchOrder(token, hit.id, parkedCard?.id)
                 .then((opened) => {
-                  if (searchOpenSeq.current !== seq) return
+                  if (isStaleSearchResponse(seq, searchOpenSeq.current)) return
                   if (!opened.readOnly && !opened.parked) {
                     setInbound(null)
                     setOrder(opened.order)
@@ -3180,8 +3217,9 @@ export function ConfirmationQueuePage() {
                   setError(null)
                 })
                 .catch((err) => {
-                  if (searchOpenSeq.current !== seq) return
+                  if (isStaleSearchResponse(seq, searchOpenSeq.current)) return
                   setSearchCardPending(false)
+                  searchPinnedIdRef.current = previous ? parkedCard?.id ?? null : null
                   setInbound(previous)
                   setOrder(parkedCard)
                   setError(err instanceof Error ? err.message : t('confirmationQueue.claimError'))
@@ -3478,6 +3516,15 @@ export function ConfirmationQueuePage() {
         />
       </header>
 
+      {orderUpdatedNotice && order ? (
+        <div
+          data-testid="confirmation-order-updated-bar"
+          className="flex h-8 shrink-0 items-center bg-info-soft px-4 text-body-sm text-info-strong"
+        >
+          <span className="min-w-0 truncate">{t('confirmationQueue.search.updated')}</span>
+        </div>
+      ) : null}
+
       {inbound && order ? (
         <div
           data-testid="confirmation-inbound-bar"
@@ -3496,13 +3543,17 @@ export function ConfirmationQueuePage() {
               void (async () => {
                 if (!token) return
                 if (inbound.readOnly && !inbound.parked) {
+                  searchPinnedIdRef.current = null
+                  setOrderUpdatedNotice(false)
                   setOrder(inbound.parkedCard)
                   setInbound(null)
                   return
                 }
                 const back = await returnFromConfirmationSearch(token)
+                searchPinnedIdRef.current = null
+                setOrderUpdatedNotice(false)
                 setInbound(null)
-                applyNextPayload(back)
+                applyNextPayload(back, { agentAction: true })
                 void refillPrefetch()
               })()
             }}
