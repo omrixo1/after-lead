@@ -126,6 +126,12 @@ type MockState = {
   openDelayMs: Record<string, number>
   outcomeBodies: unknown[]
   sseNotify: (() => void) | null
+  nextCalls: number
+  openCalls: Record<string, number>
+  holdAfterFirstOpen: boolean
+  heldBy: string | null
+  outcome409: boolean
+  outcomeChanged409: boolean
 }
 
 function json(body: unknown, status = 200) {
@@ -174,6 +180,12 @@ describe('confirmation search refresh', () => {
       openDelayMs: {},
       outcomeBodies: [],
       sseNotify: null,
+      nextCalls: 0,
+      openCalls: {},
+      holdAfterFirstOpen: false,
+      heldBy: null,
+      outcome409: false,
+      outcomeChanged409: false,
     }
     vi.stubGlobal(
       'fetch',
@@ -193,6 +205,7 @@ describe('confirmation search refresh', () => {
           return json({ session, next: { empty: false, order: queueOrder, prefetch: null }, elapsedMs: 1 })
         }
         if (path === '/confirmation/next') {
+          mock.nextCalls += 1
           if (mock.nextDelayMs) await new Promise((r) => setTimeout(r, mock.nextDelayMs))
           return json({ empty: false, order: nextOrder, prefetch: null })
         }
@@ -222,9 +235,13 @@ describe('confirmation search refresh', () => {
           })
         }
         if (path === '/confirmation/search/open') {
+          mock.openCalls[body.orderId] = (mock.openCalls[body.orderId] ?? 0) + 1
           const delay = mock.openDelayMs[body.orderId] ?? 0
           if (delay) await new Promise((r) => setTimeout(r, delay))
           const order = body.orderId === searchA.id ? searchA : searchB
+          if (mock.holdAfterFirstOpen && (mock.openCalls[body.orderId] ?? 0) > 1) {
+            return json({ order, readOnly: true, heldBy: mock.heldBy, parked: true, elapsedMs: 1 })
+          }
           return json({ order, readOnly: false, heldBy: null, parked: true, elapsedMs: 1 })
         }
         if (path === '/confirmation/pulse') {
@@ -255,6 +272,25 @@ describe('confirmation search refresh', () => {
         }
         if (path === '/confirmation/outcome') {
           mock.outcomeBodies.push(body)
+          if (mock.outcome409) {
+            return json(
+              {
+                message: 'Commande reprise par Sami',
+                messageCode: 'confirmation.orderTakenBy',
+                messageParams: { name: 'Sami' },
+              },
+              409,
+            )
+          }
+          if (mock.outcomeChanged409) {
+            return json(
+              {
+                message: 'Commande modifiée — rechargée',
+                messageCode: 'confirmation.orderChangedByOther',
+              },
+              409,
+            )
+          }
           return json({ ok: true, order: nextOrder })
         }
         if (path.startsWith('/orders/phone-stats')) return json({ orders: 1, delivered: 0, returns: 0 })
@@ -364,5 +400,79 @@ describe('confirmation search refresh', () => {
       expect(mock.outcomeBodies.length).toBeGreaterThan(0)
     })
     expect(mock.outcomeBodies[0]).toMatchObject({ orderIds: ['ord-search'] })
+  })
+
+  it('keeps a pinned order and disables actions when another agent holds the lock', async () => {
+    mock.holdAfterFirstOpen = true
+    mock.heldBy = 'Sami'
+    await openQueue()
+    await searchAndPick('20222222', '20 222 222')
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="confirmation-pin-lock-banner"]')?.textContent).toContain(
+        'Commande en cours de traitement par Sami',
+      )
+    })
+    expect(phoneText()).toBe('20 222 222')
+    expect(mock.nextCalls).toBe(0)
+    expect(mock.openCalls['ord-search']).toBeGreaterThan(1)
+    expect((document.querySelector('[data-testid="confirm-outcome"]') as HTMLButtonElement).disabled).toBe(true)
+    expect((document.querySelector('[data-testid="confirmation-edit"]') as HTMLButtonElement).disabled).toBe(true)
+    expect(document.querySelector('[data-testid="confirmation-call"]')?.getAttribute('aria-disabled')).toBe('true')
+    expect(document.querySelector('[data-testid="confirmation-pin-lock-retry"]')).toBeNull()
+  })
+
+  it('re-acquires a free lock on the same pinned order and keeps actions enabled', async () => {
+    await openQueue()
+    await searchAndPick('20222222', '20 222 222')
+    await waitFor(() => {
+      expect(mock.openCalls['ord-search']).toBeGreaterThan(1)
+    })
+    expect(phoneText()).toBe('20 222 222')
+    expect(mock.nextCalls).toBe(0)
+    expect(document.querySelector('[data-testid="confirmation-pin-lock-banner"]')).toBeNull()
+    expect((document.querySelector('[data-testid="confirm-outcome"]') as HTMLButtonElement).disabled).toBe(false)
+    expect((document.querySelector('[data-testid="confirmation-edit"]') as HTMLButtonElement).disabled).toBe(false)
+    expect(document.querySelector('[data-testid="confirmation-call"]')?.getAttribute('aria-disabled')).toBeNull()
+  })
+
+  it('shows the pin-lock banner when confirm returns 409', async () => {
+    mock.pulseLostFor = null
+    mock.outcome409 = true
+    await openQueue()
+    await searchAndPick('20222222', '20 222 222')
+    const confirm = document.querySelector('[data-testid="confirm-outcome"]') as HTMLButtonElement
+    expect(confirm.disabled).toBe(false)
+    await act(async () => {
+      confirm.click()
+    })
+    await waitFor(() => {
+      expect(document.querySelector('[data-testid="confirmation-pin-lock-banner"]')?.textContent).toContain(
+        'Commande en cours de traitement par Sami',
+      )
+    })
+    expect(phoneText()).toBe('20 222 222')
+    expect(mock.nextCalls).toBe(0)
+    expect(mock.outcomeBodies[0]).toMatchObject({ orderIds: ['ord-search'] })
+    expect(document.body.textContent).not.toContain('Commande reprise par Sami')
+    expect((document.querySelector('[data-testid="confirm-outcome"]') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps the specific message when a pinned confirm returns a non-lock 409', async () => {
+    mock.pulseLostFor = null
+    mock.outcomeChanged409 = true
+    await openQueue()
+    await searchAndPick('20222222', '20 222 222')
+    const confirm = document.querySelector('[data-testid="confirm-outcome"]') as HTMLButtonElement
+    expect(confirm.disabled).toBe(false)
+    await act(async () => {
+      confirm.click()
+    })
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('Commande modifiée — rechargée')
+    })
+    expect(phoneText()).toBe('20 222 222')
+    expect(mock.nextCalls).toBe(0)
+    expect(document.querySelector('[data-testid="confirmation-pin-lock-banner"]')).toBeNull()
+    expect((document.querySelector('[data-testid="confirm-outcome"]') as HTMLButtonElement).disabled).toBe(false)
   })
 })

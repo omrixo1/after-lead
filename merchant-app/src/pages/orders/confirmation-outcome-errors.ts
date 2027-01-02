@@ -19,6 +19,21 @@ export function isLockConflictError(err: unknown): boolean {
   )
 }
 
+const PINNED_LOCK_REJECT_CODES = new Set([
+  'confirmation.orderTakenBy',
+  'confirmation.orderTakenByOther',
+  'confirmation.orderReleasedBy',
+  'confirmation.notLockedByYou',
+  'confirmation.orderLockedByOther',
+])
+
+/** Lock-conflict 409 on a pinned search card. Match the error code, never the message text. */
+export function isPinnedLockRejectError(err: unknown): boolean {
+  if (!(err instanceof ApiError) || err.status !== 409) return false
+  const body = err.body as { messageCode?: unknown } | null | undefined
+  return typeof body?.messageCode === 'string' && PINNED_LOCK_REJECT_CODES.has(body.messageCode)
+}
+
 export function lockTakenNameFromError(err: unknown): string | null {
   if (!(err instanceof ApiError)) return null
   const body = err.body as { messageParams?: { name?: unknown }; message?: unknown } | null | undefined

@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api'
 import {
   isLockConflictError,
   isOrderChangedByOtherError,
+  isPinnedLockRejectError,
   lockTakenNameFromError,
   missingPermissionFromError,
 } from './confirmation-outcome-errors'
@@ -52,6 +53,35 @@ describe('call-screen outcome failures', () => {
       messageCode: 'confirmation.notLockedByYou',
     })
     expect(isLockConflictError(err)).toBe(false)
+    expect(isPinnedLockRejectError(err)).toBe(true)
+  })
+
+  it('treats only lock 409 codes as a pinned lock reject', () => {
+    expect(
+      isPinnedLockRejectError(
+        new ApiError(409, 'Commande reprise par Sami', {
+          messageCode: 'confirmation.orderTakenBy',
+          messageParams: { name: 'Sami' },
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      isPinnedLockRejectError(
+        new ApiError(409, 'Commande verrouillée par un autre agent', {
+          messageCode: 'confirmation.orderLockedByOther',
+        }),
+      ),
+    ).toBe(true)
+    expect(
+      isPinnedLockRejectError(
+        new ApiError(409, 'Commande modifiée — rechargée', {
+          messageCode: 'confirmation.orderChangedByOther',
+        }),
+      ),
+    ).toBe(false)
+    expect(
+      isPinnedLockRejectError(new ApiError(409, 'Commande reprise par Sami', { message: 'Commande reprise par Sami' })),
+    ).toBe(false)
   })
 
   it('reads the missing permission key from a 403', () => {

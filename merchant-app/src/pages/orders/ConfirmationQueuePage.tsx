@@ -137,7 +137,12 @@ import {
   useConfirmationSse,
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
-import { backgroundRefreshKeepsOpenOrder, isStaleSearchResponse } from '@/pages/orders/confirmation-open-order'
+import {
+  backgroundRefreshKeepsOpenOrder,
+  isStaleSearchResponse,
+  pinnedLockFromSearchOpen,
+  type PinnedLockState,
+} from '@/pages/orders/confirmation-open-order'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { lineSourceTag } from '@/lib/line-source'
 import { type AddProductPick } from '@/pages/orders/AddProductPopover'
@@ -181,7 +186,9 @@ import { shouldIgnoreSchedulePopoverOutsideClick } from '@/pages/orders/confirma
 import { describeConfirmationOrderChanges } from '@/pages/orders/confirmation-order-changes'
 import {
   isLockConflictError,
+  isPinnedLockRejectError,
   isOrderChangedByOtherError,
+  lockTakenNameFromError,
   missingPermissionFromError,
 } from '@/pages/orders/confirmation-outcome-errors'
 import { useConfirmationOrderTabLock } from '@/lib/confirmation-tab-lock'
@@ -653,6 +660,7 @@ export function DecisionPanel(props: {
   } = props
   const { t } = useI18n()
   const disabled = busy || !active
+  const callOff = !active
   const confirmBlocked =
     emptyOrder || Boolean(undefinedKit) || zoneMissing || Boolean(addressUnsaved) || Boolean(outOfZone) || Boolean(parcelBlock)
   const checking = Boolean(props.parcelChecking) && !confirmBlocked
@@ -691,8 +699,16 @@ export function DecisionPanel(props: {
         <div className="flex items-center gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="-my-[5px] min-w-0 py-[5px] text-call-phone leading-7 text-foreground"
+            aria-disabled={callOff || undefined}
+            tabIndex={callOff ? -1 : undefined}
+            className={cn(
+              '-my-[5px] min-w-0 py-[5px] text-call-phone leading-7 text-foreground',
+              callOff && 'pointer-events-none opacity-50',
+            )}
             dir="ltr"
+            onClick={(e) => {
+              if (callOff) e.preventDefault()
+            }}
           >
             {order.phone}
           </a>
@@ -709,7 +725,16 @@ export function DecisionPanel(props: {
         <div className="mt-2 grid grid-cols-2 gap-2">
           <a
             href={`tel:${order.phoneE164}`}
-            className="inline-flex h-9 items-center justify-center gap-2 rounded-full bg-foreground text-call-action text-background transition-opacity hover:opacity-90"
+            aria-disabled={callOff || undefined}
+            tabIndex={callOff ? -1 : undefined}
+            data-testid="confirmation-call"
+            className={cn(
+              'inline-flex h-9 items-center justify-center gap-2 rounded-full bg-foreground text-call-action text-background transition-opacity hover:opacity-90',
+              callOff && 'pointer-events-none opacity-50',
+            )}
+            onClick={(e) => {
+              if (callOff) e.preventDefault()
+            }}
           >
             <Phone className="size-[18px]" />
             {t('confirmationQueue.call')}
@@ -721,12 +746,18 @@ export function DecisionPanel(props: {
             )}
             target="_blank"
             rel="noreferrer"
+            aria-disabled={callOff || undefined}
+            tabIndex={callOff ? -1 : undefined}
             className={cn(
               'inline-flex h-9 items-center justify-center gap-2 rounded-full border text-call-action shadow-[0_0_0_1px_rgba(0,0,0,0.07)]',
+              callOff && 'pointer-events-none opacity-50',
               suggestWa
                 ? 'border-[#25D366] bg-[#25D366]/15 text-foreground ring-2 ring-[#25D366]/40'
                 : 'border-surface-border bg-card text-foreground hover:bg-surface-hover',
             )}
+            onClick={(e) => {
+              if (callOff) e.preventDefault()
+            }}
           >
             <span className="size-[18px] shrink-0 rounded-full bg-[#25D366]" aria-hidden />
             {t('confirmationQueue.whatsapp')}
@@ -1202,6 +1233,10 @@ export function ConfirmationQueuePage() {
   const [lockTaken, setLockTaken] = useState<{ message: string } | null>(null)
   const lockTakenRef = useRef(lockTaken)
   lockTakenRef.current = lockTaken
+  const [pinLock, setPinLock] = useState<PinnedLockState | null>(null)
+  const pinLockRef = useRef(pinLock)
+  pinLockRef.current = pinLock
+  const pinReacquireTried = useRef<string | null>(null)
   const [pendingOutcome, setPendingOutcome] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -1773,6 +1808,68 @@ export function ConfirmationQueuePage() {
     setBusy(true)
   }, [t])
 
+  const applyPinnedLock = useCallback((next: PinnedLockState | null) => {
+    pinLockRef.current = next
+    setPinLock(next)
+    if (next) setBusy(false)
+  }, [])
+
+  const reacquirePinnedLock = useCallback(
+    async (orderId: string, opts?: { force?: boolean }) => {
+      if (!token || !orderId) return false
+      if (!opts?.force && pinReacquireTried.current === orderId) {
+        if (!pinLockRef.current) applyPinnedLock({ kind: 'unreserved' })
+        return false
+      }
+      pinReacquireTried.current = orderId
+      try {
+        const opened = await openConfirmationSearchOrder(
+          token,
+          orderId,
+          inboundRef.current?.parkedCard?.id,
+        )
+        if (searchPinnedIdRef.current && searchPinnedIdRef.current !== orderId) return false
+        const classified = pinnedLockFromSearchOpen(opened)
+        if (classified.kind === 'acquired') {
+          pinReacquireTried.current = null
+          applyPinnedLock(null)
+          setInbound((prev) =>
+            prev
+              ? { ...prev, readOnly: opened.readOnly, heldBy: opened.heldBy, parked: opened.parked, locking: false }
+              : prev,
+          )
+          setOrder(opened.order)
+          return true
+        }
+        applyPinnedLock(classified)
+        setInbound((prev) =>
+          prev
+            ? {
+                ...prev,
+                readOnly: true,
+                heldBy: classified.kind === 'held' ? classified.agent : prev.heldBy,
+                locking: false,
+              }
+            : prev,
+        )
+        return false
+      } catch (err) {
+        const name = lockTakenNameFromError(err)
+        applyPinnedLock(name ? { kind: 'held', agent: name } : { kind: 'unreserved' })
+        return false
+      }
+    },
+    [token, applyPinnedLock],
+  )
+
+  const showPinnedLockReject = useCallback(
+    (err: unknown) => {
+      const name = lockTakenNameFromError(err)
+      applyPinnedLock(name ? { kind: 'held', agent: name } : { kind: 'unreserved' })
+    },
+    [applyPinnedLock],
+  )
+
   const outcomeFailureText = useCallback(
     (err: unknown) => {
       const missing = missingPermissionFromError(err)
@@ -1794,7 +1891,7 @@ export function ConfirmationQueuePage() {
     let timer = 0
     let backoffMs = 1_000
     const beat = () => {
-      if (stopped || lockTakenRef.current) return
+      if (stopped || lockTakenRef.current || pinLockRef.current) return
       void confirmationPulse(token, order.id)
         .then((res) => {
           if (stopped) return
@@ -1803,7 +1900,20 @@ export function ConfirmationQueuePage() {
           if (res.dropped || current?.status === 'lost' || current?.status === 'taken') {
             // Pulse can lose a searched order before search/open locks it, or while it is read-only.
             // Keep the card on screen; only an agent action may open another order.
-            if (searchPinnedIdRef.current || inboundRef.current) return
+            if (searchPinnedIdRef.current || inboundRef.current) {
+              if (current?.status === 'taken') {
+                applyPinnedLock({
+                  kind: 'held',
+                  agent: current.takenByName?.trim() || t('confirmationQueue.lockTaken.unknown'),
+                })
+                return
+              }
+              void reacquirePinnedLock(order.id).then((ok) => {
+                if (stopped || !ok) return
+                timer = window.setTimeout(beat, 20_000)
+              })
+              return
+            }
             showLockTaken(current?.takenByName || t('confirmationQueue.lockTaken.unknown'), current?.takenAt)
             void loadNext()
             return
@@ -1842,7 +1952,7 @@ export function ConfirmationQueuePage() {
       window.removeEventListener('online', kick)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [token, state?.state, order?.id, recallCustom, loadNext, showLockTaken, t])
+  }, [token, state?.state, order?.id, recallCustom, loadNext, showLockTaken, reacquirePinnedLock, applyPinnedLock, pinLock, t])
 
   // Multi-tab presence: only the last tab releases locks on close/refresh.
   useEffect(() => {
@@ -1927,16 +2037,24 @@ export function ConfirmationQueuePage() {
       if (/Transition invalide|→\s*[A-Z_]+|[A-Z_]{3,}\s*→|OrderStatus/i.test(msg)) {
         msg = t('confirmationQueue.saveOutcomeFailed')
       }
-      setError(msg)
-      toast.error(msg)
       // Commande sortie de file / reprise par un autre agent → suivante
       // Échec outcome : on garde la carte (lock intact pour réessayer).
-      if (isLockConflictError(err)) {
-        showLockConflict(msg)
-        void loadNext()
-      } else if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
-        setOrder(null)
-        void loadNext()
+      if (isLockConflictError(err) || (searchPinnedIdRef.current && isPinnedLockRejectError(err))) {
+        if (searchPinnedIdRef.current) {
+          showPinnedLockReject(err)
+        } else {
+          setError(msg)
+          toast.error(msg)
+          showLockConflict(msg)
+          void loadNext()
+        }
+      } else {
+        setError(msg)
+        toast.error(msg)
+        if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
+          setOrder(null)
+          void loadNext()
+        }
       }
     } finally {
       setBusy(false)
@@ -2078,7 +2196,7 @@ export function ConfirmationQueuePage() {
     },
   ) {
     const displayed = orderRef.current
-    if (!token || !displayed || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    if (!token || !displayed || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current || pinLockRef.current) return
     const order = displayed
     if (order.recallTask) return
     if (outcomeInflightRef.current.has(order.id)) return
@@ -2282,6 +2400,8 @@ export function ConfirmationQueuePage() {
           )
         }
         searchPinnedIdRef.current = null
+        pinReacquireTried.current = null
+        applyPinnedLock(null)
         setOrderUpdatedNotice(false)
         if (inboundRef.current?.parked) {
           // Outcome on an inbound call counts like a normal call, then the parked queue order comes back.
@@ -2359,10 +2479,14 @@ export function ConfirmationQueuePage() {
               onClick: () => void flushOutcomeRetries(),
             },
           })
-        } else if (lockLost) {
+        } else if (lockLost || (searchPinnedIdRef.current && isPinnedLockRejectError(err))) {
           commitOutcomeQueue(
             outcomeRetryRef.current.filter((p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId),
           )
+          if (searchPinnedIdRef.current) {
+            showPinnedLockReject(err)
+            return
+          }
           const msg = outcomeFailureText(err)
           showLockConflict(msg)
           toast.error(
@@ -2510,7 +2634,7 @@ export function ConfirmationQueuePage() {
   /** PATCH partiel de la commande en cours (édition inline de la colonne
    * commande) ; la carte renvoyée par le serveur fait foi pour les totaux. */
   async function patchCurrent(patch: Record<string, unknown>) {
-    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current)) return
     await run(async () => {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
@@ -2518,7 +2642,7 @@ export function ConfirmationQueuePage() {
   }
 
   async function saveCallNote(patch: { deliveryNote?: string | null; internalNote?: string | null }) {
-    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) {
+    if (!token || !order || orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current)) {
       throw new Error('locked')
     }
     const prevDelivery = order.deliveryNote?.trim() || order.shippingNotes?.trim() || ''
@@ -2530,6 +2654,10 @@ export function ConfirmationQueuePage() {
     } catch (err) {
       if (patch.deliveryNote !== undefined) setDeliveryNote(prevDelivery)
       if (patch.internalNote !== undefined) setInternalNote(prevInternal)
+      if (searchPinnedIdRef.current && isPinnedLockRejectError(err)) {
+        showPinnedLockReject(err)
+        throw err
+      }
       toast.error(
         apiMessageText(
           err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
@@ -2594,6 +2722,15 @@ export function ConfirmationQueuePage() {
   async function healOrder(orderId: string): Promise<ConfirmationOrderCard | null> {
     if (!token) return null
     try {
+      // Pinned search: /next would claim another queue order. Reload this card only.
+      if (searchPinnedIdRef.current === orderId) {
+        const card = await fetchConfirmationSearchCard(token, orderId)
+        if (card.order?.id === orderId) {
+          applyServerCard(card.order)
+          return card.order
+        }
+        return orderRef.current?.id === orderId ? orderRef.current : null
+      }
       const res = await fetchConfirmationNext(token)
       if (!res.empty && res.order?.id === orderId) {
         applyServerCard(res.order)
@@ -2629,7 +2766,8 @@ export function ConfirmationQueuePage() {
       if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
     },
     onError: (err, v, ctx) => {
-      toast.error(lineErrorText(err))
+      if (searchPinnedIdRef.current && isPinnedLockRejectError(err)) showPinnedLockReject(err)
+      else toast.error(lineErrorText(err))
       if (lineMutationsInFlight() <= 1 && ctx?.prev && orderRef.current?.id === v.orderId) setLocalOrder(ctx.prev)
       else void healOrder(v.orderId)
     },
@@ -2644,7 +2782,8 @@ export function ConfirmationQueuePage() {
       if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
     },
     onError: (err, v) => {
-      toast.error(lineErrorText(err))
+      if (searchPinnedIdRef.current && isPinnedLockRejectError(err)) showPinnedLockReject(err)
+      else toast.error(lineErrorText(err))
       // Not removed on the server: put the line back.
       const cur = orderRef.current
       if (cur && cur.id === v.orderId) {
@@ -2676,13 +2815,17 @@ export function ConfirmationQueuePage() {
       if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
     },
     onError: (err, v) => {
-      toast.error(lineErrorText(err))
+      if (searchPinnedIdRef.current && isPinnedLockRejectError(err)) showPinnedLockReject(err)
+      else toast.error(lineErrorText(err))
       // Roll back the optimistic pack; never call /next on a 409 lock miss (that would reclaim and enable a rewrite).
       if (orderRef.current?.id === v.orderId) setLocalOrder(v.prev)
       if (err instanceof ApiError && err.status === 409) {
-        if (isLockConflictError(err)) {
-          showLockConflict(lineErrorText(err))
-          void loadNext()
+        if (isLockConflictError(err) || (searchPinnedIdRef.current && isPinnedLockRejectError(err))) {
+          if (searchPinnedIdRef.current) showPinnedLockReject(err)
+          else {
+            showLockConflict(lineErrorText(err))
+            void loadNext()
+          }
         }
         return
       }
@@ -2710,7 +2853,8 @@ export function ConfirmationQueuePage() {
       if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
     },
     onError: (err, v, ctx) => {
-      toast.error(lineErrorText(err))
+      if (searchPinnedIdRef.current && isPinnedLockRejectError(err)) showPinnedLockReject(err)
+      else toast.error(lineErrorText(err))
       const cur = orderRef.current
       if (ctx?.prev && cur && cur.id === v.orderId) setLocalOrder({ ...cur, ...ctx.prev })
     },
@@ -2734,7 +2878,7 @@ export function ConfirmationQueuePage() {
    */
   function removeLine(index: number) {
     const cur = orderRef.current
-    if (!token || !cur || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    if (!token || !cur || orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current)) return
     const line = cur.lines[index]
     if (!line) return
     const prevPreview = stockPreview
@@ -2779,7 +2923,7 @@ export function ConfirmationQueuePage() {
 
   /** Offer chip of a line: only after a click/key (never on mount). Shopify unit lowers ask for a reason first. */
   function changeLineOffer(index: number, offer: ComputedOffer) {
-    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current)) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2795,7 +2939,7 @@ export function ConfirmationQueuePage() {
   }
 
   function applyLineOffer(index: number, offer: ComputedOffer, reason?: string) {
-    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current)) return
     const cur = orderRef.current
     const old = cur?.lines[index]
     if (!cur || !old) return
@@ -2824,7 +2968,7 @@ export function ConfirmationQueuePage() {
 
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
   function addProduct(pick: AddProductPick) {
-    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current) return
+    if (!token || !orderRef.current || orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current)) return
     const cur = orderRef.current
     if (!cur) return
     const line: CartLineView = {
@@ -2958,7 +3102,7 @@ export function ConfirmationQueuePage() {
         setHelpOpen((v) => !v)
         return
       }
-      if (inField || !order || state?.state !== 'ACTIVE' || busy || searchCardPending || inboundRef.current?.locking || lockTakenRef.current) return
+      if (inField || !order || state?.state !== 'ACTIVE' || busy || searchCardPending || inboundRef.current?.locking || (lockTakenRef.current || pinLockRef.current)) return
       // « Livrer plus tard » panel: its own keys (1–5, Entrée).
       if (chipPanel === 'schedule' && (/^[0-9]$/.test(e.key) || e.key === 'Enter')) return
       // « Rappel avant envoi »: only its three actions (on the card) and the phone copy.
@@ -3154,6 +3298,8 @@ export function ConfirmationQueuePage() {
               const previous = inboundRef.current
               const parkedCard = previous ? previous.parkedCard : orderRef.current
               searchPinnedIdRef.current = hit.id
+              pinReacquireTried.current = null
+              applyPinnedLock(null)
               setOrderUpdatedNotice(false)
               const cached = queryScope
                 ? queryClient.getQueryData<{ order: ConfirmationOrderCard }>(
@@ -3544,6 +3690,8 @@ export function ConfirmationQueuePage() {
                 if (!token) return
                 if (inbound.readOnly && !inbound.parked) {
                   searchPinnedIdRef.current = null
+                  pinReacquireTried.current = null
+                  applyPinnedLock(null)
                   setOrderUpdatedNotice(false)
                   setOrder(inbound.parkedCard)
                   setInbound(null)
@@ -3551,6 +3699,8 @@ export function ConfirmationQueuePage() {
                 }
                 const back = await returnFromConfirmationSearch(token)
                 searchPinnedIdRef.current = null
+                pinReacquireTried.current = null
+                applyPinnedLock(null)
                 setOrderUpdatedNotice(false)
                 setInbound(null)
                 applyNextPayload(back, { agentAction: true })
@@ -3560,6 +3710,34 @@ export function ConfirmationQueuePage() {
           >
             {t('confirmationQueue.search.back')}
           </Button>
+        </div>
+      ) : null}
+
+      {pinLock && order ? (
+        <div
+          data-testid="confirmation-pin-lock-banner"
+          className="flex h-8 shrink-0 items-center justify-between gap-3 bg-critical-soft px-4 text-body-sm text-critical-strong"
+        >
+          <span className="min-w-0 truncate">
+            {pinLock.kind === 'held'
+              ? t('confirmationQueue.search.heldByAgent', { agent: pinLock.agent })
+              : t('confirmationQueue.search.unreserved')}
+          </span>
+          {pinLock.kind === 'unreserved' ? (
+            <Button
+              type="button"
+              size="sm"
+              className="h-6 shrink-0 px-2 text-body-xs"
+              data-testid="confirmation-pin-lock-retry"
+              onClick={() => {
+                const id = searchPinnedIdRef.current || order.id
+                pinReacquireTried.current = null
+                void reacquirePinnedLock(id, { force: true })
+              }}
+            >
+              {t('confirmationQueue.retry')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -3718,7 +3896,7 @@ export function ConfirmationQueuePage() {
             <div
               className={cn(
                 'flex flex-col gap-[10px]',
-                (orderTabForeign || inbound?.readOnly || lockTaken) && 'pointer-events-none select-none opacity-80',
+                (orderTabForeign || inbound?.readOnly || lockTaken || pinLock) && 'pointer-events-none select-none opacity-80',
               )}
             >
               {order.boutique?.confirmationScript ? (
@@ -3817,7 +3995,7 @@ export function ConfirmationQueuePage() {
                     onRemove={removeLine}
                     onAdd={addProduct}
                     onFeeChange={
-                      orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current ? undefined : (fee) => void changeFee(fee)
+                      orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current) ? undefined : (fee) => void changeFee(fee)
                     }
                     carrierFee={carrierFee}
                     addOpen={addOpen}
@@ -3944,7 +4122,7 @@ export function ConfirmationQueuePage() {
                 <OrderNotesPair
                   deliveryNote={deliveryNote}
                   internalNote={internalNote}
-                  disabled={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(lockTaken)}
+                  disabled={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(lockTaken) || Boolean(pinLock)}
                   courierNotSent={courierNoteSync === 'not_sent'}
                   onDeliveryChange={setDeliveryNote}
                   onInternalChange={setInternalNote}
@@ -3966,8 +4144,8 @@ export function ConfirmationQueuePage() {
             <DecisionPanel
               okFlash={okFlash}
               order={order}
-              busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || Boolean(lockTaken)}
-              active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !lockTaken}
+              busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || Boolean(lockTaken) || Boolean(pinLock)}
+              active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !lockTaken && !pinLock}
               copied={copied}
               willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
               confirmAwaitsStock={confirmAwaitsStockNow}
@@ -4125,8 +4303,8 @@ export function ConfirmationQueuePage() {
               <DecisionPanel
                 okFlash={okFlash}
                 order={order}
-                busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || searchCardPending || Boolean(lockTaken)}
-                active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !searchCardPending && !lockTaken}
+                busy={busy || orderTabForeign || Boolean(inbound?.readOnly) || Boolean(inbound?.locking) || searchCardPending || Boolean(lockTaken) || Boolean(pinLock)}
+                active={active && !orderTabForeign && !inbound?.readOnly && !inbound?.locking && !searchCardPending && !lockTaken && !pinLock}
                 copied={copied}
                 willAwaitStock={Boolean(orderStockPreview?.willAwaitStock)}
                 confirmAwaitsStock={confirmAwaitsStockNow}
@@ -4355,7 +4533,7 @@ export function ConfirmationQueuePage() {
                 onRemove={removeLine}
                 onAdd={addProduct}
                 onFeeChange={
-                  orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current ? undefined : (fee) => void changeFee(fee)
+                  orderTabForeign || inboundRef.current?.readOnly || (lockTakenRef.current || pinLockRef.current) ? undefined : (fee) => void changeFee(fee)
                 }
                 feeBadge={
                   order.source !== 'manual' || order.shippingFeeEdited ? (
