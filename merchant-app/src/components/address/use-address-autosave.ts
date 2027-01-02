@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { addressPatch, savableAddressPatch, type AddressValue } from './address-model'
 
@@ -45,7 +45,7 @@ export function useAddressAutoSave({
   const hintTimerRef = useRef<number | null>(null)
   const firstDraftRef = useRef(true)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current.onDraftChange?.(draft)
   }, [draft])
 

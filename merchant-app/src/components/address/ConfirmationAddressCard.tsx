@@ -88,6 +88,7 @@ export function ConfirmationAddressCard({
   onSave,
   onDraftChange,
   onUnsavedChange,
+  onAgentEditChange,
   customerRaw,
   carrierAccountId,
   focusSearchRequest = 0,
@@ -104,6 +105,8 @@ export function ConfirmationAddressCard({
   onDraftChange?: (draft: AddressValue) => void
   /** True while the card is in edit mode and Enregistrer has not been pressed. */
   onUnsavedChange?: (unsaved: boolean) => void
+  /** True after the agent typed or picked a field. The automatic guess does not count. */
+  onAgentEditChange?: (edited: boolean) => void
   customerRaw?: string | null
   /** The order's carrier: coverage + fee of the selected place. */
   carrierAccountId?: string | null
@@ -123,9 +126,22 @@ export function ConfirmationAddressCard({
   const geo = useClientGeo()
   const motionOn = useMotionEnabled()
   const canEdit = !readOnly && Boolean(onSave)
+  const guessedFor = useRef<string | null>(null)
+  const agentPickedDelegation = useRef(false)
+  const agentEdited = useRef(false)
+  const forceSave = useRef(false)
+  const markAgentEdit = () => {
+    if (agentEdited.current) return
+    agentEdited.current = true
+    onAgentEditChange?.(true)
+  }
   const { draft, setDraft, saving, savedHint, saveNow, restore } = useAddressAutoSave({
     value,
-    onSave: onSave ?? (async () => undefined),
+    onSave: async (patch) => {
+      // Guess / prefill stays on the card until the agent edits or presses Enregistrer.
+      if (!agentEdited.current && !forceSave.current) return
+      await onSave?.(patch)
+    },
     onDraftChange,
     enabled: canEdit,
   })
@@ -169,8 +185,6 @@ export function ConfirmationAddressCard({
   // trailing space as it was typed (« Tunis sidi hsine » → « Tunissidihhsine »).
   // Spaces are trimmed only when saving (addressPatch).
   const exactShown = blankAddressPart(draft.shippingLandmark) ? draft.shippingAddress : composeExactAddress(draft)
-  const guessedFor = useRef<string | null>(null)
-  const agentPickedDelegation = useRef(false)
   const baselineRef = useRef<AddressValue>({ ...value })
   const wasEditing = useRef(editing)
 
@@ -226,7 +240,9 @@ export function ConfirmationAddressCard({
   }, [exactShown, showEditor])
 
   async function commitEdit() {
+    forceSave.current = true
     const ok = await saveNow()
+    forceSave.current = false
     if (!ok) return
     setEditing(false)
   }
@@ -234,8 +250,12 @@ export function ConfirmationAddressCard({
   async function cancelEdit() {
     agentPickedDelegation.current = false
     guessedFor.current = null
+    forceSave.current = true
     const ok = await restore(baselineRef.current)
+    forceSave.current = false
     if (!ok) return
+    agentEdited.current = false
+    onAgentEditChange?.(false)
     setEditing(false)
   }
 
@@ -258,7 +278,10 @@ export function ConfirmationAddressCard({
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
       e.preventDefault()
       e.stopPropagation()
-      void saveNow()
+      forceSave.current = true
+      void saveNow().finally(() => {
+        forceSave.current = false
+      })
     }
   }
 
@@ -396,6 +419,7 @@ export function ConfirmationAddressCard({
                     onChange={(nextGov) => {
                       agentPickedDelegation.current = false
                       guessedFor.current = null
+                      markAgentEdit()
                       setDraft((d) => ({
                         ...d,
                         shippingGov: nextGov,
@@ -421,10 +445,12 @@ export function ConfirmationAddressCard({
                     hint="D"
                     onChange={(name) => {
                       agentPickedDelegation.current = true
+                      markAgentEdit()
                       setDraft((d) => ({ ...d, shippingCity: name, shippingLocality: '', shippingZip: d.shippingZip }))
                     }}
                     onPick={(d) => {
                       agentPickedDelegation.current = true
+                      markAgentEdit()
                       setDraft((prev) => ({
                         ...prev,
                         shippingGov: d.governorate,
@@ -451,9 +477,10 @@ export function ConfirmationAddressCard({
                 rows={2}
                 value={exactShown}
                 placeholder={t('address.exactHint')}
-                onChange={(e) =>
+                onChange={(e) => {
+                  markAgentEdit()
                   setDraft((d) => ({ ...d, shippingAddress: e.target.value, shippingLandmark: '' }))
-                }
+                }}
                 onInput={(e) => autosizeExact(e.currentTarget)}
                 dir="auto"
                 className="min-h-16 resize-none overflow-hidden text-call-action font-normal"

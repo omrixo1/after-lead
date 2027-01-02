@@ -65,8 +65,18 @@ export const DelegationCombobox = forwardRef<
   const innerRef = useRef<HTMLInputElement | null>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState<string | null>(null)
+  const queryRef = useRef<string | null>(null)
+  queryRef.current = query
+  const valueRef = useRef(value)
+  valueRef.current = value
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
   const [active, setActive] = useState(0)
   const [everywhere, setEverywhere] = useState(false)
+  const commitTyped = () => {
+    const typed = queryRef.current?.trim() ?? ''
+    if (typed && typed !== valueRef.current.trim()) onChangeRef.current(typed)
+  }
 
   const gov = allowAnyGovernorate && everywhere ? '' : governorate
   const noGovLocked = !allowAnyGovernorate && delegationsOf(governorate).length === 0
@@ -144,6 +154,8 @@ export const DelegationCombobox = forwardRef<
       const target = e.target as Node
       if (innerRef.current?.contains(target)) return
       if (document.getElementById(listId)?.contains(target)) return
+      // Keep an unmatched typed délégation in the draft so the page can refuse to save it.
+      commitTyped()
       setQuery(null)
       setOpen(false)
       setEverywhere(false)
@@ -268,7 +280,8 @@ export const DelegationCombobox = forwardRef<
         }}
         onBlur={() =>
           window.setTimeout(() => {
-            // Click outside / tab away: drop the typed search and keep the previous délégation.
+            // Keep an unmatched typed délégation in the draft so the page can refuse to save it.
+            commitTyped()
             setQuery(null)
             setOpen(false)
             setEverywhere(false)

@@ -174,7 +174,7 @@ import {
   type ConfirmReasonSlotState,
 } from '@/pages/orders/confirm-block-reasons'
 import { parcelCheckPending, parcelConfirmState } from '@/pages/orders/confirmation-parcel'
-import { useConfirmationAddress, zoneBlocks } from '@/pages/orders/confirmation-address'
+import { heldAddressReason, useConfirmationAddress, zoneBlocks } from '@/pages/orders/confirmation-address'
 import {
   abandonPendingOutcome,
   classifyOutcomeError,
@@ -1329,9 +1329,13 @@ export function ConfirmationQueuePage() {
     addressUnsaved,
     onDraftChange: onAddressDraftChange,
     onUnsavedChange: onAddressUnsavedChange,
+    onAgentEditChange: onAddressAgentEditChange,
     currentAddress: draftAddressOf,
     flushAddressDraft: flushDraftOf,
+    flushAddressDraftDetailed: flushDraftDetailedOf,
+    agentEditedRef: addressAgentEditedRef,
   } = useConfirmationAddress(order)
+  const [addressNote, setAddressNote] = useState<string | null>(null)
   /** Bumped by D / « Compléter l'adresse »: the address card opens on the délégation combobox. */
   const [addressSearchRequest, setAddressSearchRequest] = useState(0)
   const focusAddressSearch = () => setAddressSearchRequest((n) => n + 1)
@@ -2196,10 +2200,35 @@ export function ConfirmationQueuePage() {
     },
   ) {
     const displayed = orderRef.current
-    if (!token || !displayed || orderTabForeign || inboundRef.current?.readOnly || lockTakenRef.current || pinLockRef.current) return
+    if (!token || !displayed) {
+      toast.error(t('confirmationQueue.outcomeBlocked', { reason: t('confirmationQueue.claimError') }))
+      return
+    }
+    if (orderTabForeign) {
+      toast.error(t('confirmationQueue.outcomeBlocked', { reason: t('confirmationQueue.tabLock.bar') }))
+      return
+    }
+    if (inboundRef.current?.readOnly || lockTakenRef.current || pinLockRef.current) {
+      toast.error(
+        t('confirmationQueue.outcomeBlocked', {
+          reason: pinLock?.kind === 'held'
+            ? t('confirmationQueue.search.heldByAgent', { agent: pinLock.agent })
+            : pinLock?.kind === 'unreserved'
+              ? t('confirmationQueue.search.unreserved')
+              : t('confirmationQueue.search.readOnly'),
+        }),
+      )
+      return
+    }
     const order = displayed
-    if (order.recallTask) return
-    if (outcomeInflightRef.current.has(order.id)) return
+    if (order.recallTask) {
+      toast.error(t('confirmationQueue.outcomeBlocked', { reason: t('confirmationQueue.recallTaskOutcome') }))
+      return
+    }
+    if (outcomeInflightRef.current.has(order.id)) {
+      toast.error(t('confirmationQueue.outcomeInFlight'))
+      return
+    }
     // Never confirm without gouvernorat + délégation + exact address (the card is already open on the missing field).
     // The card as the agent sees it counts: a délégation picked but not saved yet is saved just below.
     if (outcome === 'confirmed' && zoneBlocks(currentAddress(order))) {
@@ -2228,7 +2257,10 @@ export function ConfirmationQueuePage() {
       toast.error(parcelBlock)
       return
     }
-    if (outcome === 'confirmed' && parcelChecking) return
+    if (outcome === 'confirmed' && parcelChecking) {
+      toast.error(t('confirmationQueue.parcel.checking'))
+      return
+    }
     // Never confirm an empty order (the server rejects it too).
     if (outcome === 'confirmed' && orderRef.current && orderRef.current.lines.length === 0) {
       toast.error(t('confirmationQueue.emptyOrderHint'))
@@ -2236,11 +2268,29 @@ export function ConfirmationQueuePage() {
     }
     outcomeInflightRef.current.add(order.id)
     setPendingOutcome(outcome)
-    // Unsaved address edits go with the outcome (saved first); a failed save keeps the card and sends nothing.
-    if (!(await flushAddressDraft())) {
-      outcomeInflightRef.current.delete(order.id)
-      setPendingOutcome(null)
-      return
+    setAddressNote(null)
+    // Confirmé saves the address first and stays on the card if that save fails.
+    // Every other outcome never waits: no agent edit → save nothing; an edit → save only valid fields.
+    if (outcome === 'confirmed') {
+      if (!(await flushAddressDraft())) {
+        outcomeInflightRef.current.delete(order.id)
+        setPendingOutcome(null)
+        toast.error(t('address.saveError'))
+        return
+      }
+    } else if (addressAgentEditedRef.current) {
+      const cur = orderRef.current ?? order
+      const draft = currentAddress(cur)
+      const saved = await flushDraftDetailedOf(cur, (patch) => saveAddress(patch, { quiet: true }))
+      if (!saved.ok || saved.held) {
+        const hold = heldAddressReason(toAddressValue(cur), draft, 'address.saveError')
+        const reason = !saved.ok
+          ? lineErrorText(saved.error)
+          : hold === 'address.pickFromList' || hold === 'address.zipInvalid'
+            ? t(hold)
+            : t('address.saveError')
+        showAddressNotSaved(reason)
+      }
     }
     // Pending line changes first: the card (and its updatedAt) must be current for the outcome.
     if (lineOpsRef.current.size > 0) {
@@ -2836,7 +2886,8 @@ export function ConfirmationQueuePage() {
   const addressMutation = useMutation({
     mutationKey: LINE_MUTATION_KEY,
     scope: { id: 'confirmation-lines' },
-    mutationFn: (v: { orderId: string; patch: AddressPatch }) => patchConfirmationOrder(token!, v.orderId, v.patch),
+    mutationFn: (v: { orderId: string; patch: AddressPatch; quiet?: boolean }) =>
+      patchConfirmationOrder(token!, v.orderId, v.patch),
     onMutate: (v) => {
       const cur = orderRef.current
       if (!cur || cur.id !== v.orderId) return { prev: null }
@@ -2854,7 +2905,7 @@ export function ConfirmationQueuePage() {
     },
     onError: (err, v, ctx) => {
       if (searchPinnedIdRef.current && isPinnedLockRejectError(err)) showPinnedLockReject(err)
-      else toast.error(lineErrorText(err))
+      else if (!v.quiet) toast.error(lineErrorText(err))
       const cur = orderRef.current
       if (ctx?.prev && cur && cur.id === v.orderId) setLocalOrder({ ...cur, ...ctx.prev })
     },
@@ -3056,10 +3107,10 @@ export function ConfirmationQueuePage() {
   }, [token, order?.id, linesKey])
 
   /** Inline address edit: the card changes at once, the page never dims; the server card wins when nothing else is queued. */
-  function saveAddress(patch: AddressPatch): Promise<unknown> {
+  function saveAddress(patch: AddressPatch, opts?: { quiet?: boolean }): Promise<unknown> {
     const cur = orderRef.current
     if (!token || !cur) return Promise.resolve()
-    const p = addressMutation.mutateAsync({ orderId: cur.id, patch })
+    const p = addressMutation.mutateAsync({ orderId: cur.id, patch, quiet: opts?.quiet })
     void trackLineOp(p)
     return p
   }
@@ -3073,6 +3124,12 @@ export function ConfirmationQueuePage() {
   function flushAddressDraft(): Promise<boolean> {
     const cur = orderRef.current
     return cur ? flushDraftOf(cur, saveAddress) : Promise.resolve(true)
+  }
+
+  function showAddressNotSaved(reason: string) {
+    const note = t('confirmationQueue.addressNotSaved', { reason })
+    setAddressNote(note)
+    toast.warning(note)
   }
 
   useEffect(() => {
@@ -3713,6 +3770,15 @@ export function ConfirmationQueuePage() {
         </div>
       ) : null}
 
+      {addressNote ? (
+        <div
+          data-testid="confirmation-address-note"
+          className="flex h-8 shrink-0 items-center bg-warning-soft px-4 text-body-sm text-warning-strong"
+        >
+          <span className="min-w-0 truncate">{addressNote}</span>
+        </div>
+      ) : null}
+
       {pinLock && order ? (
         <div
           data-testid="confirmation-pin-lock-banner"
@@ -3917,6 +3983,7 @@ export function ConfirmationQueuePage() {
                 onSave={saveAddress}
                 onDraftChange={onAddressDraftChange}
                 onUnsavedChange={onAddressUnsavedChange}
+                onAgentEditChange={onAddressAgentEditChange}
                 carrierAccountId={carrierPreview?.carrierId ?? null}
                 focusAddressSearch={addressSearchRequest}
                 statusLabel={orderStatusLabel(order.status)}

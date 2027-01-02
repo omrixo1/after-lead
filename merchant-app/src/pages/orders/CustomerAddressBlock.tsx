@@ -30,6 +30,7 @@ export function CustomerAddressBlock({
   onSave,
   onDraftChange,
   onUnsavedChange,
+  onAgentEditChange,
   layout = 'default',
   statusLabel,
   statusApi,
@@ -90,6 +91,8 @@ export function CustomerAddressBlock({
   onDraftChange?: (orderId: string, draft: AddressValue) => void
   /** Confirmation: the address card is in edit mode and Enregistrer has not been pressed. */
   onUnsavedChange?: (orderId: string, unsaved: boolean) => void
+  /** Confirmation: the agent typed or picked a field (the automatic guess does not count). */
+  onAgentEditChange?: (orderId: string, edited: boolean) => void
   layout?: 'default' | 'confirmation'
   statusLabel?: string
   /** Prefer API status so the shared StatusPill (tone + progress) is used. */
@@ -139,6 +142,7 @@ export function CustomerAddressBlock({
             onSave={onSave}
             onDraftChange={onDraftChange ? (draft) => onDraftChange(order.id, draft) : undefined}
             onUnsavedChange={onUnsavedChange ? (unsaved) => onUnsavedChange(order.id, unsaved) : undefined}
+            onAgentEditChange={onAgentEditChange ? (edited) => onAgentEditChange(order.id, edited) : undefined}
             customerRaw={order.customerAddressRaw}
             carrierAccountId={carrierAccountId}
             focusSearchRequest={focusAddressSearch}
